@@ -106,7 +106,7 @@ test('pregnancy diagnosis is offered for cattle and counted with its result', as
   const d = dialog(page);
   await pickOption(d.getByLabel('Farm', { exact: true }), 'Carolina Cattle Range');
   await pickOption(d.getByLabel('Species / group'), 'Cattle');
-  await d.getByRole('radio', { name: 'Pregnancy Diagnosis' }).click();
+  await d.getByLabel('Service', { exact: true }).selectOption('PREGNANCY_DIAGNOSIS');
   await d.getByLabel('No. of heads examined (required)').fill('3');
   await d.getByRole('button', { name: 'Save' }).click();
   await expect(d.getByText(/result/i).first()).toBeVisible();
@@ -138,7 +138,7 @@ test('an animal shows its activity log and ownership certificate', async ({ page
   await page.getByRole('button', { name: 'Edit' }).click();
   const d = dialog(page);
   await d.getByLabel('Purpose').selectOption('DRAFT');
-  await d.getByLabel(/Ownership certificate no\./).fill('COLC-E2E-1');
+  await d.getByLabel(/Ownership certificate no\./i).fill('COLC-E2E-1');
   await d.getByRole('button', { name: 'Save' }).click();
   await expectToast(page, /updated/);
   await expect(page.getByText('COLC-E2E-1').first()).toBeVisible();

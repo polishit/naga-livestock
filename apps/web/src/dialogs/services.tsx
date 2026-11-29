@@ -1,3 +1,4 @@
+import { Camera, ClipboardCheck, Home, Package, Stethoscope, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -29,11 +30,11 @@ import {
 import { ApiError, isQueued, mutate } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useApi, useLookups, useResetOnOpen, useSave } from '@/lib/hooks';
-import { cn } from '@/lib/utils';
 import { err, useZodForm } from '@/components/forms';
 import { Button, Checkbox, Dialog, Field, Input, Select, Textarea } from '@/components/ui';
 import { ChoiceInput, FormChoice, useStaffNames } from '@/components/ChoiceInput';
-import { GeoPhotoField, checkGeoPhoto, useGeoRule } from '@/components/GeoPhotoPicker';
+import { GeoBadge, GeoPhotoField, checkGeoPhoto, useGeoRule } from '@/components/GeoPhotoPicker';
+import { FormSection } from '@/components/FormLayout';
 
 interface DialogProps {
   open: boolean;
@@ -69,36 +70,31 @@ const speciesRank = (s: string) => {
   return i < 0 ? 99 : i;
 };
 
-/** Buttons to pick a service type (easier to tap than a dropdown). */
+/** The service given, as a drop-down. */
 function ServiceTypePicker({
   value,
   onChange,
   allowed = SERVICE_TYPES,
+  id,
 }: {
   value: ServiceType;
   onChange: (t: ServiceType) => void;
   allowed?: readonly ServiceType[];
+  id?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label="Service" className="flex flex-wrap gap-2">
+    <Select
+      id={id}
+      aria-label="Service"
+      value={value}
+      onChange={(e) => onChange(e.target.value as ServiceType)}
+    >
       {allowed.map((t) => (
-        <button
-          key={t}
-          type="button"
-          role="radio"
-          aria-checked={value === t}
-          onClick={() => onChange(t)}
-          className={cn(
-            'rounded-lg border px-3 py-1.5 text-[14px] font-medium',
-            value === t
-              ? 'border-brand bg-brand text-white'
-              : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
-          )}
-        >
+        <option key={t} value={t}>
           {SERVICE_TYPE_LABELS[t]}
-        </button>
+        </option>
       ))}
-    </div>
+    </Select>
   );
 }
 
@@ -187,170 +183,192 @@ export function ServiceDialog({
             ...(isVax ? {} : { doseNumber: 1, batch: null }),
           });
         })}
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+        className="space-y-4"
       >
-        <Field label="Service *" className="sm:col-span-2">
-          <ServiceTypePicker
-            value={type}
-            onChange={(t) => {
-              form.setValue('serviceType', t as any, { shouldDirty: true });
-              // A group of another species cannot get pregnancy diagnosis or insemination.
-              if (LARGE_RUMINANT_SERVICES.includes(t)) {
-                const g = (lookups?.groups ?? []).find(
-                  (x) => String(x.id) === String(form.getValues('groupId')),
-                );
-                if (g && !isLargeRuminant(g.species)) form.setValue('groupId', '' as any);
-              }
-            }}
-          />
-          {ruminantOnly && <p className="mt-1.5 text-[13px] text-slate-500">For cattle and carabao only.</p>}
-        </Field>
-        {type === 'OTHER' && (
-          <Field label="Service Given *" error={err(e, 'serviceOther')} className="sm:col-span-2">
-            <ChoiceInput
-              value={(form.watch('serviceOther') as string) ?? ''}
-              onChange={(x) => form.setValue('serviceOther', x as any, { shouldDirty: true })}
-              options={OTHER_SERVICES}
-              placeholder="Select the service…"
-              invalid={!!e.serviceOther}
+        <FormSection icon={Stethoscope} title="Service" description="What was given and when.">
+          <Field label="Service *">
+            <ServiceTypePicker
+              value={type}
+              onChange={(t) => {
+                form.setValue('serviceType', t as any, { shouldDirty: true });
+                // A group of another species cannot get pregnancy diagnosis or insemination.
+                if (LARGE_RUMINANT_SERVICES.includes(t)) {
+                  const g = (lookups?.groups ?? []).find(
+                    (x) => String(x.id) === String(form.getValues('groupId')),
+                  );
+                  if (g && !isLargeRuminant(g.species)) form.setValue('groupId', '' as any);
+                }
+              }}
             />
           </Field>
-        )}
-        <Field label="Farm *" error={err(e, 'farmId')} className="sm:col-span-2">
-          <Select
-            {...form.register('farmId', {
-              onChange: () => {
-                form.setValue('groupId', '' as any);
-                form.setValue('animalId', '' as any);
-              },
-            })}
-            aria-invalid={!!e.farmId}
-            aria-label="Farm"
-          >
-            <option value="">Select farm...</option>
-            {farms.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.code} · {f.name} ({f.barangay})
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Animals Served" error={err(e, 'target')}>
-          <Select {...form.register('target')}>
-            <option value="GROUP">Livestock on the farm (by species)</option>
-            <option value="ANIMAL">One tagged animal</option>
-          </Select>
-        </Field>
-        {target === 'ANIMAL' ? (
-          <Field label="Tagged Animal *" error={err(e, 'groupId') ?? err(e, 'animalId')}>
-            <Select {...form.register('animalId')} disabled={!fId}>
-              <option value="">{fId ? 'Select...' : 'Select farm first'}</option>
-              {animals.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.earTag ?? 'No tag'} · {a.species} · {a.code}
-                </option>
-              ))}
-            </Select>
+          <Field label="Date *" error={err(e, 'date')}>
+            <Input type="date" min={MIN_DATE} max={isoDate()} {...form.register('date')} />
           </Field>
-        ) : (
-          <Field label="Species / Group *" error={err(e, 'groupId')}>
+          {type === 'OTHER' && (
+            <Field label="Service Given *" error={err(e, 'serviceOther')} className="sm:col-span-2">
+              <ChoiceInput
+                value={(form.watch('serviceOther') as string) ?? ''}
+                onChange={(x) => form.setValue('serviceOther', x as any, { shouldDirty: true })}
+                options={OTHER_SERVICES}
+                placeholder="Select the service…"
+                invalid={!!e.serviceOther}
+              />
+            </Field>
+          )}
+          {ruminantOnly && (
+            <p className="-mt-2 text-[13px] text-slate-500 sm:col-span-2">For cattle and carabao only.</p>
+          )}
+        </FormSection>
+
+        <FormSection icon={Home} title="Farm and Animals" description="Who received the service.">
+          <Field label="Farm *" error={err(e, 'farmId')} className="sm:col-span-2">
             <Select
-              {...form.register('groupId', {
-                onChange: (ev) => {
-                  // The number served starts at the group's head count.
-                  const g = groups.find((x) => String(x.id) === ev.target.value);
-                  if (g) form.setValue('count', String(g.count) as any, { shouldValidate: true });
+              {...form.register('farmId', {
+                onChange: () => {
+                  form.setValue('groupId', '' as any);
+                  form.setValue('animalId', '' as any);
                 },
               })}
-              disabled={!fId}
+              aria-invalid={!!e.farmId}
+              aria-label="Farm"
             >
-              <option value="">
-                {!fId
-                  ? 'Select farm first'
-                  : groups.length
-                    ? 'Select...'
-                    : 'No cattle or carabao on this farm'}
-              </option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.species}
-                  {g.breed ? ` (${g.breed})` : ''} · {g.count} head · {g.code}
+              <option value="">Select farm...</option>
+              {farms.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.code} · {f.name} ({f.barangay})
                 </option>
               ))}
             </Select>
           </Field>
-        )}
-        <Field
-          label={COUNT_LABEL[type]}
-          error={err(e, 'count')}
-          hint={
-            target === 'GROUP' && group ? `${group.species} on this farm: ${group.count} head` : undefined
-          }
+          <Field label="Animals Served" error={err(e, 'target')}>
+            <Select {...form.register('target')}>
+              <option value="GROUP">Livestock on the farm (by species)</option>
+              <option value="ANIMAL">One tagged animal</option>
+            </Select>
+          </Field>
+          {target === 'ANIMAL' ? (
+            <Field label="Tagged Animal *" error={err(e, 'groupId') ?? err(e, 'animalId')}>
+              <Select {...form.register('animalId')} disabled={!fId}>
+                <option value="">{fId ? 'Select...' : 'Select farm first'}</option>
+                {animals.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.earTag ?? 'No tag'} · {a.species} · {a.code}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          ) : (
+            <Field label="Species / Group *" error={err(e, 'groupId')}>
+              <Select
+                {...form.register('groupId', {
+                  onChange: (ev) => {
+                    // The number served starts at the group's head count.
+                    const g = groups.find((x) => String(x.id) === ev.target.value);
+                    if (g) form.setValue('count', String(g.count) as any, { shouldValidate: true });
+                  },
+                })}
+                disabled={!fId}
+              >
+                <option value="">
+                  {!fId
+                    ? 'Select farm first'
+                    : groups.length
+                      ? 'Select...'
+                      : 'No cattle or carabao on this farm'}
+                </option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.species}
+                    {g.breed ? ` (${g.breed})` : ''} · {g.count} head · {g.code}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+          <Field
+            label={COUNT_LABEL[type]}
+            error={err(e, 'count')}
+            hint={
+              target === 'GROUP' && group ? `${group.species} on this farm: ${group.count} head` : undefined
+            }
+          >
+            <Input
+              type="number"
+              min={1}
+              max={target === 'GROUP' ? group?.count : 1}
+              {...form.register('count')}
+              disabled={target === 'ANIMAL'}
+            />
+          </Field>
+          {type === 'PREGNANCY_DIAGNOSIS' && (
+            <Field label="Result *" error={err(e, 'result')}>
+              <Select {...form.register('result')} aria-invalid={!!e.result}>
+                <option value="">Select...</option>
+                {PD_RESULTS.map((r) => (
+                  <option key={r} value={r}>
+                    {PD_RESULT_LABELS[r]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+        </FormSection>
+
+        <FormSection icon={Package} title="Product and Next Schedule">
+          <Field label={PRODUCT_LABEL[type]} error={err(e, 'vaccine')}>
+            <FormChoice form={form} name="vaccine" options={productsFor(type)} invalid={!!e.vaccine} />
+          </Field>
+          <Field
+            label={isVax ? 'Next dose' : `Next ${SERVICE_TYPE_LABELS[type].toLowerCase()}`}
+            error={err(e, 'nextDate')}
+            hint="Optional — adds a reminder"
+          >
+            <Input type="date" min={date || isoDate()} {...form.register('nextDate')} />
+          </Field>
+          {isVax && (
+            <>
+              <Field label="Dose Number" error={err(e, 'doseNumber')}>
+                <Input type="number" min={1} {...form.register('doseNumber')} />
+              </Field>
+              <Field label="Batch / lot no." error={err(e, 'batch')}>
+                <Input {...form.register('batch')} />
+              </Field>
+            </>
+          )}
+        </FormSection>
+
+        <FormSection icon={UserRound} title="Done By and Remarks">
+          <Field label="Done By" error={err(e, 'administeredBy')}>
+            <FormChoice form={form} name="administeredBy" options={staff} placeholder="Select staff…" />
+          </Field>
+          <Field label="Remarks" error={err(e, 'remarks')}>
+            <Input {...form.register('remarks')} placeholder="Optional" />
+          </Field>
+        </FormSection>
+
+        <FormSection
+          icon={Camera}
+          title="Geotag Photos"
+          description="Taken at the farm. The place, date and time are printed on each photo."
+          cols={1}
+          aside={<GeoBadge required={geo.required} />}
         >
-          <Input
-            type="number"
-            min={1}
-            max={target === 'GROUP' ? group?.count : 1}
-            {...form.register('count')}
-            disabled={target === 'ANIMAL'}
+          <GeoPhotoField
+            hideLabel
+            files={photos}
+            onFilesChange={(f) => {
+              setPhotos(f);
+              form.clearErrors('photoKeys');
+            }}
+            required={geo.required}
+            warnMeters={geo.warnMeters}
+            error={err(e, 'photoKeys')}
+            title={`${type === 'OTHER' ? 'Veterinary Service' : SERVICE_TYPE_LABELS[type]} · ${
+              farms.find((f) => f.id === fId)?.name ?? 'Naga City'
+            }`}
+            farm={farms.find((f) => f.id === fId) ?? null}
           />
-        </Field>
-        <Field label="Date *" error={err(e, 'date')}>
-          <Input type="date" min={MIN_DATE} max={isoDate()} {...form.register('date')} />
-        </Field>
-        {type === 'PREGNANCY_DIAGNOSIS' && (
-          <Field label="Result *" error={err(e, 'result')}>
-            <Select {...form.register('result')} aria-invalid={!!e.result}>
-              <option value="">Select...</option>
-              {PD_RESULTS.map((r) => (
-                <option key={r} value={r}>
-                  {PD_RESULT_LABELS[r]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        )}
-        <Field label={PRODUCT_LABEL[type]} error={err(e, 'vaccine')}>
-          <FormChoice form={form} name="vaccine" options={productsFor(type)} invalid={!!e.vaccine} />
-        </Field>
-        <Field
-          label={isVax ? 'Next dose' : `Next ${SERVICE_TYPE_LABELS[type].toLowerCase()}`}
-          error={err(e, 'nextDate')}
-          hint="Optional — adds a reminder"
-        >
-          <Input type="date" min={date || isoDate()} {...form.register('nextDate')} />
-        </Field>
-        {isVax && (
-          <>
-            <Field label="Dose Number" error={err(e, 'doseNumber')}>
-              <Input type="number" min={1} {...form.register('doseNumber')} />
-            </Field>
-            <Field label="Batch / lot no." error={err(e, 'batch')}>
-              <Input {...form.register('batch')} />
-            </Field>
-          </>
-        )}
-        <Field label="Done By" error={err(e, 'administeredBy')}>
-          <FormChoice form={form} name="administeredBy" options={staff} placeholder="Select staff…" />
-        </Field>
-        <Field label="Remarks" error={err(e, 'remarks')} className="sm:col-span-2">
-          <Input {...form.register('remarks')} />
-        </Field>
-        <GeoPhotoField
-          className="sm:col-span-2"
-          files={photos}
-          onFilesChange={(f) => {
-            setPhotos(f);
-            form.clearErrors('photoKeys');
-          }}
-          required={geo.required}
-          warnMeters={geo.warnMeters}
-          error={err(e, 'photoKeys')}
-          title={`${type === 'OTHER' ? 'Veterinary Service' : SERVICE_TYPE_LABELS[type]} · ${
-            farms.find((f) => f.id === fId)?.name ?? 'Naga City'
-          }`}
-          farm={farms.find((f) => f.id === fId) ?? null}
-        />
+        </FormSection>
       </form>
     </Dialog>
   );
@@ -459,85 +477,96 @@ export function ServiceEditDialog({
           }
           save.mutate({ ...x, photoKeys: kept });
         })}
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+        className="space-y-4"
       >
-        <Field label="Service *" className="sm:col-span-2">
-          <ServiceTypePicker
-            value={type}
-            allowed={SERVICE_TYPES.filter(
-              (t) => isLargeRuminant(v.species) || !LARGE_RUMINANT_SERVICES.includes(t),
-            )}
-            onChange={(t) => form.setValue('serviceType', t as any, { shouldDirty: true })}
-          />
-        </Field>
-        {type === 'OTHER' && (
-          <Field label="Service Given *" error={err(e, 'serviceOther')} className="sm:col-span-2">
-            <ChoiceInput
-              value={(form.watch('serviceOther') as string) ?? ''}
-              onChange={(x) => form.setValue('serviceOther', x as any, { shouldDirty: true })}
-              options={OTHER_SERVICES}
-              placeholder="Select the service…"
-              invalid={!!e.serviceOther}
+        <FormSection icon={Stethoscope} title="Service">
+          <Field label="Service *">
+            <ServiceTypePicker
+              value={type}
+              allowed={SERVICE_TYPES.filter(
+                (t) => isLargeRuminant(v.species) || !LARGE_RUMINANT_SERVICES.includes(t),
+              )}
+              onChange={(t) => form.setValue('serviceType', t as any, { shouldDirty: true })}
             />
           </Field>
-        )}
-        <Field label={COUNT_LABEL[type]} error={err(e, 'count')}>
-          <Input
-            type="number"
-            min={1}
-            max={MAX_HEAD}
-            readOnly={v.target === 'ANIMAL'}
-            {...form.register('count')}
-          />
-        </Field>
-        <Field label="Date *" error={err(e, 'date')}>
-          <Input type="date" max={isoDate()} {...form.register('date')} />
-        </Field>
-        {type === 'PREGNANCY_DIAGNOSIS' && (
-          <Field label="Result *" error={err(e, 'result')}>
-            <Select {...form.register('result')} aria-invalid={!!e.result}>
-              <option value="">Select...</option>
-              {PD_RESULTS.map((r) => (
-                <option key={r} value={r}>
-                  {PD_RESULT_LABELS[r]}
-                </option>
-              ))}
-            </Select>
+          <Field label="Date *" error={err(e, 'date')}>
+            <Input type="date" max={isoDate()} {...form.register('date')} />
           </Field>
-        )}
-        <Field label={PRODUCT_LABEL[type]} error={err(e, 'vaccine')}>
-          <FormChoice form={form} name="vaccine" options={productsFor(type)} invalid={!!e.vaccine} />
-        </Field>
-        <Field label="Next Schedule" error={err(e, 'nextDate')}>
-          <Input type="date" {...form.register('nextDate')} />
-        </Field>
-        {isVax && (
-          <>
-            <Field label="Dose Number *" error={err(e, 'doseNumber')}>
-              <Input type="number" min={1} max={20} {...form.register('doseNumber')} />
+          {type === 'OTHER' && (
+            <Field label="Service Given *" error={err(e, 'serviceOther')} className="sm:col-span-2">
+              <ChoiceInput
+                value={(form.watch('serviceOther') as string) ?? ''}
+                onChange={(x) => form.setValue('serviceOther', x as any, { shouldDirty: true })}
+                options={OTHER_SERVICES}
+                placeholder="Select the service…"
+                invalid={!!e.serviceOther}
+              />
             </Field>
-            <Field label="Batch / lot no." error={err(e, 'batch')}>
-              <Input {...form.register('batch')} />
+          )}
+          <Field label={COUNT_LABEL[type]} error={err(e, 'count')}>
+            <Input
+              type="number"
+              min={1}
+              max={MAX_HEAD}
+              readOnly={v.target === 'ANIMAL'}
+              {...form.register('count')}
+            />
+          </Field>
+          {type === 'PREGNANCY_DIAGNOSIS' && (
+            <Field label="Result *" error={err(e, 'result')}>
+              <Select {...form.register('result')} aria-invalid={!!e.result}>
+                <option value="">Select...</option>
+                {PD_RESULTS.map((r) => (
+                  <option key={r} value={r}>
+                    {PD_RESULT_LABELS[r]}
+                  </option>
+                ))}
+              </Select>
             </Field>
-          </>
-        )}
-        <Field label="Done By" error={err(e, 'administeredBy')}>
-          <FormChoice form={form} name="administeredBy" options={staff} placeholder="Select staff…" />
-        </Field>
-        <Field label="Remarks" error={err(e, 'remarks')} className="sm:col-span-2">
-          <Input {...form.register('remarks')} />
-        </Field>
-        <GeoPhotoField
-          className="sm:col-span-2"
-          files={photos}
-          onFilesChange={setPhotos}
-          existing={kept}
-          onExistingChange={setKept}
-          warnMeters={geo.warnMeters}
-          title={`${SERVICE_TYPE_LABELS[type]} · ${v.farmName ?? 'Naga City'}`}
-          farm={(lookups?.farms ?? []).find((f) => f.id === v.farmId) ?? null}
-          error={err(e, 'photoKeys')}
-        />
+          )}
+        </FormSection>
+
+        <FormSection icon={Package} title="Product and Next Schedule">
+          <Field label={PRODUCT_LABEL[type]} error={err(e, 'vaccine')}>
+            <FormChoice form={form} name="vaccine" options={productsFor(type)} invalid={!!e.vaccine} />
+          </Field>
+          <Field label="Next Schedule" error={err(e, 'nextDate')}>
+            <Input type="date" {...form.register('nextDate')} />
+          </Field>
+          {isVax && (
+            <>
+              <Field label="Dose Number *" error={err(e, 'doseNumber')}>
+                <Input type="number" min={1} max={20} {...form.register('doseNumber')} />
+              </Field>
+              <Field label="Batch / lot no." error={err(e, 'batch')}>
+                <Input {...form.register('batch')} />
+              </Field>
+            </>
+          )}
+        </FormSection>
+
+        <FormSection icon={UserRound} title="Done By and Remarks">
+          <Field label="Done By" error={err(e, 'administeredBy')}>
+            <FormChoice form={form} name="administeredBy" options={staff} placeholder="Select staff…" />
+          </Field>
+          <Field label="Remarks" error={err(e, 'remarks')}>
+            <Input {...form.register('remarks')} placeholder="Optional" />
+          </Field>
+        </FormSection>
+
+        <FormSection icon={Camera} title="Geotag Photos" cols={1} aside={<GeoBadge />}>
+          <GeoPhotoField
+            hideLabel
+            files={photos}
+            onFilesChange={setPhotos}
+            existing={kept}
+            onExistingChange={setKept}
+            warnMeters={geo.warnMeters}
+            title={`${SERVICE_TYPE_LABELS[type]} · ${v.farmName ?? 'Naga City'}`}
+            farm={(lookups?.farms ?? []).find((f) => f.id === v.farmId) ?? null}
+            error={err(e, 'photoKeys')}
+          />
+        </FormSection>
       </form>
     </Dialog>
   );
@@ -845,8 +874,13 @@ export function FarmVisitDialog({
         </>
       }
     >
-      <div className="space-y-5">
-        <section aria-label="Visit details" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="space-y-4">
+        <FormSection
+          icon={ClipboardCheck}
+          title="Visit Details"
+          description={`${farm.name}: what the visit was for and what was found.`}
+          cols={4}
+        >
           <Field label="Date of Visit *" error={errors.date}>
             <Input
               type="date"
@@ -920,8 +954,17 @@ export function FarmVisitDialog({
               can be monitored.
             </p>
           )}
+        </FormSection>
+
+        <FormSection
+          icon={Camera}
+          title="Geotag Photos at the Farm"
+          description="Proof of the visit. The place, date and time are printed on each photo."
+          cols={1}
+          aside={<GeoBadge required={geo.required && !editing} />}
+        >
           <GeoPhotoField
-            className="sm:col-span-2 lg:col-span-4"
+            hideLabel
             label="Geotag Photos at the Farm"
             files={photos}
             onFilesChange={(f) => {
@@ -936,10 +979,13 @@ export function FarmVisitDialog({
             farm={farmPin}
             error={errors.photoKeys}
           />
-        </section>
+        </FormSection>
 
         {!editing && (
-          <section aria-label="Head count" className="rounded-lg border border-slate-200 p-4">
+          <section
+            aria-label="Head count"
+            className="form-section rounded-xl border border-slate-200/90 bg-white p-4"
+          >
             <Checkbox
               label="Update the Head Count (Masterlist) from This Visit"
               checked={updateCounts}
@@ -985,7 +1031,10 @@ export function FarmVisitDialog({
         )}
 
         {!editing && (
-          <section aria-label="Services given" className="rounded-lg border border-slate-200 p-4">
+          <section
+            aria-label="Services given"
+            className="form-section rounded-xl border border-slate-200/90 bg-white p-4"
+          >
             <Checkbox
               label="Services Given During the Visit (Deworming, Check-Up, Vaccination…)"
               checked={giveServices}

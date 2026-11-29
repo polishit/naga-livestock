@@ -743,3 +743,67 @@ export interface GeoTag {
   ctx?: string | null;
   farmId?: number | null;
 }
+
+/* ---------- choices for form drop-downs (each also allows "Other (type it)") ---------- */
+
+/** Common breeds raised in Naga City, by species */
+export const BREEDS: Record<string, readonly string[]> = {
+  Pig: ['Native', 'Large White', 'Landrace', 'Duroc', 'Pietrain', 'Hampshire', 'Crossbreed (F1)'],
+  Cattle: ['Native', 'Brahman', 'Holstein-Sahiwal', 'Simmental', 'Angus', 'Crossbreed'],
+  Carabao: ['Philippine native', 'Murrah (riverine)', 'Bulgarian Murrah', 'Crossbreed'],
+  Goat: ['Native', 'Anglo-Nubian', 'Boer', 'Saanen', 'Crossbreed'],
+  Sheep: ['Native', 'Dorper', 'Katahdin', 'Crossbreed'],
+  Chicken: ['Native', 'Broiler', 'Layer', 'Darag', 'Fighting cock', 'Crossbreed'],
+  Ducks: ['Pateros (native)', 'Mallard', 'Muscovy (pato)', 'Peking'],
+  Goose: ['Native', 'Chinese', 'Toulouse'],
+};
+export const breedsFor = (species?: string | null) => BREEDS[species ?? ''] ?? ['Native', 'Crossbreed'];
+
+/** Life stages, by species */
+export const LIFE_STAGES: Record<string, readonly string[]> = {
+  Pig: ['Piglet', 'Weanling', 'Grower', 'Finisher', 'Gilt', 'Sow', 'Boar'],
+  Cattle: ['Calf', 'Yearling', 'Heifer', 'Cow', 'Steer', 'Bull'],
+  Carabao: ['Calf', 'Yearling', 'Heifer', 'Cow', 'Bull', 'Working animal'],
+  Goat: ['Kid', 'Doeling', 'Buckling', 'Doe', 'Buck'],
+  Sheep: ['Lamb', 'Ewe', 'Ram'],
+  Chicken: ['Chick', 'Grower', 'Pullet', 'Hen', 'Rooster'],
+  Ducks: ['Duckling', 'Grower', 'Layer', 'Drake'],
+  Goose: ['Gosling', 'Adult'],
+};
+export const lifeStagesFor = (species?: string | null) => LIFE_STAGES[species ?? ''] ?? ['Young', 'Adult'];
+
+/** Zone / purok numbers used in the barangays */
+export const ZONES = Array.from({ length: 12 }, (_, i) => `Zone ${i + 1}`).concat(
+  Array.from({ length: 12 }, (_, i) => `Purok ${i + 1}`),
+);
+
+/** Usual times of a vaccination activity or meeting */
+export const TIME_SLOTS = [
+  '7:00 AM – 11:00 AM',
+  '8:00 AM – 12:00 NN',
+  '8:00 AM – 5:00 PM',
+  '1:00 PM – 5:00 PM',
+  'Whole day',
+] as const;
+
+/** Usual places of a vaccination activity or meeting */
+export const VENUES = [
+  'Barangay Hall',
+  'Barangay Covered Court',
+  'Barangay Health Center',
+  'House to house',
+  'City Veterinary Office',
+  'City Hall',
+] as const;
+
+/** Position titles of the office's staff */
+export const STAFF_POSITIONS = [
+  'City Veterinarian',
+  'Veterinarian',
+  'Veterinary Inspector',
+  'Livestock Inspector',
+  'Agricultural Technologist',
+  'Animal Health Technician',
+  'Encoder / Clerk',
+  'Administrative Aide',
+] as const;

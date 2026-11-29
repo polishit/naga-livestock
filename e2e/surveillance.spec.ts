@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { clickMap, dialog, expectToast, login } from './helpers';
+import { choose, clickMap, dialog, expectToast, login } from './helpers';
 
 const SHOTS = process.env.SHOTS_DIR;
 const shot = async (page: import('@playwright/test').Page, name: string) => {
@@ -123,7 +123,7 @@ test('radius analysis matches the outbreak figures', async ({ page }) => {
   await expect(page.getByRole('cell', { name: /^210 m/i })).toBeVisible();
   await expect(page.getByRole('cell', { name: /^910 m/i })).toBeVisible();
   await page.getByLabel('Radius', { exact: true }).selectOption('500');
-  await expect(page.getByText('Farms to monitor within 500 m')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Farms within 500 m/i })).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'CSV' }).click();
   expect((await download).suggestedFilename()).toBe('outbreak-area-report-case-0001.csv');
@@ -138,7 +138,7 @@ test('record deworming and a group vaccination; see them in records and coverage
   await page.getByRole('button', { name: 'Record Service' }).click();
   let d = dialog(page);
   // Deworming is the default service and needs no product.
-  await expect(d.getByRole('radio', { name: 'Deworming' })).toHaveAttribute('aria-checked', 'true');
+  await expect(d.getByLabel('Service', { exact: true })).toHaveValue('DEWORMING');
   await d.getByLabel('Farm', { exact: true }).selectOption({ label: 'FRM-0013 · Pacol Goat Farm (Pacol)' });
   await d.getByLabel('Species / group').selectOption('29');
   await d.getByLabel('No. of heads dewormed').fill('15');
@@ -148,7 +148,7 @@ test('record deworming and a group vaccination; see them in records and coverage
 
   await page.getByRole('button', { name: 'Record Service' }).click();
   d = dialog(page);
-  await d.getByRole('radio', { name: 'Vaccination' }).click();
+  await d.getByLabel('Service', { exact: true }).selectOption('VACCINATION');
   await d.getByLabel('Farm', { exact: true }).selectOption({ label: 'FRM-0013 · Pacol Goat Farm (Pacol)' });
   await d.getByLabel('Species / group').selectOption('29');
   await d.getByLabel('No. of heads vaccinated').fill('99');
@@ -345,7 +345,7 @@ test('admin removes a service record, edits a species, and confirms a possible d
     .filter({ hasText: 'GRP-0001' })
     .getByRole('button', { name: 'Edit details' })
     .click();
-  await dialog(page).getByLabel('Breed').fill('Duroc');
+  await choose(dialog(page).getByLabel('Breed'), 'Duroc');
   await dialog(page).getByRole('button', { name: 'Save changes' }).click();
   await expectToast(page, 'Group updated.');
   await expect(page.getByText('Duroc')).toBeVisible();

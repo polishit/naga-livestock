@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { clickMap, dialog, expectToast, login } from './helpers';
+import { choose, clickMap, dialog, expectToast, login } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -17,7 +17,7 @@ test('register, edit and archive a livestock owner', async ({ page }) => {
   await expect(d.getByText('Select a barangay')).toBeVisible();
   await d.getByLabel('Full name').fill('Benito Santiago');
   await d.getByLabel('Barangay').selectOption('Pacol');
-  await d.getByLabel('Zone / Purok').fill('Zone 4');
+  await choose(d.getByLabel('Zone / Purok'), 'Zone 4');
   await d.getByLabel('Contact number').fill('0918-111-2222');
   await d.getByRole('button', { name: 'Next' }).click();
   // Add Owner continues to the farm step; Cancel there keeps the owner and closes the guide.
@@ -98,7 +98,7 @@ test('register a farm with a map pin, add a group and update its population', as
     'Goose',
   ]);
   await dialog(page).getByLabel('Species').selectOption('Ducks');
-  await dialog(page).getByLabel('Breed').fill('Pateros');
+  await choose(dialog(page).getByLabel('Breed'), 'Pateros');
   await dialog(page).getByLabel('Head count').fill('50');
   // Head count only: no life stage or classification.
   await expect(dialog(page).getByLabel('Life stage')).toHaveCount(0);

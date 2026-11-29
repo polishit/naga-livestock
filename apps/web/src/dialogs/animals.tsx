@@ -1,3 +1,4 @@
+import { Camera, FileText, HeartPulse, Tag, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -15,6 +16,9 @@ import {
   ANIMAL_PURPOSES,
   ANIMAL_PURPOSE_LABELS,
   isLargeRuminant,
+  HEALTH_STATUSES,
+  breedsFor,
+  lifeStagesFor,
 } from '@livestock/shared';
 import { toast } from 'sonner';
 import { isQueued, uploadFile } from '@/lib/api';
@@ -23,6 +27,8 @@ import { useLookups, useResetOnOpen, useSave } from '@/lib/hooks';
 import {} from '@/components/MapView';
 import { DocumentPicker, PhotoPicker, err, useZodForm } from '@/components/forms';
 import { Button, Dialog, Field, Input, Select } from '@/components/ui';
+import { FormSection } from '@/components/FormLayout';
+import { FormChoice } from '@/components/ChoiceInput';
 import {} from './surveillance';
 
 interface DialogProps {
@@ -92,13 +98,13 @@ export function AnimalDialog({
     sex: animal?.sex ?? 'Female',
     dob: animal?.dob ?? '',
     estimatedAge: animal?.estimatedAge ?? '',
-    lifeStage: animal?.lifeStage ?? 'adult',
+    lifeStage: animal?.lifeStage ?? '',
     markings: animal?.markings ?? '',
     cowlick: animal?.cowlick ?? '',
     purpose: animal?.purpose ?? '',
     colcNo: animal?.colcNo ?? '',
     colcDate: animal?.colcDate ?? '',
-    health: animal?.health ?? 'healthy',
+    health: animal?.health ?? 'Healthy',
     remarks: animal?.remarks ?? '',
     ...(editing ? { status: animal!.status } : {}),
   } as any);
@@ -124,6 +130,7 @@ export function AnimalDialog({
   const showCowlick = hasCowlick(selectedGroup?.species ?? animal?.species) || !!animal?.cowlick;
   // Purpose and the ownership certificate (COLC) are kept for cattle and carabao.
   const largeRuminant = isLargeRuminant(selectedGroup?.species ?? animal?.species ?? '');
+  const species = selectedGroup?.species ?? animal?.species ?? null;
   return (
     <Dialog
       open={open}
@@ -168,71 +175,97 @@ export function AnimalDialog({
             photoKeys: kept,
           });
         })}
-        className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+        className="space-y-4"
       >
         {!editing && (
-          <Field
-            label="Population Group *"
-            error={err(e, 'groupId')}
-            hint={
-              selectedGroup
-                ? `${selectedGroup.count - selectedGroup.tagged} untagged head left in ${selectedGroup.code}. The animal is counted within its group (the count does not change).`
-                : 'Registering an animal does not change the group count; full groups are greyed out.'
-            }
-            className="sm:col-span-3"
-          >
-            <Select {...form.register('groupId')} aria-invalid={!!e.groupId}>
-              <option value="">Select group...</option>
-              {lookups?.groups.map((g) => (
-                // A group is full when every head is already tagged: update its count first.
-                <option key={g.id} value={g.id} disabled={g.tagged >= g.count}>
-                  {g.code} · {g.farmName} · {g.species}
-                  {g.breed ? ` (${g.breed})` : ''} · {g.tagged} of {g.count} tagged
-                  {g.tagged >= g.count ? ' — full' : ''}
-                </option>
-              ))}
+          <FormSection icon={Users} title="Population Group" cols={1}>
+            <Field
+              label="Population Group *"
+              error={err(e, 'groupId')}
+              hint={
+                selectedGroup
+                  ? `${selectedGroup.count - selectedGroup.tagged} untagged head left in ${selectedGroup.code}. The animal is counted within its group (the count does not change).`
+                  : 'Registering an animal does not change the group count; full groups are greyed out.'
+              }
+            >
+              <Select {...form.register('groupId')} aria-invalid={!!e.groupId}>
+                <option value="">Select group...</option>
+                {lookups?.groups.map((g) => (
+                  // A group is full when every head is already tagged: update its count first.
+                  <option key={g.id} value={g.id} disabled={g.tagged >= g.count}>
+                    {g.code} · {g.farmName} · {g.species}
+                    {g.breed ? ` (${g.breed})` : ''} · {g.tagged} of {g.count} tagged
+                    {g.tagged >= g.count ? ' — full' : ''}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </FormSection>
+        )}
+        <FormSection icon={Tag} title="Identification" cols={3}>
+          <Field label="Ear Tag (Optional, Unique)" error={err(e, 'earTag')}>
+            <Input {...form.register('earTag')} placeholder="ET-0000" />
+          </Field>
+          <Field label="Breed" error={err(e, 'breed')}>
+            <FormChoice
+              form={form}
+              name="breed"
+              options={breedsFor(species)}
+              placeholder={selectedGroup?.breed ?? 'Select…'}
+            />
+          </Field>
+          <Field label="Sex" error={err(e, 'sex')}>
+            <Select {...form.register('sex')}>
+              <option>Female</option>
+              <option>Male</option>
             </Select>
           </Field>
-        )}
-        <Field label="Ear Tag (Optional, Unique)" error={err(e, 'earTag')}>
-          <Input {...form.register('earTag')} placeholder="ET-0000" />
-        </Field>
-        <Field label="Breed" error={err(e, 'breed')}>
-          <Input {...form.register('breed')} placeholder={selectedGroup?.breed ?? ''} />
-        </Field>
-        <Field label="Sex" error={err(e, 'sex')}>
-          <Select {...form.register('sex')}>
-            <option>Female</option>
-            <option>Male</option>
-          </Select>
-        </Field>
-        <Field label="Date of Birth" error={err(e, 'dob')}>
-          <Input type="date" min={MIN_DOB} max={isoDate()} {...form.register('dob')} />
-        </Field>
-        <Field label="Estimated Age" error={err(e, 'estimatedAge')}>
-          <Input {...form.register('estimatedAge')} placeholder="e.g. 3 yrs" />
-        </Field>
-        <Field label="Life Stage" error={err(e, 'lifeStage')}>
-          <Input {...form.register('lifeStage')} />
-        </Field>
-        <Field label="Color & Markings" error={err(e, 'markings')} className="sm:col-span-2">
-          <Input {...form.register('markings')} />
-        </Field>
-        <Field label="Health Status" error={err(e, 'health')}>
-          <Input {...form.register('health')} />
-        </Field>
-        {showCowlick && (
-          <Field
-            label="Cowlick (Hair Whorl) Pattern"
-            hint="Number and position of the whorls, as on the ownership certificate"
-            error={err(e, 'cowlick')}
-            className="sm:col-span-2"
-          >
-            <Input {...form.register('cowlick')} placeholder="e.g. 2 on forehead, 1 on back" />
+          <Field label="Date of Birth" error={err(e, 'dob')}>
+            <Input type="date" min={MIN_DOB} max={isoDate()} {...form.register('dob')} />
           </Field>
-        )}
+          <Field label="Estimated Age" error={err(e, 'estimatedAge')}>
+            <Input {...form.register('estimatedAge')} placeholder="e.g. 3 yrs" />
+          </Field>
+          <Field label="Life Stage" error={err(e, 'lifeStage')}>
+            <FormChoice form={form} name="lifeStage" options={lifeStagesFor(species)} />
+          </Field>
+        </FormSection>
+        <FormSection icon={HeartPulse} title="Appearance and Health" cols={3}>
+          <Field label="Color & Markings" error={err(e, 'markings')} className="sm:col-span-2">
+            <Input {...form.register('markings')} placeholder="e.g. black with white forehead" />
+          </Field>
+          <Field label="Health Status" error={err(e, 'health')}>
+            <FormChoice form={form} name="health" options={HEALTH_STATUSES} />
+          </Field>
+          {showCowlick && (
+            <Field
+              label="Cowlick (Hair Whorl) Pattern"
+              hint="Number and position of the whorls, as on the ownership certificate"
+              error={err(e, 'cowlick')}
+              className="sm:col-span-2"
+            >
+              <Input {...form.register('cowlick')} placeholder="e.g. 2 on forehead, 1 on back" />
+            </Field>
+          )}
+          {editing && (
+            <Field label="Status" error={err(e, 'status')}>
+              <Select {...form.register('status')}>
+                {ANIMAL_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {titleCase(s)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+        </FormSection>
         {largeRuminant && (
-          <>
+          <FormSection
+            icon={FileText}
+            title="Ownership Papers"
+            description="Certificate of Ownership of Large Cattle (COLC), for cattle and carabao."
+            cols={3}
+          >
             <Field label="Purpose" error={err(e, 'purpose')}>
               <Select {...form.register('purpose')}>
                 <option value="">Not set</option>
@@ -243,11 +276,7 @@ export function AnimalDialog({
                 ))}
               </Select>
             </Field>
-            <Field
-              label="Ownership certificate no."
-              hint="Certificate of Ownership of Large Cattle (COLC)"
-              error={err(e, 'colcNo')}
-            >
+            <Field label="Ownership certificate no." error={err(e, 'colcNo')}>
               <Input {...form.register('colcNo')} />
             </Field>
             <Field label="Date Issued" error={err(e, 'colcDate')}>
@@ -263,25 +292,21 @@ export function AnimalDialog({
                 label="Attach Certificate"
               />
             </Field>
-          </>
+          </FormSection>
         )}
-        {editing && (
-          <Field label="Status" error={err(e, 'status')}>
-            <Select {...form.register('status')}>
-              {ANIMAL_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {titleCase(s)}
-                </option>
-              ))}
-            </Select>
+        <FormSection icon={Camera} title="Photos and Remarks" cols={1}>
+          <Field label={`Photos (up to ${MAX_PHOTOS}, max ${MAX_PHOTO_MB} MB each)`}>
+            <PhotoPicker
+              files={photos}
+              onFilesChange={setPhotos}
+              existing={kept}
+              onExistingChange={setKept}
+            />
           </Field>
-        )}
-        <Field label={`Photos (up to ${MAX_PHOTOS}, max ${MAX_PHOTO_MB} MB each)`} className="sm:col-span-3">
-          <PhotoPicker files={photos} onFilesChange={setPhotos} existing={kept} onExistingChange={setKept} />
-        </Field>
-        <Field label="Remarks" error={err(e, 'remarks')} className="sm:col-span-3">
-          <Input {...form.register('remarks')} />
-        </Field>
+          <Field label="Remarks" error={err(e, 'remarks')}>
+            <Input {...form.register('remarks')} placeholder="Optional" />
+          </Field>
+        </FormSection>
       </form>
     </Dialog>
   );

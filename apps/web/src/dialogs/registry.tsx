@@ -1,4 +1,16 @@
-import { AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  AlertTriangle,
+  Camera,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Home,
+  ListOrdered,
+  MapPin,
+  PawPrint,
+  Search,
+  UserRound,
+} from 'lucide-react';
 import { forwardRef, useEffect, useState } from 'react';
 import { Controller } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
@@ -33,6 +45,8 @@ import {
   FARM_TYPE_LABELS,
   RECORD_SOURCES,
   RECORD_SOURCE_LABELS,
+  ZONES,
+  breedsFor,
 } from '@livestock/shared';
 import { ApiError, api, isQueued } from '@/lib/api';
 import {
@@ -45,8 +59,10 @@ import {
   useSave,
 } from '@/lib/hooks';
 import { MapView } from '@/components/MapView';
+import { FormChoice } from '@/components/ChoiceInput';
 import { AddressLookupHint, DocumentPicker, err, useZodForm } from '@/components/forms';
-import { GeoPhotoField, useGeoRule } from '@/components/GeoPhotoPicker';
+import { GeoBadge, GeoPhotoField, useGeoRule } from '@/components/GeoPhotoPicker';
+import { FormSection } from '@/components/FormLayout';
 import { Button, Checkbox, Dialog, Field, Input, Select, Textarea } from '@/components/ui';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -87,14 +103,6 @@ const SourceSelect = forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HT
     );
   },
 );
-
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <h4 className="border-b border-slate-200 pb-1.5 text-[13px] font-semibold uppercase tracking-wide text-slate-500 sm:col-span-2">
-      {children}
-    </h4>
-  );
-}
 
 /** Used by the Add Owner guide to chain the owner → farm → livestock forms. */
 interface WizardProps {
@@ -214,67 +222,73 @@ export function OwnerDialog({
         id="owner-form"
         noValidate
         onSubmit={form.handleSubmit((v) => save.mutate(v))}
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+        className="space-y-4"
       >
-        <SectionTitle>Personal Information</SectionTitle>
-        <Field label="Full Name *" error={err(e, 'fullName')} className="sm:col-span-2">
-          <Input {...form.register('fullName')} aria-invalid={!!e.fullName} autoFocus />
-        </Field>
-        {(String(err(e, 'fullName') ?? '').startsWith('Possible duplicate') ||
-          form.watch('confirmDuplicate')) && (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 sm:col-span-2">
-            <Checkbox
-              label="This Is a Different Person — Save Anyway"
-              checked={!!form.watch('confirmDuplicate')}
-              onChange={(v) => {
-                form.setValue('confirmDuplicate', v as any);
-                if (v) form.clearErrors('fullName');
-              }}
-            />
-          </div>
-        )}
-        <Field label="Barangay *" error={err(e, 'barangay')}>
-          <Select {...form.register('barangay')} aria-invalid={!!e.barangay} wrapperClassName="sm:w-[195px]">
-            <option value="">Select...</option>
-            {BARANGAYS.map((b) => (
-              <option key={b}>{b}</option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Zone / Purok" error={err(e, 'zone')}>
-          <Input {...form.register('zone')} />
-        </Field>
-        <Field label="Street Address" error={err(e, 'street')} className="sm:col-span-2">
-          <Input {...form.register('street')} />
-        </Field>
-        <Field label="Contact Number" error={err(e, 'contact')}>
-          <Input {...form.register('contact')} inputMode="tel" placeholder="09XX-XXX-XXXX" />
-        </Field>
-        <Field
-          label="RSBSA Control Number"
-          error={err(e, 'rsbsa')}
-          hint="Registry System for Basic Sectors in Agriculture, if registered"
+        <FormSection
+          icon={UserRound}
+          title="Personal Information"
+          description="Name, address and contact of the livestock owner."
         >
-          <Input {...form.register('rsbsa')} />
-        </Field>
-        <SectionTitle>Record</SectionTitle>
-        <Field label="Source of Record" error={err(e, 'source')} hint="Where the office got this information">
-          <SourceSelect {...form.register('source')} />
-        </Field>
-        {editing && !step && (
-          <Field label="Status" error={err(e, 'status')}>
-            <Select {...form.register('status')}>
-              {OWNER_STATUSES.filter((s) => s !== 'ARCHIVED').map((s) => (
-                <option key={s} value={s}>
-                  {titleCase(s)}
-                </option>
+          <Field label="Full Name *" error={err(e, 'fullName')} className="sm:col-span-2">
+            <Input {...form.register('fullName')} aria-invalid={!!e.fullName} autoFocus />
+          </Field>
+          {(String(err(e, 'fullName') ?? '').startsWith('Possible duplicate') ||
+            form.watch('confirmDuplicate')) && (
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 sm:col-span-2">
+              <Checkbox
+                label="This Is a Different Person — Save Anyway"
+                checked={!!form.watch('confirmDuplicate')}
+                onChange={(v) => {
+                  form.setValue('confirmDuplicate', v as any);
+                  if (v) form.clearErrors('fullName');
+                }}
+              />
+            </div>
+          )}
+          <Field label="Barangay *" error={err(e, 'barangay')}>
+            <Select {...form.register('barangay')} aria-invalid={!!e.barangay}>
+              <option value="">Select...</option>
+              {BARANGAYS.map((b) => (
+                <option key={b}>{b}</option>
               ))}
             </Select>
           </Field>
-        )}
-        <Field label="Remarks" error={err(e, 'remarks')} className="sm:col-span-2">
-          <Textarea {...form.register('remarks')} rows={3} />
-        </Field>
+          <Field label="Zone / Purok" error={err(e, 'zone')}>
+            <FormChoice form={form} name="zone" options={ZONES} />
+          </Field>
+          <Field label="Street Address" error={err(e, 'street')} className="sm:col-span-2">
+            <Input {...form.register('street')} />
+          </Field>
+          <Field label="Contact Number" error={err(e, 'contact')}>
+            <Input {...form.register('contact')} inputMode="tel" placeholder="09XX-XXX-XXXX" />
+          </Field>
+          <Field
+            label="RSBSA Control Number"
+            error={err(e, 'rsbsa')}
+            hint="Registry System for Basic Sectors in Agriculture, if registered"
+          >
+            <Input {...form.register('rsbsa')} />
+          </Field>
+        </FormSection>
+        <FormSection icon={FileText} title="Record" description="Where the office got this information.">
+          <Field label="Source of Record" error={err(e, 'source')}>
+            <SourceSelect {...form.register('source')} />
+          </Field>
+          {editing && !step && (
+            <Field label="Status" error={err(e, 'status')}>
+              <Select {...form.register('status')}>
+                {OWNER_STATUSES.filter((s) => s !== 'ARCHIVED').map((s) => (
+                  <option key={s} value={s}>
+                    {titleCase(s)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+          <Field label="Remarks" error={err(e, 'remarks')} className="sm:col-span-2">
+            <Textarea {...form.register('remarks')} rows={3} placeholder="Optional" />
+          </Field>
+        </FormSection>
       </form>
     </Dialog>
   );
@@ -356,7 +370,7 @@ export function ArchiveOwnerDialog({
           </div>
           <div className="space-y-3">
             {farms.map((f) => (
-              <div key={f.id} className="rounded-lg border border-slate-800/80 p-3">
+              <div key={f.id} className="rounded-xl border border-slate-200 bg-white p-3">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
                     <div className="text-[15px] font-medium text-slate-900">
@@ -794,8 +808,8 @@ export function FarmDialog({
         )
       }
     >
-      <form id="farm-form" noValidate onSubmit={submit} className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <form id="farm-form" noValidate onSubmit={submit} className="space-y-4">
+        <FormSection icon={Home} title="Owner and Farm">
           {ownerKnown ? null : editing ? (
             <Field
               label="Owner"
@@ -806,32 +820,37 @@ export function FarmDialog({
             </Field>
           ) : (
             <Field label="Owner *" error={err(e, 'ownerId')} className="sm:col-span-2">
-              <Input
-                value={ownerQ}
-                onChange={(ev) => setOwnerQ(ev.target.value)}
-                placeholder="Search owner..."
-                className="mb-1.5"
-                aria-label="Search owner"
-              />
-              <Controller
-                control={form.control}
-                name="ownerId"
-                render={({ field }) => (
-                  <Select
-                    value={field.value ?? ''}
-                    onChange={(ev) => onOwner(ev.target.value)}
-                    aria-invalid={!!e.ownerId}
-                    aria-label="Owner"
-                  >
-                    <option value="">Select owner...</option>
-                    {owners.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.fullName} · {o.code} · {o.barangay}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              />
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,14rem)_1fr]">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Input
+                    value={ownerQ}
+                    onChange={(ev) => setOwnerQ(ev.target.value)}
+                    placeholder="Search name or barangay"
+                    className="pl-9"
+                    aria-label="Search owner"
+                  />
+                </div>
+                <Controller
+                  control={form.control}
+                  name="ownerId"
+                  render={({ field }) => (
+                    <Select
+                      value={field.value ?? ''}
+                      onChange={(ev) => onOwner(ev.target.value)}
+                      aria-invalid={!!e.ownerId}
+                      aria-label="Owner"
+                    >
+                      <option value="">Select owner...</option>
+                      {owners.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.fullName} · {o.code} · {o.barangay}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                />
+              </div>
             </Field>
           )}
           <Field label="Farm Name *" error={err(e, 'name')} className="sm:col-span-2">
@@ -850,6 +869,19 @@ export function FarmDialog({
               ))}
             </Select>
           </Field>
+          <Field label="Source of Record" error={err(e, 'source')}>
+            <SourceSelect {...form.register('source')} />
+          </Field>
+          <Field label="Remarks" error={err(e, 'remarks')} className="sm:col-span-2">
+            <Input {...form.register('remarks')} placeholder="Optional" />
+          </Field>
+        </FormSection>
+
+        <FormSection
+          icon={MapPin}
+          title="Farm Location"
+          description="Choose the barangay, then click the map to pin the farm (drag the pin to adjust). The address fills in by itself."
+        >
           <Field label="Barangay *" error={err(e, 'barangay')}>
             <Select
               {...barangayField}
@@ -865,68 +897,66 @@ export function FarmDialog({
               ))}
             </Select>
           </Field>
-          <Field label="Zone / Purok" error={err(e, 'zone')} className="sm:col-span-2">
-            <Input {...form.register('zone')} />
+          <Field label="Zone / Purok" error={err(e, 'zone')}>
+            <FormChoice form={form} name="zone" options={ZONES} />
           </Field>
           <Field label="Farm Address" error={err(e, 'address')} className="sm:col-span-2">
             <Input {...form.register('address')} />
           </Field>
+          <div className="sm:col-span-2">
+            <MapView
+              className="h-64 sm:h-72"
+              pick={{
+                value: point,
+                onChange: (p) => {
+                  form.setValue('lat', String(p.lat) as any);
+                  form.setValue('lng', String(p.lng) as any);
+                  geo.lookup(p.lat, p.lng);
+                },
+              }}
+              focusArea={focusArea}
+              fitKey={`${open ? 'open' : 'closed'}|${focusArea ? focusBrgy : ''}`}
+            />
+            <AddressLookupHint state={geo.state} onApplySuggestion={geo.applySuggestion} />
+          </div>
           <Field label="Latitude" error={err(e, 'lat')}>
-            <Input inputMode="decimal" {...form.register('lat')} />
+            <Input inputMode="decimal" placeholder="Set by the map" {...form.register('lat')} />
           </Field>
           <Field label="Longitude" error={err(e, 'lng')}>
-            <Input inputMode="decimal" {...form.register('lng')} />
+            <Input inputMode="decimal" placeholder="Set by the map" {...form.register('lng')} />
           </Field>
-          <Field label="Source of Record" error={err(e, 'source')}>
-            <SourceSelect {...form.register('source')} />
-          </Field>
-          <Field label="Remarks" error={err(e, 'remarks')}>
-            <Input {...form.register('remarks')} />
-          </Field>
-        </div>
-        <div>
-          <p className="mb-2 text-[13px] text-slate-500">
-            Choose the barangay to move the map there, then click the map to set the farm location; drag the
-            pin to adjust. The address and barangay are filled in automatically. Coordinates are optional.
-          </p>
-          <MapView
-            className="h-64 sm:h-80"
-            pick={{
-              value: point,
-              onChange: (p) => {
-                form.setValue('lat', String(p.lat) as any);
-                form.setValue('lng', String(p.lng) as any);
-                geo.lookup(p.lat, p.lng);
-              },
+        </FormSection>
+
+        <FormSection
+          icon={Camera}
+          title="Geotag Photos of the Farm"
+          description="At the farm, take a geotag photo and tap “Use for the Farm Pin” to set its exact location."
+          cols={1}
+          aside={<GeoBadge />}
+        >
+          <GeoPhotoField
+            hideLabel
+            label="Geotag Photos of the Farm"
+            files={photos}
+            onFilesChange={setPhotos}
+            existing={kept}
+            onExistingChange={setKept}
+            warnMeters={geoRule.warnMeters}
+            title={`Farm · ${form.watch('name') || 'New farm'}`}
+            farm={
+              editing && farm?.lat != null
+                ? { id: farm.id, name: farm.name, lat: farm.lat, lng: farm.lng }
+                : null
+            }
+            useLocationLabel="Use for the Farm Pin"
+            onUseLocation={(p) => {
+              form.setValue('lat', String(+p.lat.toFixed(6)) as any, { shouldDirty: true });
+              form.setValue('lng', String(+p.lng.toFixed(6)) as any, { shouldDirty: true });
+              geo.lookup(p.lat, p.lng);
+              toast.success(`Farm pin set from the photo${p.acc != null ? ` (±${p.acc} m)` : ''}.`);
             }}
-            focusArea={focusArea}
-            fitKey={`${open ? 'open' : 'closed'}|${focusArea ? focusBrgy : ''}`}
           />
-          <AddressLookupHint state={geo.state} onApplySuggestion={geo.applySuggestion} />
-        </div>
-        <GeoPhotoField
-          className="lg:col-span-2"
-          label="Geotag Photos of the Farm"
-          hint="At the farm, take a geotag photo and tap “Use for the Farm Pin” to set its exact location."
-          files={photos}
-          onFilesChange={setPhotos}
-          existing={kept}
-          onExistingChange={setKept}
-          warnMeters={geoRule.warnMeters}
-          title={`Farm · ${form.watch('name') || 'New farm'}`}
-          farm={
-            editing && farm?.lat != null
-              ? { id: farm.id, name: farm.name, lat: farm.lat, lng: farm.lng }
-              : null
-          }
-          useLocationLabel="Use for the Farm Pin"
-          onUseLocation={(p) => {
-            form.setValue('lat', String(+p.lat.toFixed(6)) as any, { shouldDirty: true });
-            form.setValue('lng', String(+p.lng.toFixed(6)) as any, { shouldDirty: true });
-            geo.lookup(p.lat, p.lng);
-            toast.success(`Farm pin set from the photo${p.acc != null ? ` (±${p.acc} m)` : ''}.`);
-          }}
-        />
+        </FormSection>
       </form>
     </Dialog>
   );
@@ -994,66 +1024,70 @@ export function GroupDialog({
         id="group-form"
         noValidate
         onSubmit={form.handleSubmit((v) => save.mutate(v))}
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+        className="space-y-4"
       >
-        <Field label="Species" error={err(e, 'species')}>
-          <Select {...form.register('species')}>
-            {SPECIES.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Breed" error={err(e, 'breed')}>
-          <Input {...form.register('breed')} />
-        </Field>
-        <Field label="Sex" error={err(e, 'sex')}>
-          <Select {...form.register('sex')}>
-            {SEXES.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </Select>
-        </Field>
-        <Field
-          label="Month Counted"
-          error={err(e, 'reportingMonth')}
-          hint="Month the head count was taken (field visit or DA list)."
-        >
-          <Input
-            type="month"
-            min={MIN_DATE.slice(0, 7)}
-            max={isoMonth()}
-            {...form.register('reportingMonth')}
-          />
-        </Field>
-        <Field label="Head Count *" error={err(e, 'count')}>
-          <Input type="number" min={0} {...form.register('count')} />
-        </Field>
-        <Field label="Health Status" error={err(e, 'healthStatus')}>
-          <Select {...form.register('healthStatus')}>
-            {HEALTH_STATUSES.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </Select>
-        </Field>
-        {isLargeRuminant(form.watch('species') ?? '') && (
-          <Field
-            label="Purpose"
-            error={err(e, 'purpose')}
-            hint="Cattle and carabao (as on the PCIC application)"
-          >
-            <Select {...form.register('purpose')}>
-              <option value="">Not set</option>
-              {ANIMAL_PURPOSES.map((p) => (
-                <option key={p} value={p}>
-                  {ANIMAL_PURPOSE_LABELS[p]}
-                </option>
+        <FormSection icon={PawPrint} title="Kind of Livestock">
+          <Field label="Species" error={err(e, 'species')}>
+            <Select {...form.register('species')}>
+              {SPECIES.map((s) => (
+                <option key={s}>{s}</option>
               ))}
             </Select>
           </Field>
-        )}
-        <Field label="Remarks" error={err(e, 'remarks')}>
-          <Input {...form.register('remarks')} />
-        </Field>
+          <Field label="Breed" error={err(e, 'breed')}>
+            <FormChoice form={form} name="breed" options={breedsFor(form.watch('species'))} />
+          </Field>
+          <Field label="Sex" error={err(e, 'sex')}>
+            <Select {...form.register('sex')}>
+              {SEXES.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </Select>
+          </Field>
+          {isLargeRuminant(form.watch('species') ?? '') && (
+            <Field
+              label="Purpose"
+              error={err(e, 'purpose')}
+              hint="Cattle and carabao (as on the PCIC application)"
+            >
+              <Select {...form.register('purpose')}>
+                <option value="">Not set</option>
+                {ANIMAL_PURPOSES.map((p) => (
+                  <option key={p} value={p}>
+                    {ANIMAL_PURPOSE_LABELS[p]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+        </FormSection>
+        <FormSection icon={ListOrdered} title="Head Count">
+          <Field
+            label="Month Counted"
+            error={err(e, 'reportingMonth')}
+            hint="Month the head count was taken (field visit or DA list)."
+          >
+            <Input
+              type="month"
+              min={MIN_DATE.slice(0, 7)}
+              max={isoMonth()}
+              {...form.register('reportingMonth')}
+            />
+          </Field>
+          <Field label="Head Count *" error={err(e, 'count')}>
+            <Input type="number" min={0} {...form.register('count')} />
+          </Field>
+          <Field label="Health Status" error={err(e, 'healthStatus')}>
+            <Select {...form.register('healthStatus')}>
+              {HEALTH_STATUSES.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Remarks" error={err(e, 'remarks')}>
+            <Input {...form.register('remarks')} placeholder="Optional" />
+          </Field>
+        </FormSection>
       </form>
     </Dialog>
   );
@@ -1147,7 +1181,10 @@ export function PopulationUpdateDialog({
           const val = Number(entries[i]?.count ?? g.count);
           const diff = isNaN(val) ? 0 : val - g.count;
           return (
-            <div key={g.id} className="rounded-lg border border-slate-800/80 p-3 sm:px-4">
+            <div
+              key={g.id}
+              className="rounded-xl border border-slate-200 bg-white p-3 shadow-[0_1px_2px_rgba(16,24,40,0.03)] sm:px-4"
+            >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <div className="text-[15px] font-medium text-slate-900">
@@ -1251,7 +1288,7 @@ export function GroupEditDialog({
         className="grid grid-cols-1 gap-4 sm:grid-cols-2"
       >
         <Field label="Breed" error={err(e, 'breed')}>
-          <Input {...form.register('breed')} />
+          <FormChoice form={form} name="breed" options={breedsFor(group.species)} />
         </Field>
         <Field label="Sex" error={err(e, 'sex')}>
           <Select {...form.register('sex')}>

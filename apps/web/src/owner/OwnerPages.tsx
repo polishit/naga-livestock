@@ -48,6 +48,7 @@ import {
   type OwnerVaccStatus,
   type ServiceRequestStatus,
   type SignupStatus,
+  ZONES,
 } from '@livestock/shared';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -60,6 +61,8 @@ import { ChangePasswordDialog } from '@/pages/AccountPages';
 import { IdPhotoInput } from '@/components/IdPhotoInput';
 import { ChatHeader, MessageThread, type ThreadItem } from '@/components/MessageThread';
 import { GeoPhotoPicker } from '@/components/GeoPhotoPicker';
+import { MultiSelect } from '@/components/FormLayout';
+import { FormChoice } from '@/components/ChoiceInput';
 import { AnnouncementDetails, categoryLabel, type AnnouncementInfo } from '@/components/AnnouncementDetails';
 import { OfficeContact, VerificationSteps, useHome } from './OwnerApp';
 import {
@@ -288,24 +291,17 @@ function ReportForm() {
 
         <Panel className="space-y-3">
           <h2 className="text-[17px] font-semibold">What do you see?</h2>
-          <div className="grid grid-cols-1 gap-1">
-            {CLINICAL_SIGNS.map((s) => (
-              <div
-                key={s}
-                className="flex min-h-[44px] items-center [&_input]:h-5 [&_input]:w-5 [&_label]:text-[16px]"
-              >
-                <Checkbox
-                  label={CLINICAL_SIGN_LABELS[s]}
-                  checked={signs.includes(s)}
-                  onChange={(c) =>
-                    form.setValue('signs', c ? [...signs, s] : signs.filter((x) => x !== s), {
-                      shouldDirty: true,
-                    })
-                  }
-                />
-              </div>
-            ))}
-          </div>
+          <p className="text-[14px] text-slate-600">Open the list and tick everything you see.</p>
+          <MultiSelect
+            size="lg"
+            columns={1}
+            label="What do you see"
+            placeholder="Choose the signs…"
+            options={CLINICAL_SIGNS}
+            labels={CLINICAL_SIGN_LABELS as Record<string, string>}
+            value={signs}
+            onChange={(v) => form.setValue('signs', v as any, { shouldDirty: true })}
+          />
           <Field label="Describe It in Your Own Words *" error={err(e, 'symptoms')}>
             <Textarea
               rows={3}
@@ -1202,7 +1198,7 @@ function ProfileScreen() {
             </Select>
           </Field>
           <Field label="Zone / Purok" error={err(e, 'zone')}>
-            <Input className={big} {...form.register('zone')} />
+            <FormChoice form={form} name="zone" options={ZONES} className={big} />
           </Field>
           <Field label="Street or Landmark" error={err(e, 'street')}>
             <Input className={big} {...form.register('street')} />

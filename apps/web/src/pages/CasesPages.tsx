@@ -1,16 +1,21 @@
 import {
   Ban,
+  Camera,
   Check,
-  Printer,
   FlaskConical,
+  Home,
   Link2,
   Lock,
   Map as MapIcon,
   MapPin,
-  Radar,
+  PawPrint,
   Pencil,
   Plus,
+  Printer,
+  Radar,
   RotateCcw,
+  Stethoscope,
+  UserRound,
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -40,6 +45,7 @@ import {
   type CaseStatus,
   type ResponseType,
   type CaseStage,
+  ZONES,
 } from '@livestock/shared';
 import { isQueued } from '@/lib/api';
 import { printAnalysisRequest, printSampleCollection } from '@/lib/print';
@@ -48,7 +54,9 @@ import { useAuth } from '@/lib/auth';
 import { UNSAVED_MESSAGE, speciesOnFarm, useApi, useLookups, useSave, useUnsavedGuard } from '@/lib/hooks';
 import { cn, qs } from '@/lib/utils';
 import { toast } from 'sonner';
-import { GeoPhotoField, GeoPhotoGallery, useGeoRule } from '@/components/GeoPhotoPicker';
+import { GeoBadge, GeoPhotoField, GeoPhotoGallery, useGeoRule } from '@/components/GeoPhotoPicker';
+import { FormSection } from '@/components/FormLayout';
+import { FormChoice, useStaffNames } from '@/components/ChoiceInput';
 import { DataTable } from '@/components/DataTable';
 import { err, useZodForm } from '@/components/forms';
 import { MapView } from '@/components/MapView';
@@ -291,6 +299,7 @@ export function CaseNewPage() {
   const { data: lookups } = useLookups();
   const [photos, setPhotos] = useState<File[]>([]);
   const geoRule = useGeoRule();
+  const staffNames = useStaffNames();
   // Opened from another case ("Report incident on another farm") or from radius analysis:
   // /cases/new?from=<case id>&farm=<farm id>
   const [params] = useSearchParams();
@@ -451,10 +460,10 @@ export function CaseNewPage() {
             ...(sampleInfo ? { fromSampleId: sampleInfo.sample.id } : {}),
           }),
         )}
-        className="grid grid-cols-1 gap-4 lg:grid-cols-[1.27fr_1fr]"
+        className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1.27fr_1fr]"
       >
-        <Card className="p-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="space-y-4">
+          <FormSection icon={Home} title="Owner and Farm" description="Where the sick or dead animals are.">
             <Field label="Owner *" error={err(e, 'ownerId')}>
               <Select
                 value={ownerId ?? ''}
@@ -491,8 +500,10 @@ export function CaseNewPage() {
               <Input value={farm?.barangay ?? ''} readOnly disabled className="bg-slate-50" />
             </Field>
             <Field label="Zone / Purok" error={err(e, 'zone')}>
-              <Input {...form.register('zone')} />
+              <FormChoice form={form} name="zone" options={ZONES} />
             </Field>
+          </FormSection>
+          <FormSection icon={Stethoscope} title="Disease and Signs">
             <Field
               label="Species Affected *"
               error={err(e, 'species')}
@@ -527,6 +538,29 @@ export function CaseNewPage() {
               />
             </Field>
             <Field
+              label="Clinical Signs Seen"
+              className="sm:col-span-2"
+              hint="Open the list and tick all that the owner or the visit found."
+            >
+              <ClinicalSignsPicker
+                value={form.watch('clinicalSigns') ?? []}
+                onChange={(v) => form.setValue('clinicalSigns', v as any, { shouldDirty: true })}
+              />
+            </Field>
+            <Field
+              label="Other Signs / History of the Sick Animals"
+              error={err(e, 'symptoms')}
+              className="sm:col-span-2"
+            >
+              <Textarea
+                rows={3}
+                {...form.register('symptoms')}
+                placeholder="When it started, feed or animals brought in recently, nearby farms with sick animals…"
+              />
+            </Field>
+          </FormSection>
+          <FormSection icon={PawPrint} title="Animals and Dates">
+            <Field
               label="Animals Affected *"
               error={err(e, 'affected')}
               hint={
@@ -555,29 +589,16 @@ export function CaseNewPage() {
             <Field label="Date Reported" error={err(e, 'reportedAt')}>
               <Input type="date" min={MIN_DATE} max={isoDate()} {...form.register('reportedAt')} />
             </Field>
-            <Field
-              label="Clinical Signs Seen"
-              className="sm:col-span-2"
-              hint="Tick all that the owner or the visit found."
-            >
-              <ClinicalSignsPicker
-                value={form.watch('clinicalSigns') ?? []}
-                onChange={(v) => form.setValue('clinicalSigns', v as any, { shouldDirty: true })}
-              />
-            </Field>
-            <Field
-              label="Other Signs / History of the Sick Animals"
-              error={err(e, 'symptoms')}
-              className="sm:col-span-2"
-            >
-              <Textarea
-                rows={3}
-                {...form.register('symptoms')}
-                placeholder="When it started, feed or animals brought in recently, nearby farms with sick animals…"
-              />
-            </Field>
+          </FormSection>
+          <FormSection icon={UserRound} title="People and Remarks">
             <Field label="Reported By" error={err(e, 'reportedBy')}>
-              <Input {...form.register('reportedBy')} placeholder={user?.name} />
+              <FormChoice
+                form={form}
+                name="reportedBy"
+                options={['The owner', ...staffNames]}
+                placeholder={user?.name ?? 'Select…'}
+                otherLabel="Someone else (type the name)"
+              />
             </Field>
             <Field label="Assigned Inspector" error={err(e, 'assignedToId')}>
               <Select {...form.register('assignedToId')}>
@@ -592,10 +613,17 @@ export function CaseNewPage() {
             <Field label="Remarks" error={err(e, 'remarks')} className="sm:col-span-2">
               <Input {...form.register('remarks')} />
             </Field>
+          </FormSection>
+          <FormSection
+            icon={Camera}
+            title="Geotag Photos of the Sick Animals"
+            description="Take the photos where the sick or dead animals are. A photo's location can be used as the case location."
+            cols={1}
+            aside={<GeoBadge />}
+          >
             <GeoPhotoField
-              className="sm:col-span-2"
+              hideLabel
               label="Geotag Photos of the Sick Animals"
-              hint="Take the photos where the sick or dead animals are. You can use a photo's location as the case location."
               files={photos}
               onFilesChange={setPhotos}
               warnMeters={geoRule.warnMeters}
@@ -608,9 +636,9 @@ export function CaseNewPage() {
                 toast.success('Case location set from the photo.');
               }}
             />
-          </div>
-        </Card>
-        <div className="space-y-3">
+          </FormSection>
+        </div>
+        <div className="space-y-3 lg:sticky lg:top-20">
           <Card>
             <CardHeader title="Case Location" />
             <div className="p-4">

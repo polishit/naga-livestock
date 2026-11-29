@@ -18,6 +18,7 @@ export function ChoiceInput({
   otherLabel = 'Other (type it)',
   invalid,
   disabled,
+  className,
   'aria-label': ariaLabel,
 }: {
   value: string;
@@ -28,12 +29,16 @@ export function ChoiceInput({
   otherLabel?: string;
   invalid?: boolean;
   disabled?: boolean;
+  /** Extra classes for the drop-down and the text box (e.g. bigger controls in the owner app) */
+  className?: string;
   'aria-label'?: string;
 }) {
-  const listed = options.includes(value);
+  // Older records may differ only in capitals ("healthy"): they still match the listed answer.
+  const match = options.find((o) => o.toLowerCase() === value.trim().toLowerCase());
+  const listed = !!match;
   const [typing, setTyping] = useState(!!value && !listed);
   useEffect(() => {
-    if (value && !options.includes(value)) setTyping(true);
+    if (value && !options.some((o) => o.toLowerCase() === value.trim().toLowerCase())) setTyping(true);
     if (!value && typing && disabled) setTyping(false);
   }, [value, options, typing, disabled]);
   return (
@@ -43,7 +48,8 @@ export function ChoiceInput({
         aria-label={ariaLabel}
         aria-invalid={invalid}
         disabled={disabled}
-        value={typing ? OTHER : value}
+        className={className}
+        value={typing ? OTHER : (match ?? value)}
         onChange={(e) => {
           if (e.target.value === OTHER) {
             setTyping(true);
@@ -67,6 +73,7 @@ export function ChoiceInput({
           aria-label={ariaLabel ? `${ariaLabel} (other)` : 'Other (type it)'}
           aria-invalid={invalid}
           disabled={disabled}
+          className={className}
           value={value}
           autoFocus={!value}
           placeholder="Type it here"

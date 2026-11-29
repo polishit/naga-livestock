@@ -1,3 +1,14 @@
+import {
+  ClipboardCheck,
+  FileText,
+  FlaskConical,
+  MapPin,
+  PawPrint,
+  ShieldCheck,
+  Stethoscope,
+  TestTube,
+  UserRound,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import {
@@ -39,6 +50,7 @@ import {
   type CaseStatus,
   type ResponseType,
   LABORATORIES,
+  ZONES,
 } from '@livestock/shared';
 import { useAuth } from '@/lib/auth';
 import { speciesOnFarm, useLookups, useResetOnOpen, useSave } from '@/lib/hooks';
@@ -46,6 +58,7 @@ import { MapView, type LatLng } from '@/components/MapView';
 import { DiseasePicker } from '@/components/livestock';
 import { err, useZodForm } from '@/components/forms';
 import { FormChoice, useStaffNames } from '@/components/ChoiceInput';
+import { FormSection, MultiSelect } from '@/components/FormLayout';
 import { Button, Checkbox, Dialog, Field, Input, Select, Textarea } from '@/components/ui';
 
 interface DialogProps {
@@ -59,7 +72,7 @@ export interface LabLite {
   voided?: boolean;
 }
 
-/** The clinical signs asked about when a disease is reported (tick all that were seen). */
+/** The clinical signs asked about when a disease is reported: a drop-down where several can be ticked. */
 export function ClinicalSignsPicker({
   value,
   onChange,
@@ -68,20 +81,14 @@ export function ClinicalSignsPicker({
   onChange: (v: string[]) => void;
 }) {
   return (
-    <div
-      role="group"
-      aria-label="Clinical signs"
-      className="grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2"
-    >
-      {CLINICAL_SIGNS.map((c) => (
-        <Checkbox
-          key={c}
-          label={CLINICAL_SIGN_LABELS[c]}
-          checked={value.includes(c)}
-          onChange={(on) => onChange(on ? [...value, c] : value.filter((x) => x !== c))}
-        />
-      ))}
-    </div>
+    <MultiSelect
+      label="Clinical signs"
+      placeholder="Select the signs seen…"
+      value={value}
+      onChange={onChange}
+      options={CLINICAL_SIGNS}
+      labels={CLINICAL_SIGN_LABELS as Record<string, string>}
+    />
   );
 }
 
@@ -107,6 +114,8 @@ export interface CaseEditRecord {
 /** Update a case while the outbreak develops (more animals affected, more deaths, new inspector…). */
 export function CaseEditDialog({ open, onOpenChange, c }: DialogProps & { c: CaseEditRecord }) {
   const { data: lookups } = useLookups();
+  const staffNames = useStaffNames();
+  const reporterChoices = ['The owner', ...staffNames];
   const head = speciesOnFarm(lookups, c.farmId).find((s) => s.species === c.species)?.head;
   const form = useZodForm(caseUpdateSchema, {});
   useResetOnOpen(open, form, {
@@ -149,65 +158,76 @@ export function CaseEditDialog({ open, onOpenChange, c }: DialogProps & { c: Cas
         id="case-edit-form"
         noValidate
         onSubmit={form.handleSubmit((v) => save.mutate(v))}
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+        className="space-y-4"
       >
-        <Field label="Suspected Disease *" error={err(e, 'disease')} className="sm:col-span-2">
-          <DiseasePicker
-            value={form.watch('disease') ?? ''}
-            onChange={(v) => form.setValue('disease', v as any, { shouldDirty: true })}
-            invalid={!!e.disease}
-          />
-        </Field>
-        <Field
-          label="Animals Affected *"
-          error={err(e, 'affected')}
-          hint={head != null ? `${head} ${c.species.toLowerCase()} on this farm` : undefined}
+        <FormSection icon={Stethoscope} title="Disease and Signs">
+          <Field label="Suspected Disease *" error={err(e, 'disease')} className="sm:col-span-2">
+            <DiseasePicker
+              value={form.watch('disease') ?? ''}
+              onChange={(v) => form.setValue('disease', v as any, { shouldDirty: true })}
+              invalid={!!e.disease}
+            />
+          </Field>
+          <Field label="Clinical Signs Seen" className="sm:col-span-2">
+            <ClinicalSignsPicker
+              value={form.watch('clinicalSigns') ?? []}
+              onChange={(v) => form.setValue('clinicalSigns', v as any, { shouldDirty: true })}
+            />
+          </Field>
+          <Field label="Other Signs / History" error={err(e, 'symptoms')} className="sm:col-span-2">
+            <Textarea rows={3} {...form.register('symptoms')} />
+          </Field>
+        </FormSection>
+        <FormSection icon={PawPrint} title="Animals and Dates">
+          <Field
+            label="Animals Affected *"
+            error={err(e, 'affected')}
+            hint={head != null ? `${head} ${c.species.toLowerCase()} on this farm` : undefined}
+          >
+            <Input type="number" min={1} max={head} {...form.register('affected')} />
+          </Field>
+          <Field label="Deaths" error={err(e, 'deaths')}>
+            <Input
+              type="number"
+              min={0}
+              max={Number(form.watch('affected')) || undefined}
+              {...form.register('deaths')}
+            />
+          </Field>
+          <Field label="Date Symptoms Observed" error={err(e, 'symptomsDate')}>
+            <Input type="date" min={MIN_DATE} max={c.reportedAt} {...form.register('symptomsDate')} />
+          </Field>
+          <Field label="Zone / Purok" error={err(e, 'zone')}>
+            <FormChoice form={form} name="zone" options={ZONES} />
+          </Field>
+        </FormSection>
+        <FormSection
+          icon={UserRound}
+          title="People and Remarks"
+          description="Every change is written to the case History. Species, farm and report date cannot be changed — report a new incident instead."
         >
-          <Input type="number" min={1} max={head} {...form.register('affected')} />
-        </Field>
-        <Field label="Deaths" error={err(e, 'deaths')}>
-          <Input
-            type="number"
-            min={0}
-            max={Number(form.watch('affected')) || undefined}
-            {...form.register('deaths')}
-          />
-        </Field>
-        <Field label="Zone / Purok" error={err(e, 'zone')}>
-          <Input {...form.register('zone')} />
-        </Field>
-        <Field label="Date Symptoms Observed" error={err(e, 'symptomsDate')}>
-          <Input type="date" min={MIN_DATE} max={c.reportedAt} {...form.register('symptomsDate')} />
-        </Field>
-        <Field label="Assigned Inspector" error={err(e, 'assignedToId')}>
-          <Select {...form.register('assignedToId')}>
-            <option value="">Unassigned</option>
-            {lookups?.inspectors.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Reported By" error={err(e, 'reportedBy')}>
-          <Input {...form.register('reportedBy')} />
-        </Field>
-        <Field label="Clinical Signs Seen" className="sm:col-span-2">
-          <ClinicalSignsPicker
-            value={form.watch('clinicalSigns') ?? []}
-            onChange={(v) => form.setValue('clinicalSigns', v as any, { shouldDirty: true })}
-          />
-        </Field>
-        <Field label="Other Signs / History" error={err(e, 'symptoms')} className="sm:col-span-2">
-          <Textarea rows={3} {...form.register('symptoms')} />
-        </Field>
-        <Field label="Remarks" error={err(e, 'remarks')} className="sm:col-span-2">
-          <Input {...form.register('remarks')} />
-        </Field>
-        <p className="text-[13px] text-slate-400 sm:col-span-2">
-          Every change is written to the case History. Species, farm and report date cannot be changed —
-          report a new incident instead.
-        </p>
+          <Field label="Assigned Inspector" error={err(e, 'assignedToId')}>
+            <Select {...form.register('assignedToId')}>
+              <option value="">Unassigned</option>
+              {lookups?.inspectors.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Reported By" error={err(e, 'reportedBy')}>
+            <FormChoice
+              form={form}
+              name="reportedBy"
+              options={reporterChoices}
+              otherLabel="Someone else (type the name)"
+            />
+          </Field>
+          <Field label="Remarks" error={err(e, 'remarks')} className="sm:col-span-2">
+            <Input {...form.register('remarks')} placeholder="Optional" />
+          </Field>
+        </FormSection>
       </form>
     </Dialog>
   );
@@ -493,6 +513,7 @@ export function InvestigationDialog({
       },
     },
   );
+  const invStaff = useStaffNames();
   const e = form.formState.errors;
   const notes = form.watch('notes');
   const date = form.watch('date');
@@ -522,66 +543,76 @@ export function InvestigationDialog({
         id="inv-form"
         noValidate
         onSubmit={form.handleSubmit((v) => save.mutate(v))}
-        className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+        className="space-y-4"
       >
-        <Field label="Visit Date *" error={err(e, 'date')}>
-          <Input type="date" min={minDate ?? MIN_DATE} max={isoDate()} {...form.register('date')} />
-        </Field>
-        <Field label="Type of Visit" error={err(e, 'visitType')}>
-          <Select {...form.register('visitType')}>
-            {INVESTIGATION_VISIT_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {INVESTIGATION_VISIT_LABELS[t]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Investigator" error={err(e, 'investigator')}>
-          <Input {...form.register('investigator')} />
-        </Field>
-        <Field label="Animals Examined" error={err(e, 'animalsExamined')}>
-          <Input type="number" min={0} {...form.register('animalsExamined')} />
-        </Field>
-        <Field label="Sick at the Visit" error={err(e, 'sickCount')}>
-          <Input type="number" min={0} {...form.register('sickCount')} />
-        </Field>
-        <Field
-          label="Dead at the Visit"
-          error={err(e, 'deadCount')}
-          hint="The case's deaths are raised to this number if it is higher"
-        >
-          <Input type="number" min={0} {...form.register('deadCount')} />
-        </Field>
-        <Field label="Clinical Signs Observed" error={err(e, 'clinicalSigns')} className="sm:col-span-3">
-          <Textarea
-            rows={2}
-            placeholder="e.g. high fever, skin hemorrhages, loss of appetite"
-            {...form.register('clinicalSigns')}
-          />
-        </Field>
-        <Field label="Biosecurity Observations" error={err(e, 'biosecurity')} className="sm:col-span-3">
-          <Textarea
-            rows={2}
-            placeholder="e.g. no footbath, shared feed source, swill feeding"
-            {...form.register('biosecurity')}
-          />
-        </Field>
-        <Field label="Findings / Summary *" error={err(e, 'notes')} className="sm:col-span-3">
-          <Textarea rows={3} {...form.register('notes')} aria-invalid={!!e.notes} />
-        </Field>
-        <Field label="Actions Taken / Advice Given" error={err(e, 'actionsTaken')} className="sm:col-span-2">
-          <Textarea rows={2} {...form.register('actionsTaken')} />
-        </Field>
-        <Field label="Next Visit" error={err(e, 'nextVisit')} hint="Adds a reminder to Notifications">
-          <Input type="date" min={date || isoDate()} {...form.register('nextVisit')} />
-        </Field>
-        <div className="sm:col-span-3">
-          <Checkbox
-            label="Samples were collected during this visit (add them in step 3, Samples)"
-            checked={!!form.watch('samplesCollected')}
-            onChange={(v) => form.setValue('samplesCollected', v as any)}
-          />
-        </div>
+        <FormSection icon={ClipboardCheck} title="The Visit" cols={3}>
+          <Field label="Visit Date *" error={err(e, 'date')}>
+            <Input type="date" min={minDate ?? MIN_DATE} max={isoDate()} {...form.register('date')} />
+          </Field>
+          <Field label="Type of Visit" error={err(e, 'visitType')}>
+            <Select {...form.register('visitType')}>
+              {INVESTIGATION_VISIT_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {INVESTIGATION_VISIT_LABELS[t]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Investigator" error={err(e, 'investigator')}>
+            <FormChoice form={form} name="investigator" options={invStaff} placeholder="Select staff…" />
+          </Field>
+        </FormSection>
+        <FormSection icon={PawPrint} title="Animals Seen" cols={3}>
+          <Field label="Animals Examined" error={err(e, 'animalsExamined')}>
+            <Input type="number" min={0} {...form.register('animalsExamined')} />
+          </Field>
+          <Field label="Sick at the Visit" error={err(e, 'sickCount')}>
+            <Input type="number" min={0} {...form.register('sickCount')} />
+          </Field>
+          <Field
+            label="Dead at the Visit"
+            error={err(e, 'deadCount')}
+            hint="The case's deaths are raised to this number if it is higher"
+          >
+            <Input type="number" min={0} {...form.register('deadCount')} />
+          </Field>
+          <Field label="Clinical Signs Observed" error={err(e, 'clinicalSigns')} className="sm:col-span-3">
+            <Textarea
+              rows={2}
+              placeholder="e.g. high fever, skin hemorrhages, loss of appetite"
+              {...form.register('clinicalSigns')}
+            />
+          </Field>
+          <Field label="Biosecurity Observations" error={err(e, 'biosecurity')} className="sm:col-span-3">
+            <Textarea
+              rows={2}
+              placeholder="e.g. no footbath, shared feed source, swill feeding"
+              {...form.register('biosecurity')}
+            />
+          </Field>
+        </FormSection>
+        <FormSection icon={FileText} title="Findings and Next Steps" cols={3}>
+          <Field label="Findings / Summary *" error={err(e, 'notes')} className="sm:col-span-3">
+            <Textarea rows={3} {...form.register('notes')} aria-invalid={!!e.notes} />
+          </Field>
+          <Field
+            label="Actions Taken / Advice Given"
+            error={err(e, 'actionsTaken')}
+            className="sm:col-span-2"
+          >
+            <Textarea rows={2} {...form.register('actionsTaken')} />
+          </Field>
+          <Field label="Next Visit" error={err(e, 'nextVisit')} hint="Adds a reminder to Notifications">
+            <Input type="date" min={date || isoDate()} {...form.register('nextVisit')} />
+          </Field>
+          <div className="sm:col-span-3">
+            <Checkbox
+              label="Samples were collected during this visit (add them in step 3, Samples)"
+              checked={!!form.watch('samplesCollected')}
+              onChange={(v) => form.setValue('samplesCollected', v as any)}
+            />
+          </div>
+        </FormSection>
       </form>
     </Dialog>
   );
@@ -701,138 +732,139 @@ export function LabDialog({
         id="lab-form"
         noValidate
         onSubmit={form.handleSubmit((v) => save.mutate(v))}
-        className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+        className="space-y-4"
       >
-        <p className="text-[13px] font-medium uppercase tracking-wide text-slate-500 sm:col-span-3">Sample</p>
-        <Field label="Sample ID Number *" error={err(e, 'sampleId')}>
-          <Input {...form.register('sampleId')} aria-invalid={!!e.sampleId} placeholder={`RADDL-${code}`} />
-        </Field>
-        <Field
-          label="Animal"
-          error={err(e, 'condition')}
-          hint="A live animal gives blood; a dead one gives organs."
-        >
-          <Select
-            {...form.register('condition', {
-              onChange: (ev) => {
-                form.setValue('sampleType', specimenFor(ev.target.value) as any);
-                if (ev.target.value === 'DEAD' && !form.getValues('organs'))
-                  form.setValue('organs', 'Spleen, Lymph node, Liver' as any);
-              },
-            })}
+        <FormSection icon={TestTube} title="Sample" cols={3}>
+          <Field label="Sample ID Number *" error={err(e, 'sampleId')}>
+            <Input {...form.register('sampleId')} aria-invalid={!!e.sampleId} placeholder={`RADDL-${code}`} />
+          </Field>
+          <Field
+            label="Animal"
+            error={err(e, 'condition')}
+            hint="A live animal gives blood; a dead one gives organs."
           >
-            <option value="">Not recorded</option>
-            {ANIMAL_CONDITIONS.map((c) => (
-              <option key={c} value={c}>
-                {ANIMAL_CONDITION_LABELS[c]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Specimen" error={err(e, 'sampleType')}>
-          <FormChoice form={form} name="sampleType" options={SPECIMEN_TYPES} />
-        </Field>
-        {specimen === 'Tissue / Organs' && (
-          <Field label="Organs Taken *" error={err(e, 'organs')} className="sm:col-span-2">
-            <Input
-              {...form.register('organs')}
-              list="sample-organs"
-              placeholder="Spleen, Lymph node, Liver"
-            />
-            <datalist id="sample-organs">
-              {SAMPLE_ORGANS.map((o) => (
-                <option key={o} value={o} />
-              ))}
-            </datalist>
-          </Field>
-        )}
-        {condition === 'DEAD' && (
-          <Field label="Hours Since Death" error={err(e, 'hoursSinceDeath')}>
-            <Input type="number" min={0} {...form.register('hoursSinceDeath')} />
-          </Field>
-        )}
-        <Field label="Age of the Animal" error={err(e, 'animalAge')}>
-          <Input {...form.register('animalAge')} placeholder="e.g. 3 m" />
-        </Field>
-        <Field label="Sex" error={err(e, 'animalSex')}>
-          <Select {...form.register('animalSex')}>
-            <option value="">—</option>
-            <option value="M">Male</option>
-            <option value="F">Female</option>
-          </Select>
-        </Field>
-        <Field label="Number of Samples" error={err(e, 'sampleCount')}>
-          <Input type="number" min={1} {...form.register('sampleCount')} />
-        </Field>
-        <Field label="Collection Date" error={err(e, 'collectedAt')}>
-          <Input type="date" min={start} max={isoDate()} {...form.register('collectedAt')} />
-        </Field>
-        <Field label="Collected / Submitted By" error={err(e, 'submittedBy')} className="sm:col-span-2">
-          <FormChoice form={form} name="submittedBy" options={staff} placeholder="Select staff…" />
-        </Field>
-        <p className="text-[13px] font-medium uppercase tracking-wide text-slate-500 sm:col-span-3">
-          Laboratory
-        </p>
-        <Field label="Laboratory" error={err(e, 'laboratory')}>
-          <FormChoice form={form} name="laboratory" options={LABORATORIES} />
-        </Field>
-        <Field label="Date Sent" error={err(e, 'sentAt')}>
-          <Input type="date" min={collected || start} max={isoDate()} {...form.register('sentAt')} />
-        </Field>
-        <Field label="Laboratory reference no." error={err(e, 'labReference')}>
-          <Input {...form.register('labReference')} placeholder="From the lab's receipt" />
-        </Field>
-        <Field label="Test Requested" error={err(e, 'testMethod')}>
-          <FormChoice form={form} name="testMethod" options={LAB_TEST_METHODS} />
-        </Field>
-        {!hideResult && (
-          <>
-            <Field label="Result" error={err(e, 'result')}>
-              <Select {...form.register('result')}>
-                {LAB_RESULTS.map((r) => (
-                  <option key={r} value={r}>
-                    {titleCase(r)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field
-              label={result === 'PENDING' ? 'Result date' : 'Result date *'}
-              error={err(e, 'resultDate')}
+            <Select
+              {...form.register('condition', {
+                onChange: (ev) => {
+                  form.setValue('sampleType', specimenFor(ev.target.value) as any);
+                  if (ev.target.value === 'DEAD' && !form.getValues('organs'))
+                    form.setValue('organs', 'Spleen, Lymph node, Liver' as any);
+                },
+              })}
             >
-              <Input
-                type="date"
-                min={sent || collected || start}
-                max={isoDate()}
-                {...form.register('resultDate')}
+              <option value="">Not recorded</option>
+              {ANIMAL_CONDITIONS.map((c) => (
+                <option key={c} value={c}>
+                  {ANIMAL_CONDITION_LABELS[c]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Specimen" error={err(e, 'sampleType')}>
+            <FormChoice form={form} name="sampleType" options={SPECIMEN_TYPES} />
+          </Field>
+          {specimen === 'Tissue / Organs' && (
+            <Field label="Organs Taken *" error={err(e, 'organs')} className="sm:col-span-2">
+              <MultiSelect
+                label="Organs taken"
+                placeholder="Select the organs…"
+                options={SAMPLE_ORGANS}
+                value={String(form.watch('organs') ?? '')
+                  .split(',')
+                  .map((x) => x.trim())
+                  .filter(Boolean)}
+                onChange={(v) => form.setValue('organs', v.join(', ') as any, { shouldDirty: true })}
+                invalid={!!e.organs}
               />
             </Field>
-            {result !== 'PENDING' && (
-              <Field label="Result Received By" error={err(e, 'receivedVia')}>
-                <Select {...form.register('receivedVia')}>
-                  {RESULT_RECEIVED_VIA.map((v) => (
-                    <option key={v} value={v}>
-                      {RESULT_RECEIVED_LABELS[v]}
+          )}
+          {condition === 'DEAD' && (
+            <Field label="Hours Since Death" error={err(e, 'hoursSinceDeath')}>
+              <Input type="number" min={0} {...form.register('hoursSinceDeath')} />
+            </Field>
+          )}
+          <Field label="Age of the Animal" error={err(e, 'animalAge')}>
+            <Input {...form.register('animalAge')} placeholder="e.g. 3 m" />
+          </Field>
+          <Field label="Sex" error={err(e, 'animalSex')}>
+            <Select {...form.register('animalSex')}>
+              <option value="">—</option>
+              <option value="M">Male</option>
+              <option value="F">Female</option>
+            </Select>
+          </Field>
+          <Field label="Number of Samples" error={err(e, 'sampleCount')}>
+            <Input type="number" min={1} {...form.register('sampleCount')} />
+          </Field>
+          <Field label="Collection Date" error={err(e, 'collectedAt')}>
+            <Input type="date" min={start} max={isoDate()} {...form.register('collectedAt')} />
+          </Field>
+          <Field label="Collected / Submitted By" error={err(e, 'submittedBy')} className="sm:col-span-2">
+            <FormChoice form={form} name="submittedBy" options={staff} placeholder="Select staff…" />
+          </Field>
+        </FormSection>
+        <FormSection icon={FlaskConical} title={hideResult ? 'Laboratory' : 'Laboratory and Result'} cols={3}>
+          <Field label="Laboratory" error={err(e, 'laboratory')}>
+            <FormChoice form={form} name="laboratory" options={LABORATORIES} />
+          </Field>
+          <Field label="Date Sent" error={err(e, 'sentAt')}>
+            <Input type="date" min={collected || start} max={isoDate()} {...form.register('sentAt')} />
+          </Field>
+          <Field label="Laboratory reference no." error={err(e, 'labReference')}>
+            <Input {...form.register('labReference')} placeholder="From the lab's receipt" />
+          </Field>
+          <Field label="Test Requested" error={err(e, 'testMethod')}>
+            <FormChoice form={form} name="testMethod" options={LAB_TEST_METHODS} />
+          </Field>
+          {!hideResult && (
+            <>
+              <Field label="Result" error={err(e, 'result')}>
+                <Select {...form.register('result')}>
+                  {LAB_RESULTS.map((r) => (
+                    <option key={r} value={r}>
+                      {titleCase(r)}
                     </option>
                   ))}
                 </Select>
               </Field>
-            )}
-          </>
-        )}
-        <Field
-          label={hideResult ? 'Remarks' : 'Remarks / Result Details'}
-          error={err(e, 'remarks')}
-          className="sm:col-span-3"
-        >
-          <Textarea rows={2} {...form.register('remarks')} />
-        </Field>
-        {lab?.updatedAt && (
-          <p className="text-[13px] text-slate-400 sm:col-span-3">
-            Last changed {fmtDateTime(lab.updatedAt)}
-            {lab.updatedBy ? ` by ${lab.updatedBy}` : ''}. Every change is written to the case History.
-          </p>
-        )}
+              <Field
+                label={result === 'PENDING' ? 'Result date' : 'Result date *'}
+                error={err(e, 'resultDate')}
+              >
+                <Input
+                  type="date"
+                  min={sent || collected || start}
+                  max={isoDate()}
+                  {...form.register('resultDate')}
+                />
+              </Field>
+              {result !== 'PENDING' && (
+                <Field label="Result Received By" error={err(e, 'receivedVia')}>
+                  <Select {...form.register('receivedVia')}>
+                    {RESULT_RECEIVED_VIA.map((v) => (
+                      <option key={v} value={v}>
+                        {RESULT_RECEIVED_LABELS[v]}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
+            </>
+          )}
+          <Field
+            label={hideResult ? 'Remarks' : 'Remarks / Result Details'}
+            error={err(e, 'remarks')}
+            className="sm:col-span-3"
+          >
+            <Textarea rows={2} {...form.register('remarks')} />
+          </Field>
+          {lab?.updatedAt && (
+            <p className="text-[13px] text-slate-400 sm:col-span-3">
+              Last changed {fmtDateTime(lab.updatedAt)}
+              {lab.updatedBy ? ` by ${lab.updatedBy}` : ''}. Every change is written to the case History.
+            </p>
+          )}
+        </FormSection>
       </form>
     </Dialog>
   );
@@ -909,6 +941,7 @@ export function ResponseDialog({
       },
     },
   );
+  const respStaff = useStaffNames();
   const e = form.formState.errors;
   const type = form.watch('type') as ResponseType;
   const status = form.watch('status');
@@ -941,116 +974,132 @@ export function ResponseDialog({
         id="resp-form"
         noValidate
         onSubmit={form.handleSubmit((v) => save.mutate(v))}
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+        className="space-y-4"
       >
-        <Field label="Activity Type" error={err(e, 'type')}>
-          <Select {...form.register('type')}>
-            {RESPONSE_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {RESPONSE_TYPE_LABELS[t]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Status" error={err(e, 'status')}>
-          <Select {...form.register('status')}>
-            {RESPONSE_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {RESPONSE_STATUS_LABELS[s]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field
-          label={status === 'PLANNED' ? 'Planned start' : 'Date started'}
-          error={err(e, 'date')}
-          hint={status === 'PLANNED' ? 'A planned activity may have a future date.' : undefined}
-        >
-          <Input
-            type="date"
-            min={minDate ?? MIN_DATE}
-            max={status === 'PLANNED' ? undefined : isoDate()}
-            {...form.register('date')}
-          />
-        </Field>
-        {withEnd ? (
+        <FormSection icon={ShieldCheck} title="Response Measure">
+          <Field label="Activity Type" error={err(e, 'type')}>
+            <Select {...form.register('type')}>
+              {RESPONSE_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {RESPONSE_TYPE_LABELS[t]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Status" error={err(e, 'status')}>
+            <Select {...form.register('status')}>
+              {RESPONSE_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {RESPONSE_STATUS_LABELS[s]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field
+            label={status === 'PLANNED' ? 'Planned start' : 'Date started'}
+            error={err(e, 'date')}
+            hint={status === 'PLANNED' ? 'A planned activity may have a future date.' : undefined}
+          >
+            <Input
+              type="date"
+              min={minDate ?? MIN_DATE}
+              max={status === 'PLANNED' ? undefined : isoDate()}
+              {...form.register('date')}
+            />
+          </Field>
+          {withEnd ? (
+            <Field
+              label={
+                status === 'COMPLETED'
+                  ? 'Date lifted *'
+                  : type === 'QUARANTINE'
+                    ? 'Quarantine until'
+                    : 'Until (lifted / ends)'
+              }
+              error={err(e, 'endDate')}
+              hint={
+                status === 'COMPLETED'
+                  ? 'It stays in force until this date.'
+                  : "It stays in force until this date; you'll be reminded when it is due to end."
+              }
+            >
+              <Input type="date" min={date || minDate || MIN_DATE} {...form.register('endDate')} />
+            </Field>
+          ) : (
+            <div className="hidden sm:block" />
+          )}
+        </FormSection>
+        {(culling || withPlace) && (
+          <FormSection icon={MapPin} title={culling ? 'Animals and Place' : 'Place'}>
+            {culling && (
+              <>
+                <Field
+                  label={status === 'PLANNED' ? 'Animals to be culled' : 'Number of animals culled *'}
+                  error={err(e, 'heads')}
+                  hint={maxHeads != null ? `${maxHeads} head of this species on the farm` : undefined}
+                >
+                  <Input
+                    type="number"
+                    min={1}
+                    max={maxHeads}
+                    {...form.register('heads')}
+                    aria-invalid={!!e.heads}
+                  />
+                </Field>
+                <Field label="Disposal Method" error={err(e, 'disposalMethod')}>
+                  <Select {...form.register('disposalMethod')}>
+                    <option value="">Select...</option>
+                    {DISPOSAL_METHODS.map((d) => (
+                      <option key={d}>{d}</option>
+                    ))}
+                  </Select>
+                </Field>
+              </>
+            )}
+            {withPlace && (
+              <Field
+                label={type === 'ASF_CHECKPOINT' ? 'Checkpoint location' : 'Location / area'}
+                error={err(e, 'location')}
+                className="sm:col-span-2"
+              >
+                <Input
+                  {...form.register('location')}
+                  placeholder="e.g. Brgy. Pacol boundary, national road"
+                />
+              </Field>
+            )}
+          </FormSection>
+        )}
+        <FormSection icon={UserRound} title="People and Remarks">
           <Field
             label={
-              status === 'COMPLETED'
-                ? 'Date lifted *'
-                : type === 'QUARANTINE'
-                  ? 'Quarantine until'
-                  : 'Until (lifted / ends)'
+              type === 'DA_COORDINATION'
+                ? 'DA representative (name)'
+                : type === 'FARMER_EDUCATION'
+                  ? 'Given by'
+                  : 'Personnel involved'
             }
-            error={err(e, 'endDate')}
-            hint={
-              status === 'COMPLETED'
-                ? 'It stays in force until this date.'
-                : "It stays in force until this date; you'll be reminded when it is due to end."
-            }
-          >
-            <Input type="date" min={date || minDate || MIN_DATE} {...form.register('endDate')} />
-          </Field>
-        ) : (
-          <div className="hidden sm:block" />
-        )}
-        {culling && (
-          <>
-            <Field
-              label={status === 'PLANNED' ? 'Animals to be culled' : 'Number of animals culled *'}
-              error={err(e, 'heads')}
-              hint={maxHeads != null ? `${maxHeads} head of this species on the farm` : undefined}
-            >
-              <Input
-                type="number"
-                min={1}
-                max={maxHeads}
-                {...form.register('heads')}
-                aria-invalid={!!e.heads}
-              />
-            </Field>
-            <Field label="Disposal Method" error={err(e, 'disposalMethod')}>
-              <Select {...form.register('disposalMethod')}>
-                <option value="">Select...</option>
-                {DISPOSAL_METHODS.map((d) => (
-                  <option key={d}>{d}</option>
-                ))}
-              </Select>
-            </Field>
-          </>
-        )}
-        {withPlace && (
-          <Field
-            label={type === 'ASF_CHECKPOINT' ? 'Checkpoint location' : 'Location / area'}
-            error={err(e, 'location')}
+            error={err(e, 'personnel')}
             className="sm:col-span-2"
+            hint={
+              type === 'DA_COORDINATION'
+                ? 'Who came from the DA to witness and document (letter date in the remarks).'
+                : type === 'FARMER_EDUCATION'
+                  ? 'Topics in the remarks, e.g. cleaning, biosecurity, no swill feeding.'
+                  : undefined
+            }
           >
-            <Input {...form.register('location')} placeholder="e.g. Brgy. Pacol boundary, national road" />
+            <FormChoice
+              form={form}
+              name="personnel"
+              options={respStaff}
+              otherLabel="Someone else (type the name)"
+            />
           </Field>
-        )}
-        <Field
-          label={
-            type === 'DA_COORDINATION'
-              ? 'DA representative (name)'
-              : type === 'FARMER_EDUCATION'
-                ? 'Given by'
-                : 'Personnel involved'
-          }
-          error={err(e, 'personnel')}
-          className="sm:col-span-2"
-          hint={
-            type === 'DA_COORDINATION'
-              ? 'Who came from the DA to witness and document (letter date in the remarks).'
-              : type === 'FARMER_EDUCATION'
-                ? 'Topics in the remarks, e.g. cleaning, biosecurity, no swill feeding.'
-                : undefined
-          }
-        >
-          <Input {...form.register('personnel')} />
-        </Field>
-        <Field label="Remarks" error={err(e, 'remarks')} className="sm:col-span-2">
-          <Textarea rows={3} {...form.register('remarks')} />
-        </Field>
+          <Field label="Remarks" error={err(e, 'remarks')} className="sm:col-span-2">
+            <Textarea rows={3} {...form.register('remarks')} />
+          </Field>
+        </FormSection>
       </form>
     </Dialog>
   );

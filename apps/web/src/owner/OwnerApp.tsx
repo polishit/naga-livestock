@@ -41,6 +41,7 @@ import {
   type PopReason,
   type PopRequestStatus,
   type RegistrationStatus,
+  ZONES,
 } from '@livestock/shared';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -54,6 +55,7 @@ import { DiseaseMapLegend } from '@/components/DiseaseMapLegend';
 import type { MapCase, MapFarm, MapZone } from '@/components/DiseaseMap';
 import { LocateButton, Panel, RowLink, Screen, SectionTitle, big, uploadAll, useSubmit, when } from './kit';
 import { GeoPhotoPicker } from '@/components/GeoPhotoPicker';
+import { FormChoice } from '@/components/ChoiceInput';
 import {
   AnnouncementsSection,
   MessagesScreen,
@@ -1125,7 +1127,7 @@ function FarmForm() {
             </Select>
           </Field>
           <Field label="Zone / Purok" error={err(e, 'zone')}>
-            <Input className={big} {...form.register('zone')} />
+            <FormChoice form={form} name="zone" options={ZONES} className={big} />
           </Field>
           <Field label="Street or Landmark" error={err(e, 'address')}>
             <Input className={big} {...form.register('address')} />

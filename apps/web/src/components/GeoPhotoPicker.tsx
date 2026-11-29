@@ -440,16 +440,19 @@ export function GeoPhotoField({
   required,
   hint,
   className,
+  hideLabel,
   ...picker
 }: Parameters<typeof GeoPhotoPicker>[0] & {
   label?: string;
   error?: string;
   hint?: string;
   className?: string;
+  /** The section around it already names it */
+  hideLabel?: boolean;
 }) {
   return (
     <fieldset className={cn('min-w-0', className)} aria-invalid={!!error || undefined}>
-      <legend className="mb-1.5 text-[14px] font-medium text-slate-700">
+      <legend className={cn('mb-1.5 text-[14px] font-medium text-slate-700', hideLabel && 'sr-only')}>
         {label}
         {required ? (
           <span className="ml-0.5 font-semibold text-red-600" aria-hidden>
@@ -481,4 +484,17 @@ export function checkGeoPhoto(
   form.setError('photoKeys', { type: 'required', message: `Take a geotag photo to record ${what}.` });
   toast.error(`Take a geotag photo to record ${what}.`);
   return false;
+}
+
+/** "Required" or "Optional" next to a photo section's heading. */
+export function GeoBadge({ required }: { required?: boolean }) {
+  return required ? (
+    <span className="rounded-md bg-red-50 px-2 py-0.5 text-[12px] font-semibold text-red-700 ring-1 ring-inset ring-red-200">
+      Required
+    </span>
+  ) : (
+    <span className="rounded-md bg-slate-50 px-2 py-0.5 text-[12px] font-medium text-slate-500 ring-1 ring-inset ring-slate-200">
+      Optional
+    </span>
+  );
 }

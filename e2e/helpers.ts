@@ -32,3 +32,16 @@ export async function clickMap(page: Page, scope = page.locator('body'), fx = 0.
   const box = (await map.boundingBox())!;
   await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
 }
+
+/**
+ * A drop-down with "Other (type it)": choose the value when it is listed, otherwise choose Other
+ * and type it in the box that opens.
+ */
+export async function choose(select: import('@playwright/test').Locator, value: string) {
+  const options = (await select.locator('option').allTextContents()).map((t) => t.trim());
+  if (options.includes(value)) await select.selectOption({ label: value });
+  else {
+    await select.selectOption('__other');
+    await select.locator('xpath=following::input[1]').fill(value);
+  }
+}

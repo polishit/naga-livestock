@@ -244,7 +244,9 @@ export function Label({
   required?: boolean;
 }) {
   const marked = typeof children === 'string' && /\s\*$/.test(children);
-  const text = marked ? (children as string).replace(/\s*\*$/, '') : children;
+  const raw = marked ? (children as string).replace(/\s*\*$/, '') : children;
+  // Every form label is in Title Case, so all forms read the same.
+  const text = typeof raw === 'string' ? toTitle(raw) : raw;
   return (
     <label htmlFor={htmlFor} className={cn('mb-1.5 block text-[14px] font-medium text-slate-700', className)}>
       {text}
@@ -444,7 +446,9 @@ export function Dialog({
               <X className="h-5 w-5" />
             </DialogPrimitive.Close>
           </div>
-          <div className="app-scroll flex-1 overflow-y-auto px-5 py-5">{children}</div>
+          <div className="app-scroll flex-1 overflow-y-auto px-5 py-5 [&:has(.form-section)]:bg-slate-50/70 [&:has(.form-section)]:px-4 sm:[&:has(.form-section)]:px-5">
+            {children}
+          </div>
           {footer && (
             <div
               className="flex flex-wrap justify-end gap-2 border-t border-slate-100 bg-white px-5 py-3.5 sm:py-4 [&>button]:flex-1 sm:[&>button]:flex-none"

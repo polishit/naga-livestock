@@ -26,7 +26,7 @@ import {
 import { DataTable, type Column } from '@/components/DataTable';
 import { useLetterhead } from '@/components/ExportButtons';
 import { err, useZodForm } from '@/components/forms';
-import { FormChoice } from '@/components/ChoiceInput';
+import { FormChoice, useStaffNames } from '@/components/ChoiceInput';
 import { ErrorBox, Loading, PageHeader } from '@/components/page';
 import { LabResultBadge } from '@/components/status';
 import { Badge, Button, Card, CardHeader, Field, Input, Select, Textarea } from '@/components/ui';
@@ -360,6 +360,7 @@ export function LabSubmissionFormPage() {
     },
   );
   const e = form.formState.errors as any;
+  const labStaff = useStaffNames();
   const rows = form.watch('samples') ?? [];
   const farms = useMemo(
     () =>
@@ -429,10 +430,10 @@ export function LabSubmissionFormPage() {
               <Input type="date" max={isoDate()} {...form.register('submittedAt')} />
             </Field>
             <Field label="Submitted By" error={err(e, 'submittedBy')}>
-              <Input {...form.register('submittedBy')} />
+              <FormChoice form={form} name="submittedBy" options={labStaff} placeholder="Select staff…" />
             </Field>
             <Field label="Noted By" error={err(e, 'notedBy')}>
-              <Input {...form.register('notedBy')} />
+              <FormChoice form={form} name="notedBy" options={labStaff} placeholder="Select staff…" />
             </Field>
             <Field label="Request ID / accession no." hint="Given by the laboratory (optional)">
               <div className="grid grid-cols-2 gap-2">

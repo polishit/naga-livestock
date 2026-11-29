@@ -1,3 +1,4 @@
+import { FormChoice } from '@/components/ChoiceInput';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   Check,
@@ -22,6 +23,7 @@ import {
   formatDistance,
   ownerRegisterSchema,
   type OwnerRegisterInput,
+  ZONES,
 } from '@livestock/shared';
 import { ApiError, api, shrinkImage } from '@/lib/api';
 import { useAuth, type User } from '@/lib/auth';
@@ -255,7 +257,7 @@ export function RegisterPage() {
                     </Select>
                   </Field>
                   <Field label="Zone / Purok" error={e.zone?.message}>
-                    <Input className={big} {...form.register('zone')} />
+                    <FormChoice form={form} name="zone" options={ZONES} className={big} />
                   </Field>
                 </div>
                 <Field label="Street or Landmark" error={e.street?.message}>

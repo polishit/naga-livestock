@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { PASSWORD, dialog, expectToast, login } from './helpers';
+import { PASSWORD, choose, dialog, expectToast, login } from './helpers';
 
 const SHOTS = process.env.SHOTS_DIR;
 const shot = async (page: Page, name: string) => {
@@ -205,7 +205,9 @@ test('the owner reports sick pigs; the office validates, confirms and alerts; th
   await p.getByLabel('Which animals?').selectOption('Pig');
   await p.getByLabel('How many are sick?').fill('4');
   await p.getByLabel('How many died?').fill('1');
+  await p.getByRole('button', { name: 'What do you see' }).click();
   await p.getByLabel('Fever').check();
+  await p.getByRole('button', { name: 'Done' }).click();
   await p.getByLabel('Describe it in your own words').fill('Four pigs stopped eating and have red skin.');
   await expect(p.getByText(/Your phone's location will be sent with the report/)).toBeVisible();
   await shot(p, 'owner-report-form');
@@ -301,7 +303,7 @@ test('vaccination schedule and announcements reach the owner; the public page sh
   await d.getByLabel('For which livestock').selectOption('Pig');
   await d.getByLabel('Barangay').selectOption('Pacol');
   await d.getByLabel('Date').fill(today);
-  await d.getByLabel('Venue').fill('Pacol covered court');
+  await choose(d.getByLabel('Venue'), 'Pacol covered court');
   await d.getByRole('button', { name: 'Next: Review' }).click();
   await expect(d.getByText('Who Will Be Told')).toBeVisible();
   await expect(d.getByText(/use the owner app and get a notification/)).toBeVisible();

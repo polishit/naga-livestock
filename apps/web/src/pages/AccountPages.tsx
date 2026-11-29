@@ -11,6 +11,7 @@ import {
   ShieldOff,
   UserCheck,
   UserMinus,
+  UserRound,
   UserX,
 } from 'lucide-react';
 import { forwardRef, useEffect, useMemo, useState, type InputHTMLAttributes, type ReactNode } from 'react';
@@ -29,11 +30,14 @@ import {
   type Role,
   type StaffRole,
   type UserStatus,
+  STAFF_POSITIONS,
 } from '@livestock/shared';
 import { ApiError, api } from '@/lib/api';
 import { useAuth, type User } from '@/lib/auth';
 import { useApi, useResetOnOpen, useSave } from '@/lib/hooks';
 import { qs } from '@/lib/utils';
+import { FormSection } from '@/components/FormLayout';
+import { FormChoice } from '@/components/ChoiceInput';
 import { DataTable } from '@/components/DataTable';
 import { MoreMenu } from '@/components/MoreMenu';
 import { err, useZodForm } from '@/components/forms';
@@ -296,47 +300,47 @@ function AccountDialog({
         onSubmit={form.handleSubmit((v) =>
           save.mutate(editing ? { name: v.name, role: v.role, title: v.title } : v),
         )}
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+        className="space-y-4"
       >
-        <Field label="Full Name *" error={err(e, 'name')}>
-          <Input {...form.register('name')} />
-        </Field>
-        <Field
-          label="Email *"
-          error={err(e, 'email')}
-          hint={editing ? 'The email cannot be changed' : undefined}
+        <FormSection icon={UserRound} title="Staff Member">
+          <Field label="Full Name *" error={err(e, 'name')}>
+            <Input {...form.register('name')} />
+          </Field>
+          <Field
+            label="Email *"
+            error={err(e, 'email')}
+            hint={editing ? 'The email cannot be changed' : undefined}
+          >
+            <Input type="email" {...form.register('email')} disabled={editing} />
+          </Field>
+          <Field label="Position Title" error={err(e, 'title')} className="sm:col-span-2">
+            <FormChoice form={form} name="title" options={STAFF_POSITIONS} />
+          </Field>
+        </FormSection>
+        <FormSection
+          icon={ShieldCheck}
+          title="Access"
+          description={
+            editing
+              ? 'A new role signs the person out. The new permissions apply the next time they sign in, and the change is written to the audit log.'
+              : 'The system makes a temporary password and shows it to you once. The staff member must change it at the first sign-in.'
+          }
+          cols={1}
         >
-          <Input type="email" {...form.register('email')} disabled={editing} />
-        </Field>
-        <Field
-          label="Role *"
-          error={err(e, 'role')}
-          hint={self ? 'You cannot change your own role' : ROLE_HELP[role]}
-          className="sm:col-span-2"
-        >
-          <Select {...form.register('role')} disabled={self}>
-            {STAFF_ROLES.map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABELS[r]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Position Title" error={err(e, 'title')} className="sm:col-span-2">
-          <Input {...form.register('title')} placeholder="Veterinary Inspector" />
-        </Field>
-        {!editing && (
-          <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-[13px] text-slate-600 sm:col-span-2">
-            The system makes a temporary password and shows it to you once. The staff member must change it at
-            the first sign-in.
-          </p>
-        )}
-        {editing && (
-          <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-[13px] text-slate-600 sm:col-span-2">
-            A new role signs the person out. The new permissions apply the next time they sign in, and the
-            change is written to the audit log.
-          </p>
-        )}
+          <Field
+            label="Role *"
+            error={err(e, 'role')}
+            hint={self ? 'You cannot change your own role' : ROLE_HELP[role]}
+          >
+            <Select {...form.register('role')} disabled={self}>
+              {STAFF_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_LABELS[r]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </FormSection>
       </form>
     </Dialog>
   );
@@ -876,7 +880,12 @@ export function AuditLogPage() {
               </Select>
             </FilterField>
             <FilterField label="From">
-              <Input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
+              <Input
+                type="date"
+                value={from}
+                max={to || undefined}
+                onChange={(e) => setFrom(e.target.value)}
+              />
             </FilterField>
             <FilterField label="To">
               <Input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />

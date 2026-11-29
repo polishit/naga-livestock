@@ -1,5 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, Megaphone, Pencil } from 'lucide-react';
+import {
+  CalendarDays,
+  CalendarPlus,
+  Megaphone,
+  MessageSquareText,
+  Pencil,
+  Phone,
+  Send,
+  Syringe,
+} from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -23,9 +32,12 @@ import {
   type ActivityStatus,
   type AnnouncementAudience,
   type SignupStatus,
+  TIME_SLOTS,
+  VENUES,
 } from '@livestock/shared';
 import { ApiError, api, uploadFile } from '@/lib/api';
 import { GeoPhotoField, GeoPhotoGallery, useGeoRule } from '@/components/GeoPhotoPicker';
+import { FormSection, MultiSelect } from '@/components/FormLayout';
 import { useAuth } from '@/lib/auth';
 import { useApi, useResetOnOpen } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
@@ -38,7 +50,6 @@ import {
   Badge,
   Button,
   Card,
-  Checkbox,
   Dialog,
   EmptyState,
   Field,
@@ -676,7 +687,7 @@ export function ActivitiesPage() {
         <form
           id="activity-form"
           noValidate
-          className={cn('grid grid-cols-1 gap-4 sm:grid-cols-2', review && 'hidden')}
+          className={cn('space-y-4', review && 'hidden')}
           onSubmit={form.handleSubmit(async (v) => {
             if (!editing) {
               if ((v.date as string) < isoDate()) {
@@ -693,47 +704,57 @@ export function ActivitiesPage() {
             if (ok) setDlg(null);
           })}
         >
-          <Field label="Title *" error={err(e, 'title')} className="sm:col-span-2">
-            <Input {...form.register('title')} placeholder="Hog cholera vaccination" />
-          </Field>
-          <Field label="Vaccine" error={err(e, 'vaccine')}>
-            <FormChoice form={form} name="vaccine" options={VACCINE_PRODUCTS} />
-          </Field>
-          <Field label="For Which Livestock *" error={err(e, 'species')}>
-            <Select {...form.register('species')}>
-              <option value="">Select…</option>
-              <option value="All">All livestock</option>
-              {SPECIES.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Barangay *" error={err(e, 'barangay')}>
-            <Select {...form.register('barangay')}>
-              <option value="">Select…</option>
-              <option value="ALL">All barangays</option>
-              {BARANGAYS.map((b) => (
-                <option key={b}>{b}</option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Date *" error={err(e, 'date')}>
-            <Input type="date" min={isoDate()} {...form.register('date')} />
-          </Field>
-          <Field label="Time" error={err(e, 'time')}>
-            <Input {...form.register('time')} placeholder="8:00 AM to 12:00 NN" />
-          </Field>
-          <Field label="Venue" error={err(e, 'venue')}>
-            <Input {...form.register('venue')} placeholder="Barangay covered court" />
-          </Field>
-          <Field label="Notes for the Owners" error={err(e, 'notes')} className="sm:col-span-2">
-            <Textarea rows={3} {...form.register('notes')} />
-          </Field>
-          {editing && (
-            <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-[13px] text-slate-600 sm:col-span-2">
-              If you change the date, time or venue, the owners are told about the new schedule.
-            </p>
-          )}
+          <FormSection icon={Syringe} title="Activity">
+            <Field label="Title *" error={err(e, 'title')} className="sm:col-span-2">
+              <Input {...form.register('title')} placeholder="Hog cholera vaccination" />
+            </Field>
+            <Field label="Vaccine" error={err(e, 'vaccine')}>
+              <FormChoice form={form} name="vaccine" options={VACCINE_PRODUCTS} />
+            </Field>
+            <Field label="For Which Livestock *" error={err(e, 'species')}>
+              <Select {...form.register('species')}>
+                <option value="">Select…</option>
+                <option value="All">All livestock</option>
+                {SPECIES.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </Select>
+            </Field>
+          </FormSection>
+          <FormSection icon={CalendarDays} title="Where and When">
+            <Field label="Barangay *" error={err(e, 'barangay')}>
+              <Select {...form.register('barangay')}>
+                <option value="">Select…</option>
+                <option value="ALL">All barangays</option>
+                {BARANGAYS.map((b) => (
+                  <option key={b}>{b}</option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Date *" error={err(e, 'date')}>
+              <Input type="date" min={isoDate()} {...form.register('date')} />
+            </Field>
+            <Field label="Time" error={err(e, 'time')}>
+              <FormChoice form={form} name="time" options={TIME_SLOTS} />
+            </Field>
+            <Field label="Venue" error={err(e, 'venue')}>
+              <FormChoice form={form} name="venue" options={VENUES} />
+            </Field>
+            {editing && (
+              <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-[13px] text-slate-600 sm:col-span-2">
+                If you change the date, time or venue, the owners are told about the new schedule.
+              </p>
+            )}
+          </FormSection>
+          <FormSection icon={MessageSquareText} title="Notes for the Owners" cols={1}>
+            <Field label="Notes for the Owners" error={err(e, 'notes')}>
+              <Textarea
+                rows={3}
+                {...form.register('notes')}
+                placeholder="What to bring, how to prepare the animals…"
+              />
+            </Field>
+          </FormSection>
         </form>
       </Dialog>
       <ReasonDialog
@@ -947,7 +968,7 @@ export function AnnouncementsPage() {
               setOpen(false);
           })}
         >
-          <div className="grid gap-4 sm:grid-cols-[1fr_15rem]">
+          <FormSection icon={Megaphone} title="Announcement">
             <Field label="Title *" error={err(e, 'title')}>
               <Input {...form.register('title')} />
             </Field>
@@ -960,99 +981,106 @@ export function AnnouncementsPage() {
                 ))}
               </Select>
             </Field>
-          </div>
-          <Field label="Announcement *" error={err(e, 'body')}>
-            <Textarea rows={5} {...form.register('body')} />
-          </Field>
-          <fieldset className="space-y-4 rounded-lg border border-slate-200 p-3.5">
-            <legend className="px-1 text-[13px] font-semibold uppercase tracking-wide text-slate-500">
-              Schedule and place {category === 'GENERAL' || category === 'DISEASE_ADVISORY' ? '(if any)' : ''}
-            </legend>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Date of Activity" error={err(e, 'eventDate')}>
-                <Input type="date" {...form.register('eventDate')} />
-              </Field>
-              <Field label="Time" error={err(e, 'eventTime')} hint="e.g. 8:00 AM – 12:00 NN">
-                <Input {...form.register('eventTime')} />
-              </Field>
-            </div>
-            <Field label="Venue" error={err(e, 'venue')} hint="e.g. Barangay hall, covered court">
-              <Input {...form.register('venue')} />
+            <Field label="Announcement *" error={err(e, 'body')} className="sm:col-span-2">
+              <Textarea rows={5} {...form.register('body')} />
             </Field>
-          </fieldset>
-          <Field label="For These Animals" hint="Leave all unticked if it is for every owner.">
-            <div className="flex flex-wrap gap-x-4 gap-y-2">
-              {SPECIES.map((s) => (
-                <Checkbox
-                  key={s}
-                  label={s}
-                  checked={picked.includes(s)}
-                  onChange={(on) =>
-                    form.setValue('species', on ? [...picked, s] : picked.filter((x) => x !== s), {
-                      shouldDirty: true,
-                    })
-                  }
-                />
-              ))}
-            </div>
-          </Field>
-          <Field label="What to Bring / Requirements" error={err(e, 'requirements')}>
-            <Textarea
-              rows={2}
-              placeholder="e.g. Bring your owner ID; animals must be tied or caged"
-              {...form.register('requirements')}
-            />
-          </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="For These Animals"
+              hint="Leave empty if it is for every owner."
+              className="sm:col-span-2"
+            >
+              <MultiSelect
+                label="For these animals"
+                placeholder="All livestock"
+                options={SPECIES}
+                value={picked}
+                onChange={(v) => form.setValue('species', v as any, { shouldDirty: true })}
+                columns={2}
+              />
+            </Field>
+          </FormSection>
+          <FormSection
+            icon={CalendarDays}
+            title="Schedule and Place"
+            description={
+              category === 'GENERAL' || category === 'DISEASE_ADVISORY'
+                ? 'If there is an activity or meeting.'
+                : undefined
+            }
+          >
+            <Field label="Date of Activity" error={err(e, 'eventDate')}>
+              <Input type="date" {...form.register('eventDate')} />
+            </Field>
+            <Field label="Time" error={err(e, 'eventTime')}>
+              <FormChoice form={form} name="eventTime" options={TIME_SLOTS} />
+            </Field>
+            <Field label="Venue" error={err(e, 'venue')} className="sm:col-span-2">
+              <FormChoice form={form} name="venue" options={VENUES} />
+            </Field>
+            <Field
+              label="What to Bring / Requirements"
+              error={err(e, 'requirements')}
+              className="sm:col-span-2"
+            >
+              <Textarea
+                rows={2}
+                placeholder="e.g. Bring your owner ID; animals must be tied or caged"
+                {...form.register('requirements')}
+              />
+            </Field>
+          </FormSection>
+          <FormSection icon={Phone} title="Contact">
             <Field label="Contact Person" error={err(e, 'contactPerson')}>
               <FormChoice form={form} name="contactPerson" options={staff} />
             </Field>
             <Field label="Contact Number" error={err(e, 'contactNumber')}>
-              <Input inputMode="tel" {...form.register('contactNumber')} />
+              <Input inputMode="tel" placeholder="09XX-XXX-XXXX" {...form.register('contactNumber')} />
             </Field>
-          </div>
-          <Field
-            label="Show Until"
-            error={err(e, 'validUntil')}
-            hint="Owners stop seeing it after this day. Leave blank to keep it showing."
-          >
-            <Input type="date" {...form.register('validUntil')} />
-          </Field>
-          <Field label="Send To *" error={err(e, 'audience')}>
-            <Select {...form.register('audience')}>
-              {(Object.keys(ANNOUNCEMENT_AUDIENCE_LABELS) as AnnouncementAudience[]).map((k) => (
-                <option key={k} value={k}>
-                  {ANNOUNCEMENT_AUDIENCE_LABELS[k]}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          {audience === 'BARANGAY' && (
-            <Field label="Barangay *" error={err(e, 'barangay')}>
-              <Select {...form.register('barangay')}>
-                <option value="">Select…</option>
-                {BARANGAYS.map((b) => (
-                  <option key={b}>{b}</option>
-                ))}
-              </Select>
-            </Field>
-          )}
-          {audience === 'ZONE' && (
-            <Field
-              label="Monitoring Zone *"
-              error={err(e, 'zoneId')}
-              hint={active.length ? undefined : 'There is no active monitoring zone.'}
-            >
-              <Select {...form.register('zoneId')}>
-                <option value="">Select…</option>
-                {active.map((z) => (
-                  <option key={z.id} value={z.id}>
-                    {z.code} · {z.disease} · {z.barangay} · {formatDistance(z.radiusM)}
+          </FormSection>
+          <FormSection icon={Send} title="Who Receives It">
+            <Field label="Send To *" error={err(e, 'audience')}>
+              <Select {...form.register('audience')}>
+                {(Object.keys(ANNOUNCEMENT_AUDIENCE_LABELS) as AnnouncementAudience[]).map((k) => (
+                  <option key={k} value={k}>
+                    {ANNOUNCEMENT_AUDIENCE_LABELS[k]}
                   </option>
                 ))}
               </Select>
             </Field>
-          )}
+            {audience === 'BARANGAY' && (
+              <Field label="Barangay *" error={err(e, 'barangay')}>
+                <Select {...form.register('barangay')}>
+                  <option value="">Select…</option>
+                  {BARANGAYS.map((b) => (
+                    <option key={b}>{b}</option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+            {audience === 'ZONE' && (
+              <Field
+                label="Monitoring Zone *"
+                error={err(e, 'zoneId')}
+                hint={active.length ? undefined : 'There is no active monitoring zone.'}
+              >
+                <Select {...form.register('zoneId')}>
+                  <option value="">Select…</option>
+                  {active.map((z) => (
+                    <option key={z.id} value={z.id}>
+                      {z.code} · {z.disease} · {z.barangay} · {formatDistance(z.radiusM)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+            <Field
+              label="Show Until"
+              error={err(e, 'validUntil')}
+              hint="Owners stop seeing it after this day. Leave blank to keep it showing."
+            >
+              <Input type="date" {...form.register('validUntil')} />
+            </Field>
+          </FormSection>
           <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-[13px] text-slate-600">
             A published announcement cannot be edited. To correct one, withdraw it and publish a new one.
           </p>
