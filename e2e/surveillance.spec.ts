@@ -61,20 +61,24 @@ test('report a disease incident and move it through the surveillance stages', as
   const samples = step(3, 'Samples & laboratory result');
   await samples.getByRole('button', { name: 'Add sample' }).click();
   await dialog(page).getByRole('button', { name: 'Save' }).click();
-  await expect(dialog(page).getByText('Required')).toBeVisible();
+  await expect(dialog(page).getByText('Required', { exact: true })).toBeVisible();
   await dialog(page).getByLabel('Sample ID number').fill('RADDL-CASE-0014');
   await dialog(page).getByRole('button', { name: 'Save' }).click();
   await expectToast(page, 'Sample added. The case is now: Sample Collected.');
-  await samples.getByRole('button', { name: 'Enter date sent' }).click();
+  // The date sent and the result are entered on the Laboratory page; the case follows by itself.
+  const casePath = new URL(page.url()).pathname;
+  await samples.getByRole('link', { name: 'Enter Date Sent in Laboratory' }).click();
+  await expect(page).toHaveURL(/\/laboratory/);
   await dialog(page).getByLabel('Date sent').fill(new Date().toLocaleDateString('en-CA'));
   await dialog(page).getByRole('button', { name: 'Save' }).click();
   await expectToast(page, 'Sample updated. The case is now: Sent to Laboratory.');
-  await expect(samples).toContainText('Waiting for the result of RADDL-CASE-0014');
-  await samples.getByRole('button', { name: 'Enter result' }).click();
-  await dialog(page).getByLabel('Result', { exact: true }).selectOption('POSITIVE');
-  await dialog(page).getByLabel('Result date').fill(new Date().toLocaleDateString('en-CA'));
-  await dialog(page).getByRole('button', { name: 'Save' }).click();
-  await expectToast(page, 'Sample updated. The case is now: Positive.');
+  await page.goto(`${casePath}?tab=steps`);
+  await expect(samples).toContainText('RADDL-CASE-0014');
+  await samples.getByRole('link', { name: 'Enter Result in Laboratory' }).click();
+  await dialog(page).getByLabel('Result (required)').selectOption('POSITIVE');
+  await dialog(page).getByRole('button', { name: /Save/ }).click();
+  await expectToast(page, /Positive/);
+  await page.goto(`${casePath}?tab=steps`);
   await expect(samples).toContainText('Done');
 
   // 5. Closing waits for the head count to be updated (Response Activities was removed).
@@ -146,7 +150,9 @@ test('record deworming and a group vaccination; see them in records and coverage
   await d.getByLabel('No. of heads vaccinated').fill('99');
   await d.getByRole('button', { name: 'Save' }).click();
   await expect(d.getByText('Enter the vaccine used')).toBeVisible();
-  await d.getByLabel('Vaccine used').fill('PPR Vaccine');
+  // Not in the list: "Other (type it)" opens a text box.
+  await d.getByLabel('Vaccine used').selectOption({ label: 'Other (type it)' });
+  await d.getByLabel('Other (type it)').fill('PPR Vaccine');
   await d.getByRole('button', { name: 'Save' }).click();
   await expect(d.getByText('Group GRP-0029 only has 15 head')).toBeVisible();
   await d.getByLabel('No. of heads vaccinated').fill('12');
@@ -322,7 +328,7 @@ test('admin removes a service record, edits a species, and confirms a possible d
   page,
 }) => {
   await page.goto('/services?tab=records');
-  await page.getByRole('button', { name: 'Remove' }).first().click();
+  await page.getByRole('button', { name: 'Void', exact: true }).first().click();
   await dialog(page).getByRole('button', { name: 'Void record' }).click();
   await expect(dialog(page).getByText('Write why this record is being voided')).toBeVisible();
   await dialog(page).getByLabel('Reason').fill('Entered twice');

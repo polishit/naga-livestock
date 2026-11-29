@@ -287,7 +287,7 @@ function ActivityLog() {
                     variant="ghost"
                     onClick={() => (r.service ? setVoiding(r.service) : setVoidVisit(r.visit!))}
                   >
-                    Remove
+                    Void
                   </Button>
                 )}
               </span>

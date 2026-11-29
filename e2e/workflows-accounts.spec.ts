@@ -83,7 +83,7 @@ test('an account locks after repeated wrong passwords; the administrator resets 
   await p3.getByLabel('Password', { exact: true }).fill(temp);
   await p3.getByRole('button', { name: 'Sign in' }).click();
   await p3.getByLabel('Temporary password').fill(temp);
-  await p3.getByLabel('New password *').fill(PASSWORD);
+  await p3.getByLabel('New password (required)').fill(PASSWORD);
   await p3.getByLabel('Type the new password again').fill(PASSWORD);
   await shot(p3, 'first-password');
   await p3.getByRole('button', { name: 'Save and continue' }).click();
@@ -140,6 +140,7 @@ test('the audit log shows who changed what, with the old and new values, and can
   await expect(page.getByText('This log cannot be edited or deleted')).toBeVisible();
   await expect(page.getByText('the database itself refuses any change to a log entry')).toBeVisible();
   await page.getByLabel('Record type').selectOption('Owner');
+  await page.getByRole('button', { name: /Filters/ }).click();
   await page.getByLabel('Action').selectOption('UPDATE');
   const entry = page.locator('div.grid', { hasText: '09175550123' }).first();
   await expect(entry).toContainText('Contact:');
@@ -169,7 +170,7 @@ test('a veterinarian reviews but has no account management; anyone can change th
     await page.getByRole('menuitem', { name: 'Change password' }).click();
     const d = dialog(page);
     await d.getByLabel('Current password').fill(from);
-    await d.getByLabel('New password *').fill(to);
+    await d.getByLabel('New password (required)').fill(to);
     await d.getByLabel('Type the new password again').fill(to);
     await d.getByRole('button', { name: 'Change password' }).click();
     await expectToast(page, 'Password changed.');

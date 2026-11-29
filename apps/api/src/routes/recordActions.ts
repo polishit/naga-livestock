@@ -204,6 +204,7 @@ recordActionsRouter.patch(
       if ((a ?? '') !== (b ?? '')) changes.push(`${label}: ${a ?? '—'} → ${b ?? '—'}`);
     };
     diff('service', v.serviceType, d.serviceType ?? v.serviceType);
+    diff('service given', v.serviceOther, d.serviceOther ?? v.serviceOther);
     diff('product', v.vaccine, d.vaccine);
     diff('result', v.result, d.result);
     diff('date', fmtDate(ymd(v.date)), fmtDate(date));
@@ -215,6 +216,8 @@ recordActionsRouter.patch(
         where: { id },
         data: {
           serviceType: d.serviceType ?? v.serviceType,
+          serviceOther:
+            (d.serviceType ?? v.serviceType) === 'OTHER' ? (d.serviceOther ?? v.serviceOther) : null,
           vaccine: d.vaccine ?? null,
           result: (d.serviceType ?? v.serviceType) === 'PREGNANCY_DIAGNOSIS' ? (d.result ?? null) : null,
           date: dateOnly(date)!,

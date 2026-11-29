@@ -11,6 +11,7 @@ import {
   Map as MapIcon,
   MapPin,
   Menu,
+  CalendarCheck,
   PawPrint,
   Phone,
   Plus,
@@ -96,6 +97,8 @@ export interface OwnerHome {
     status: 'VERIFIED' | 'INACTIVE';
     livestock: { species: string; count: number }[];
     total: number;
+    /** This month's head count has not been sent yet */
+    countDue: boolean;
   }[];
   registrations: {
     id: number;
@@ -261,6 +264,7 @@ export function OwnerApp() {
                 <Route path="farms/registration/:id" element={<FarmForm />} />
                 <Route path="farms/:id" element={<FarmScreen />} />
                 <Route path="farms/:id/update" element={<HeadCountForm />} />
+                <Route path="farms/:id/monthly" element={<MonthlyCountForm />} />
                 <Route path="reports/*" element={<ReportRoutes />} />
                 <Route path="messages" element={<MessagesScreen />} />
                 <Route path="alerts" element={<Navigate to="/app/map" replace />} />
@@ -458,7 +462,7 @@ export function VerificationSteps({ owner }: { owner: OwnerHome['owner'] }) {
       current: owner.status === 'PENDING' && idSent && !owner.returnReason,
       note: owner.status === 'ACTIVE' ? 'Done' : 'Usually within 3 working days',
     },
-    { label: 'Verified', done: owner.status === 'ACTIVE', note: owner.status === 'ACTIVE' ? owner.code : '' },
+    { label: 'Verified', done: owner.status === 'ACTIVE', note: '' },
   ];
   return (
     <ol className="space-y-0">
@@ -509,9 +513,7 @@ function HomeScreen() {
         <h1 className="text-[24px] font-semibold leading-tight md:text-[26px]">Hello, {first}</h1>
         <p className="text-[15px] text-slate-500">
           {verified ? (
-            <>
-              Registration No. <b className="font-medium text-slate-700">{owner.code}</b>
-            </>
+            <>Verified livestock owner · Barangay {owner.barangay}</>
           ) : (
             'Your registration is waiting for verification'
           )}
@@ -580,6 +582,26 @@ function HomeScreen() {
               </div>
             </Panel>
           )}
+
+          {verified &&
+            farms
+              .filter((f) => f.countDue)
+              .map((f) => (
+                <NavLink
+                  key={`due${f.id}`}
+                  to={`/app/farms/${f.id}/monthly`}
+                  className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-950 hover:shadow-sm"
+                >
+                  <CalendarCheck className="h-6 w-6 shrink-0 text-amber-700" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[16px] font-semibold">Monthly Head Count Due: {f.name}</span>
+                    <span className="block text-[14px]">
+                      Tell the office how many head you have this month. It takes a minute.
+                    </span>
+                  </span>
+                  <ChevronRight className="h-5 w-5 shrink-0" />
+                </NavLink>
+              ))}
 
           <div>
             <SectionTitle>My Farms</SectionTitle>
@@ -715,8 +737,16 @@ function QuickTile({
 
 /* ---------------- disease map ---------------- */
 
+/** One of my farms inside a monitoring area. */
+interface ZoneFarm {
+  id: number;
+  name: string;
+  distanceM: number;
+  atRisk: boolean;
+  livestock: { species: string; count: number }[];
+}
 interface OwnerMapData {
-  zones: (MapZone & { id: number })[];
+  zones: (MapZone & { id: number; species: string | null; myFarms: ZoneFarm[] })[];
   cases: MapCase[];
   farms: MapFarm[];
 }
@@ -789,8 +819,31 @@ function OwnerMapScreen() {
               </div>
               <p className="text-[14px] text-slate-600">
                 Barangay {z.barangay} · {formatDistance(z.radiusM)} radius · since {fmtDate(z.since)}
+                {z.species ? ` · affects ${z.species}` : ''}
               </p>
-              {z.guidance && <p className="mt-1 whitespace-pre-line text-[14px]">{z.guidance}</p>}
+              {z.myFarms.length > 0 && (
+                <div className="mt-2 space-y-1.5 rounded-xl bg-white/80 p-2.5">
+                  <div className="text-[13px] font-semibold text-slate-600">Your farms inside this area</div>
+                  {z.myFarms.map((f) => (
+                    <NavLink
+                      key={f.id}
+                      to={`/app/farms/${f.id}`}
+                      className="flex items-start justify-between gap-2 rounded-lg px-1 py-1 hover:bg-slate-50"
+                    >
+                      <span className="min-w-0">
+                        <span className="block text-[15px] font-medium">{f.name}</span>
+                        <span className="block text-[13px] text-slate-600">
+                          {formatDistance(f.distanceM)} from the case ·{' '}
+                          {f.livestock.map((l) => `${l.count} ${l.species}`).join(', ') ||
+                            'no livestock recorded'}
+                        </span>
+                      </span>
+                      <Badge tone={f.atRisk ? 'red' : 'slate'}>{f.atRisk ? 'At risk' : 'Not at risk'}</Badge>
+                    </NavLink>
+                  ))}
+                </div>
+              )}
+              {z.guidance && <p className="mt-2 whitespace-pre-line text-[14px]">{z.guidance}</p>}
             </Panel>
           ))}
           <p className="text-[13px] text-slate-500">
@@ -806,10 +859,25 @@ function OwnerMapScreen() {
 
 function FarmsScreen() {
   const { data, isLoading, error } = useHome();
+  const map = useOwnerMap();
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorBox error={error} />;
+  const pinned = (map.data?.farms ?? []).filter((f) => f.lat != null);
   return (
     <Screen title="My Farms">
+      {pinned.length > 0 && (
+        <Panel className="space-y-2">
+          <SectionTitle className="mb-0">Where My Farms Are</SectionTitle>
+          <Suspense fallback={<div className="h-64 rounded-xl bg-slate-100" />}>
+            <DiseaseMap cases={[]} zones={[]} farms={pinned} className="h-64" />
+          </Suspense>
+          {pinned.length < data.farms.length && (
+            <p className="text-[13px] text-slate-500">
+              A farm without a map location is not shown. The office adds it at the next visit.
+            </p>
+          )}
+        </Panel>
+      )}
       <div className="space-y-2">
         {data.farms.map((f) => (
           <RowLink
@@ -1121,6 +1189,8 @@ interface FarmDetail {
   type: string;
   barangay: string;
   address: string | null;
+  lat: number | null;
+  lng: number | null;
   status: 'VERIFIED' | 'INACTIVE';
   livestock: { species: string; count: number; lastVerified: string | null }[];
   requests: {
@@ -1166,6 +1236,16 @@ function FarmScreen() {
             {data.status === 'VERIFIED' ? 'Verified' : 'Inactive'}
           </Badge>
         </div>
+        {data.lat != null && data.lng != null && (
+          <Suspense fallback={<div className="mt-3 h-48 rounded-xl bg-slate-100" />}>
+            <DiseaseMap
+              cases={[]}
+              zones={[]}
+              farms={[{ id: data.id, name: data.name, lat: data.lat, lng: data.lng }]}
+              className="mt-3 h-48"
+            />
+          </Suspense>
+        )}
         <div className="mt-3 text-[15px] text-slate-500">Livestock on record</div>
         <div className="text-[32px] font-semibold leading-tight">{total} head</div>
         <ul className="mt-2 divide-y divide-slate-100">
@@ -1179,11 +1259,23 @@ function FarmScreen() {
             ))}
         </ul>
         {data.status === 'VERIFIED' && (
-          <Button asChild className={cn(big, 'mt-3 w-full')}>
-            <NavLink to={`/app/farms/${data.id}/update`}>
-              <PawPrint /> Update Head Count
-            </NavLink>
-          </Button>
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <Button asChild className={cn(big, 'w-full')}>
+              <NavLink to={`/app/farms/${data.id}/monthly`}>
+                <CalendarCheck /> Monthly Head Count
+              </NavLink>
+            </Button>
+            <Button asChild variant="outline" className={cn(big, 'w-full')}>
+              <NavLink to={`/app/farms/${data.id}/update`}>
+                <PawPrint /> Record a Change
+              </NavLink>
+            </Button>
+            <Button asChild variant="outline" className={cn(big, 'w-full sm:col-span-2')}>
+              <NavLink to={`/app/farms/${data.id}/monthly?add=1`}>
+                <Plus /> Add a Kind of Livestock
+              </NavLink>
+            </Button>
+          </div>
         )}
       </Panel>
 
@@ -1273,7 +1365,9 @@ function HeadCountForm() {
   const sign = reason ? POP_REASON_SIGN[reason] : 0;
   const next = !reason ? current : reason === 'CORRECTION' ? qty : current + sign * qty;
   // Only reasons that make sense: nothing can be removed from a kind of livestock the farm does not have.
-  const reasons = POP_REASONS.filter((r) => current > 0 || POP_REASON_SIGN[r] >= 0);
+  const reasons = POP_REASONS.filter(
+    (r) => r !== 'MONTHLY_COUNT' && (current > 0 || POP_REASON_SIGN[r] >= 0),
+  );
   if (!data) return <Loading />;
   return (
     <Screen title="Update Head Count" back={`/app/farms/${id}`}>
@@ -1345,6 +1439,148 @@ function HeadCountForm() {
         </Button>
         <p className="text-[14px] text-slate-500">
           Small changes are saved right away. A very large change is checked by the office first.
+        </p>
+      </form>
+    </Screen>
+  );
+}
+
+/**
+ * The monthly head count: one box per kind of livestock, filled in with the number on record.
+ * The owner changes what is different and can add a kind of livestock the farm now has.
+ */
+function MonthlyCountForm() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  const { data } = useApi<FarmDetail>(`/api/my/farms/${id}`);
+  const [rows, setRows] = useState<{ species: string; count: string; isNew?: boolean }[] | null>(null);
+  const [adding, setAdding] = useState('');
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const { busy, run } = useSubmit();
+  useEffect(() => {
+    if (data && !rows)
+      setRows(
+        data.livestock
+          .filter((l) => l.count > 0)
+          .map((l) => ({ species: l.species, count: String(l.count) })),
+      );
+  }, [data, rows]);
+  if (!data || !rows) return <Loading />;
+  const onRecord = (sp: string) => data.livestock.find((l) => l.species === sp)?.count ?? 0;
+  const free = SPECIES.filter((sp) => !rows.some((r) => r.species === sp));
+  const month = new Date().toLocaleDateString('en-PH', { month: 'long', year: 'numeric' });
+  const addRow = (sp: string) => {
+    if (!sp) return;
+    setRows([...rows, { species: sp, count: '', isNew: true }]);
+    setAdding('');
+  };
+  const autoAdd = new URLSearchParams(search).get('add') === '1';
+  return (
+    <Screen title="Monthly Head Count" back={`/app/farms/${id}`}>
+      <p className="text-[15px] text-slate-600">
+        {data.name} · {month}. Enter how many head you have today. Change only what is different.
+      </p>
+      <form
+        noValidate
+        className="space-y-4"
+        onSubmit={async (ev) => {
+          ev.preventDefault();
+          setError(null);
+          const counts = rows
+            .filter((r) => r.count.trim() !== '' || !r.isNew)
+            .map((r) => ({ species: r.species, count: Number(r.count) }));
+          if (counts.some((c) => !Number.isInteger(c.count) || c.count < 0))
+            return setError('Enter a whole number (0 or more) for each kind of livestock.');
+          if (!counts.length) return setError('Add at least one kind of livestock.');
+          let out:
+            | { confirmed: string[]; updated: string[]; waiting: string[]; problems: string[] }
+            | undefined;
+          const ok = await run(null, async () => {
+            out = await api.post(`/api/my/farms/${id}/monthly-count`, { counts, note });
+          });
+          if (!ok || !out) return;
+          const { toast } = await import('sonner');
+          if (out.problems.length) toast.error(out.problems.join(' '));
+          if (out.waiting.length)
+            toast.info(`Sent. ${out.waiting.join(', ')}: a large change, so the office checks it first.`);
+          if (out.confirmed.length || out.updated.length)
+            toast.success('Thank you. Your head count for this month is saved.');
+          navigate(`/app/farms/${id}`);
+        }}
+      >
+        <Panel className="space-y-3">
+          {rows.length === 0 && (
+            <p className="text-[15px] text-slate-500">
+              No livestock on record yet. Add what you raise below.
+            </p>
+          )}
+          {rows.map((r, i) => {
+            const was = onRecord(r.species);
+            const n = Number(r.count);
+            const changed = r.count.trim() !== '' && Number.isFinite(n) && n !== was;
+            return (
+              <div key={r.species} className="flex items-end gap-3">
+                <Field
+                  className="flex-1"
+                  label={`${r.species}${r.isNew ? ' (new)' : ''}`}
+                  hint={r.isNew ? 'Not on record yet' : `On record: ${was}${changed ? ` → ${n}` : ''}`}
+                >
+                  <Input
+                    className={big}
+                    inputMode="numeric"
+                    value={r.count}
+                    autoFocus={r.isNew}
+                    onChange={(e) =>
+                      setRows(
+                        rows.map((x, j) =>
+                          j === i ? { ...x, count: e.target.value.replace(/\D/g, '') } : x,
+                        ),
+                      )
+                    }
+                  />
+                </Field>
+                {r.isNew && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="mb-5 h-12"
+                    onClick={() => setRows(rows.filter((_, j) => j !== i))}
+                  >
+                    Cancel
+                  </Button>
+                )}
+              </div>
+            );
+          })}
+        </Panel>
+        {free.length > 0 && (
+          <Panel className="space-y-2" tone={autoAdd ? 'blue' : undefined}>
+            <Field
+              label="Add a kind of livestock"
+              hint="For livestock you now raise that is not on the list above"
+            >
+              <Select className={big} value={adding} onChange={(e) => addRow(e.target.value)}>
+                <option value="">Select…</option>
+                {free.map((sp) => (
+                  <option key={sp} value={sp}>
+                    {sp}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </Panel>
+        )}
+        <Field label="Note" hint="Optional. For example: 3 piglets born, 2 sold">
+          <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+        {error && <p className="text-[15px] text-red-700">{error}</p>}
+        <Button type="submit" loading={busy} className={cn(big, 'w-full')}>
+          Send This Month&apos;s Count
+        </Button>
+        <p className="text-[14px] text-slate-500">
+          Unchanged numbers are confirmed for this month. A very large change is checked by the office first.
         </p>
       </form>
     </Screen>

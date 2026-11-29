@@ -1,5 +1,6 @@
 import {
   POP_REASON_LABELS,
+  atRiskSpecies,
   caseStage,
   distanceMeters,
   formatDistance,
@@ -83,9 +84,17 @@ export async function ownersInBarangay(barangay: string | null, species?: string
 }
 
 /** Farms with a map pin inside a circle, nearest first (archived farms left out). */
-export async function farmsInCircle(lat: number, lng: number, radiusM: number) {
+export async function farmsInCircle(lat: number, lng: number, radiusM: number, species?: string[]) {
   const farms = await prisma.farm.findMany({
-    where: { archived: false, lat: { not: null }, lng: { not: null } },
+    where: {
+      archived: false,
+      lat: { not: null },
+      lng: { not: null },
+      // Only farms raising livestock the disease can infect, when the species are given.
+      ...(species?.length
+        ? { groups: { some: { archived: false, count: { gt: 0 }, species: { in: species } } } }
+        : {}),
+    },
     select: { id: true, code: true, name: true, barangay: true, ownerId: true, lat: true, lng: true },
   });
   return farms
@@ -94,11 +103,35 @@ export async function farmsInCircle(lat: number, lng: number, radiusM: number) {
     .sort((a, b) => a.distance - b.distance);
 }
 
+/**
+ * The farms a monitoring zone is about: inside its radius and raising livestock its disease can
+ * infect (e.g. only farms with pigs for ASF). The ground-zero farm is always included.
+ */
+export async function zoneFarms(z: {
+  lat: number;
+  lng: number;
+  radiusM: number;
+  disease: string;
+  caseId: number | null;
+}) {
+  const c = z.caseId
+    ? await prisma.diseaseCase.findUnique({
+        where: { id: z.caseId },
+        select: { species: true, farmId: true },
+      })
+    : null;
+  const all = await farmsInCircle(z.lat, z.lng, z.radiusM);
+  const atRisk = new Set(
+    (await farmsInCircle(z.lat, z.lng, z.radiusM, atRiskSpecies(z.disease, c?.species))).map((f) => f.id),
+  );
+  return all.filter((f) => atRisk.has(f.id) || f.id === c?.farmId);
+}
+
 /* ---------------- head count ---------------- */
 
 /** The signed change in head a request asks for, given the count now. */
 export function requestedDelta(reason: PopReason, quantity: number, current: number) {
-  if (reason === 'CORRECTION') return quantity - current;
+  if (reason === 'CORRECTION' || reason === 'MONTHLY_COUNT') return quantity - current;
   return ['BIRTH', 'PURCHASE'].includes(reason) ? quantity : -quantity;
 }
 
@@ -345,7 +378,7 @@ export async function notifyZone(zone: {
   const epicenter = zone.caseId
     ? (await prisma.diseaseCase.findUnique({ where: { id: zone.caseId }, select: { farmId: true } }))?.farmId
     : null;
-  const farms = (await farmsInCircle(zone.lat, zone.lng, zone.radiusM)).filter((f) => f.id !== epicenter);
+  const farms = (await zoneFarms(zone)).filter((f) => f.id !== epicenter);
   let sent = 0;
   for (const f of farms)
     sent += await notifyOwner(f.ownerId, {
@@ -444,7 +477,7 @@ export async function autoZones(by?: string | null) {
       data: { status: 'LIFTED', liftedBy: actor, liftedAt: new Date(), liftReason: reason },
     });
     await logActivity('case', z.caseId!, 'zone', `Monitoring zone ${z.code} lifted: ${reason}`, actor);
-    const farms = await farmsInCircle(z.lat, z.lng, z.radiusM);
+    const farms = await zoneFarms(z);
     await notifyOwners(
       farms.map((f) => f.ownerId),
       {

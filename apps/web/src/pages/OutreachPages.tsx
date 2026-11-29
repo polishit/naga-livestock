@@ -6,6 +6,8 @@ import { toast } from 'sonner';
 import {
   ACTIVITY_STATUS_LABELS,
   ANNOUNCEMENT_AUDIENCE_LABELS,
+  ANNOUNCEMENT_CATEGORY_LABELS,
+  type AnnouncementCategory,
   BARANGAYS,
   SIGNUP_STATUS_LABELS,
   SPECIES,
@@ -28,11 +30,14 @@ import { useApi, useResetOnOpen } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { BackButton } from '@/components/BackButton';
 import { err, useZodForm } from '@/components/forms';
+import { FormChoice, useStaffNames } from '@/components/ChoiceInput';
+import { AnnouncementDetails, categoryLabel, type AnnouncementInfo } from '@/components/AnnouncementDetails';
 import { ErrorBox, Loading, PageHeader } from '@/components/page';
 import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Dialog,
   EmptyState,
   Field,
@@ -673,12 +678,7 @@ export function ActivitiesPage() {
             <Input {...form.register('title')} placeholder="Hog cholera vaccination" />
           </Field>
           <Field label="Vaccine" error={err(e, 'vaccine')}>
-            <Input list="activity-vaccines" {...form.register('vaccine')} />
-            <datalist id="activity-vaccines">
-              {VACCINE_PRODUCTS.map((p) => (
-                <option key={p} value={p} />
-              ))}
-            </datalist>
+            <FormChoice form={form} name="vaccine" options={VACCINE_PRODUCTS} />
           </Field>
           <Field label="For Which Livestock *" error={err(e, 'species')}>
             <Select {...form.register('species')}>
@@ -775,7 +775,7 @@ export function ActivitiesPage() {
  * Announcements
  * ===================================================================================== */
 
-interface Announcement {
+interface Announcement extends AnnouncementInfo {
   id: number;
   code: string;
   title: string;
@@ -801,9 +801,27 @@ export function AnnouncementsPage() {
   const [withdraw, setWithdraw] = useState<Announcement | null>(null);
   const form = useZodForm(announcementSchema, {});
   const { busy, save } = useFormSave(form);
-  useResetOnOpen(open, form, { title: '', body: '', audience: 'ALL', barangay: '', zoneId: '' });
+  useResetOnOpen(open, form, {
+    title: '',
+    category: 'GENERAL',
+    body: '',
+    eventDate: '',
+    eventTime: '',
+    venue: '',
+    species: [],
+    requirements: '',
+    contactPerson: '',
+    contactNumber: '',
+    validUntil: '',
+    audience: 'ALL',
+    barangay: '',
+    zoneId: '',
+  });
   const e = form.formState.errors;
   const audience = form.watch('audience') as AnnouncementAudience;
+  const category = form.watch('category') as AnnouncementCategory;
+  const picked = (form.watch('species') as string[] | undefined) ?? [];
+  const staff = useStaffNames();
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorBox error={error} />;
   const active = (zones.data ?? []).filter((z) => z.status === 'ACTIVE');
@@ -834,15 +852,19 @@ export function AnnouncementsPage() {
               <b className={`text-[16px] ${a.status === 'WITHDRAWN' ? 'text-slate-400 line-through' : ''}`}>
                 {a.code} · {a.title}
               </b>
-              <Badge tone={a.status === 'PUBLISHED' ? 'green' : 'slate'}>
-                {a.status === 'PUBLISHED' ? 'Published' : 'Withdrawn'}
-              </Badge>
+              <div className="flex gap-1.5">
+                <Badge tone="blue">{categoryLabel(a.category)}</Badge>
+                <Badge tone={a.status === 'PUBLISHED' ? 'green' : 'slate'}>
+                  {a.status === 'PUBLISHED' ? 'Published' : 'Withdrawn'}
+                </Badge>
+              </div>
             </div>
             <p className="text-[14px] text-slate-600">
               To: {who(a)} · {fmtDateTime(a.publishedAt)} by {a.publishedBy} · sent to {a.recipients} owner
               {a.recipients === 1 ? '' : 's'}, read by {a.read}
             </p>
             <p className="mt-2 whitespace-pre-line text-[15px]">{a.body}</p>
+            <AnnouncementDetails a={a} />
             {a.status === 'WITHDRAWN' && (
               <p className="mt-2 text-[14px] text-slate-600">
                 Withdrawn {fmtDateTime(a.withdrawnAt!)} by {a.withdrawnBy}: {a.withdrawReason}
@@ -885,11 +907,76 @@ export function AnnouncementsPage() {
               setOpen(false);
           })}
         >
-          <Field label="Title *" error={err(e, 'title')}>
-            <Input {...form.register('title')} />
-          </Field>
+          <div className="grid gap-4 sm:grid-cols-[1fr_15rem]">
+            <Field label="Title *" error={err(e, 'title')}>
+              <Input {...form.register('title')} />
+            </Field>
+            <Field label="Type *" error={err(e, 'category')}>
+              <Select {...form.register('category')}>
+                {(Object.keys(ANNOUNCEMENT_CATEGORY_LABELS) as AnnouncementCategory[]).map((k) => (
+                  <option key={k} value={k}>
+                    {ANNOUNCEMENT_CATEGORY_LABELS[k]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
           <Field label="Announcement *" error={err(e, 'body')}>
-            <Textarea rows={6} {...form.register('body')} />
+            <Textarea rows={5} {...form.register('body')} />
+          </Field>
+          <fieldset className="space-y-4 rounded-lg border border-slate-200 p-3.5">
+            <legend className="px-1 text-[13px] font-semibold uppercase tracking-wide text-slate-500">
+              Schedule and place {category === 'GENERAL' || category === 'DISEASE_ADVISORY' ? '(if any)' : ''}
+            </legend>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Date of Activity" error={err(e, 'eventDate')}>
+                <Input type="date" {...form.register('eventDate')} />
+              </Field>
+              <Field label="Time" error={err(e, 'eventTime')} hint="e.g. 8:00 AM – 12:00 NN">
+                <Input {...form.register('eventTime')} />
+              </Field>
+            </div>
+            <Field label="Venue" error={err(e, 'venue')} hint="e.g. Barangay hall, covered court">
+              <Input {...form.register('venue')} />
+            </Field>
+          </fieldset>
+          <Field label="For These Animals" hint="Leave all unticked if it is for every owner.">
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {SPECIES.map((s) => (
+                <Checkbox
+                  key={s}
+                  label={s}
+                  checked={picked.includes(s)}
+                  onChange={(on) =>
+                    form.setValue('species', on ? [...picked, s] : picked.filter((x) => x !== s), {
+                      shouldDirty: true,
+                    })
+                  }
+                />
+              ))}
+            </div>
+          </Field>
+          <Field label="What to Bring / Requirements" error={err(e, 'requirements')}>
+            <Textarea
+              rows={2}
+              placeholder="e.g. Bring your owner ID; animals must be tied or caged"
+              {...form.register('requirements')}
+            />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Contact Person" error={err(e, 'contactPerson')}>
+              <FormChoice form={form} name="contactPerson" options={staff} />
+            </Field>
+            <Field label="Contact Number" error={err(e, 'contactNumber')}>
+              <Input inputMode="tel" {...form.register('contactNumber')} />
+            </Field>
+          </div>
+          <Field
+            label="Show Until"
+            error={err(e, 'validUntil')}
+            hint="Owners stop seeing it after this day. Leave blank to keep it showing."
+          >
+            <Input type="date" {...form.register('validUntil')} />
           </Field>
           <Field label="Send To *" error={err(e, 'audience')}>
             <Select {...form.register('audience')}>

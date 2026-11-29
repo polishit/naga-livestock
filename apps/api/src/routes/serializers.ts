@@ -72,7 +72,12 @@ export function serializeVaccination(v: any) {
     date: ymd(v.date),
     nextDate: ymd(v.nextDate),
     serviceType: v.serviceType,
-    serviceLabel: SERVICE_TYPE_LABELS[v.serviceType as ServiceType] ?? v.serviceType,
+    // "Other" shows the particular service given, e.g. "Other: Castration".
+    serviceLabel:
+      v.serviceType === 'OTHER' && v.serviceOther
+        ? `Other: ${v.serviceOther}`
+        : (SERVICE_TYPE_LABELS[v.serviceType as ServiceType] ?? v.serviceType),
+    serviceOther: v.serviceOther ?? null,
     vaccine: v.vaccine,
     result: v.result ?? null,
     resultLabel: v.result ? (PD_RESULT_LABELS[v.result as PdResult] ?? v.result) : null,

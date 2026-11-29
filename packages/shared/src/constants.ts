@@ -226,6 +226,53 @@ export const MONITORED_DISEASES = [
   'Anthrax',
 ] as const;
 
+/**
+ * The livestock each monitored disease can infect. Disease maps and monitoring zones only show
+ * (and alert) farms that raise one of these; for other diseases, the species of the case.
+ */
+export const DISEASE_SPECIES: Record<string, readonly Species[]> = {
+  'African Swine Fever (ASF)': ['Pig'],
+  'Classical Swine Fever (Hog Cholera)': ['Pig'],
+  'Foot and Mouth Disease (FMD)': ['Cattle', 'Carabao', 'Goat', 'Sheep', 'Pig'],
+  'Hemorrhagic Septicemia': ['Cattle', 'Carabao'],
+  'Avian Influenza (Bird Flu)': ['Chicken', 'Ducks', 'Goose'],
+  'Newcastle Disease': ['Chicken', 'Ducks', 'Goose'],
+  'Porcine Reproductive and Respiratory Syndrome (PRRS)': ['Pig'],
+  'Swine Erysipelas': ['Pig'],
+  'Surra (Trypanosomiasis)': ['Cattle', 'Carabao', 'Goat', 'Sheep'],
+  Anthrax: ['Cattle', 'Carabao', 'Goat', 'Sheep', 'Pig'],
+};
+
+/** The livestock at risk from a case: the disease's species, plus the species of the case itself. */
+export function atRiskSpecies(disease: string, caseSpecies?: string | null): string[] {
+  return [...new Set([...(DISEASE_SPECIES[disease] ?? []), ...(caseSpecies ? [caseSpecies] : [])])];
+}
+
+/** The usual product of each kind of service, for the "product used" drop-down. */
+export const SERVICE_PRODUCTS: Record<string, readonly string[]> = {
+  DEWORMING: ['Albendazole', 'Ivermectin', 'Levamisole', 'Fenbendazole', 'Closantel'],
+  CHECKUP: ['Vitamins (B-complex)', 'Iron dextran', 'Multivitamins', 'Vitamin ADE'],
+  PREGNANCY_DIAGNOSIS: ['Rectal palpation', 'Ultrasound'],
+  INSEMINATION: ['Frozen semen — Brahman', 'Frozen semen — Murrah buffalo', 'Frozen semen — Holstein'],
+  TREATMENT: ['Oxytetracycline', 'Penicillin-streptomycin', 'Antiseptic spray', 'Anti-inflammatory'],
+  OTHER: [],
+};
+
+/** Veterinary services under "Other Field Service", for the "Service given" drop-down. */
+export const OTHER_SERVICES = [
+  'Castration',
+  'Wound treatment',
+  'Hoof trimming',
+  'Dehorning',
+  'Tail docking',
+  'Teeth clipping (piglets)',
+  'Iron injection (piglets)',
+  'Vitamin injection',
+  'Spraying / disinfection',
+  'Ear tagging',
+  'Necropsy',
+] as const;
+
 export const SEXES = ['Mixed', 'Male', 'Female'] as const;
 export const HEALTH_STATUSES = ['Healthy', 'Sick', 'Under treatment', 'Quarantined'] as const;
 
@@ -444,6 +491,13 @@ export const LAB_TEST_METHODS = [
 ] as const;
 export const DEFAULT_LAB_TEST = LAB_TEST_METHODS[0];
 export const DEFAULT_LABORATORY = 'RADDL Region V, San Agustin, Pili, Camarines Sur';
+/** Laboratories the office sends samples to (a drop-down; another one can be typed). */
+export const LABORATORIES = [
+  DEFAULT_LABORATORY,
+  'BAI Animal Disease Diagnosis and Reference Laboratory (ADDRL), Quezon City',
+  'Provincial Veterinary Laboratory, Camarines Sur',
+  'City Veterinary Office (rapid test)',
+] as const;
 
 /** Specimen types on the Analysis Request and Sample Collection forms. */
 export const SPECIMEN_TYPES = [

@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { basePrisma } from './db';
 import { env } from './env';
 
 export interface StoredFile {
@@ -73,5 +74,27 @@ class S3Storage implements Storage {
   }
 }
 
+/**
+ * Files kept in the database (StoredFile). Needs no extra service, so it works wherever the
+ * database works, including Vercel, where the server's disk is read-only and wiped after each request.
+ */
+export class DbStorage implements Storage {
+  async put(key: string, data: Buffer, contentType: string) {
+    await basePrisma.storedFile.upsert({
+      where: { key },
+      create: { key, contentType, size: data.length, data: new Uint8Array(data) },
+      update: { contentType, size: data.length, data: new Uint8Array(data) },
+    });
+  }
+  async get(key: string) {
+    const f = await basePrisma.storedFile.findUnique({ where: { key } });
+    if (!f) return null;
+    return { body: Readable.from(Buffer.from(f.data)), contentType: f.contentType };
+  }
+}
+
+/** On Vercel there is no lasting disk, so local storage would fail: use the database instead. */
+const driver = env.STORAGE_DRIVER === 'local' && process.env.VERCEL ? 'db' : env.STORAGE_DRIVER;
+
 export const storage: Storage =
-  env.STORAGE_DRIVER === 's3' ? new S3Storage() : new LocalStorage(env.UPLOAD_DIR);
+  driver === 's3' ? new S3Storage() : driver === 'db' ? new DbStorage() : new LocalStorage(env.UPLOAD_DIR);

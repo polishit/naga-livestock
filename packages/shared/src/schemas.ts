@@ -651,6 +651,8 @@ export const vaccinationCreateSchema = z
     groupId: optId,
     animalId: optId,
     serviceType: z.enum(SERVICE_TYPES).default('DEWORMING'),
+    /** For "Other Field Service": the particular service given */
+    serviceOther: optText(120),
     count: intField(1, undefined, MAX_HEAD),
     vaccine: optText(120),
     /** Pregnancy diagnosis result */
@@ -669,6 +671,10 @@ export const vaccinationCreateSchema = z
   .refine((v) => v.serviceType !== 'PREGNANCY_DIAGNOSIS' || !!v.result, {
     path: ['result'],
     message: 'Select the result',
+  })
+  .refine((v) => v.serviceType !== 'OTHER' || !!v.serviceOther, {
+    path: ['serviceOther'],
+    message: 'Specify the service given',
   })
   .refine((v) => (v.target === 'GROUP' ? !!v.groupId : !!v.animalId), {
     path: ['groupId'],
@@ -693,6 +699,7 @@ export type VaccinationCreateInput = z.infer<typeof vaccinationCreateSchema>;
 export const vaccinationUpdateSchema = z
   .object({
     serviceType: z.enum(SERVICE_TYPES).optional(),
+    serviceOther: optText(120),
     count: intField(1, undefined, MAX_HEAD),
     vaccine: optText(120),
     result: optEnum(PD_RESULTS),

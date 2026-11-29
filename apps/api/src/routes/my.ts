@@ -1,20 +1,25 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import {
+  ANNOUNCEMENT_CATEGORY_LABELS,
   CASE_STAGE_LABELS,
+  type AnnouncementCategory,
   POP_REASON_LABELS,
   SERVICE_TYPE_LABELS,
   diseaseReportSchema,
+  atRiskSpecies,
   distanceMeters,
   farmRegistrationSchema,
   fmtDate,
   insideNaga,
   nearestBarangay,
   isoDate,
+  isoMonth,
   notifPrefsSchema,
   ownerMessageSchema,
   ownerProfileSchema,
   ownerVerificationSchema,
   ownerVaccinationSchema,
+  monthlyCountSchema,
   populationRequestSchema,
   reportReplySchema,
   roundDistance,
@@ -34,7 +39,7 @@ import {
   requestedDelta,
   stageOfCase,
 } from '../services/ownerSide';
-import { THREAD_TYPES, ownerThread } from '../services/messages';
+import { ownerThread } from '../services/messages';
 import { getSettings } from '../services/settings';
 import { filesRouter, reverseGeocode, uploadsRouter } from './misc';
 
@@ -162,7 +167,25 @@ async function myAlerts(ownerId: number) {
 }
 
 /** The day before a vaccination activity the owner signed up for, remind them (once). */
+/** A farm's monthly head count is due when any of its livestock was not counted this month. */
+const countDue = (groups: { count: number; lastVerified: string | null }[], month = isoMonth()) =>
+  groups.some((g) => g.count > 0 && (!g.lastVerified || g.lastVerified < month));
+
 async function sendReminders(ownerId: number) {
+  // Once a month: remind the owner to send the head count of each farm not counted yet.
+  const month = isoMonth();
+  const farms = await prisma.farm.findMany({
+    where: { ownerId, archived: false, owner: { status: 'ACTIVE' } },
+    include: { groups: { where: { archived: false } } },
+  });
+  for (const f of farms.filter((x) => countDue(x.groups, month)))
+    await notifyOwner(ownerId, {
+      type: 'POPULATION',
+      title: `Monthly head count: ${f.name}`,
+      body: `Please send this month's head count for ${f.name}. It takes a minute: enter how many head of each kind of livestock you have today.`,
+      link: `/app/farms/${f.id}/monthly`,
+      refKey: `count-${f.id}-${month}`,
+    });
   const tomorrow = isoDate(new Date(Date.now() + 86_400_000));
   const signups = await prisma.activitySignup.findMany({
     where: {
@@ -182,13 +205,12 @@ async function sendReminders(ownerId: number) {
     });
 }
 
-/** New in Messages: office replies and answers to the owner's transactions not read yet. */
-async function unreadCount(userId: number, ownerId: number) {
-  const [notes, msgs] = await Promise.all([
-    prisma.notification.count({ where: { userId, readAt: null, type: { in: THREAD_TYPES } } }),
-    prisma.ownerMessage.count({ where: { ownerId, fromOwner: false, readAt: null } }),
-  ]);
-  return notes + msgs;
+/**
+ * New in Messages: office replies not read yet. Updates on the owner's reports and requests are not
+ * shown in Messages (they are in the notification bell), so they are not counted here.
+ */
+async function unreadCount(_userId: number, ownerId: number) {
+  return prisma.ownerMessage.count({ where: { ownerId, fromOwner: false, readAt: null } });
 }
 
 /* ---------------- home ---------------- */
@@ -250,6 +272,7 @@ myRouter.get(
         status: f.archived ? 'INACTIVE' : 'VERIFIED',
         livestock: f.groups.filter((g) => g.count > 0).map((g) => ({ species: g.species, count: g.count })),
         total: f.groups.reduce((a, g) => a + g.count, 0),
+        countDue: !f.archived && countDue(f.groups),
       })),
       registrations,
       unread,
@@ -350,23 +373,57 @@ myRouter.get(
       }),
       prisma.farm.findMany({
         where: { ownerId: me(req), archived: false, lat: { not: null }, lng: { not: null } },
-        select: { id: true, name: true, lat: true, lng: true },
+        select: {
+          id: true,
+          name: true,
+          lat: true,
+          lng: true,
+          groups: { where: { archived: false, count: { gt: 0 } }, select: { species: true, count: true } },
+        },
       }),
     ]);
     const mine = new Set((await myAlerts(me(req))).map((a) => a.zoneId));
+    // The livestock a zone is about: the species of its case (only farms raising it are at risk).
+    const zoneCases = await prisma.diseaseCase.findMany({
+      where: { id: { in: zones.map((z) => z.caseId).filter((x): x is number => x != null) } },
+      select: { id: true, species: true },
+    });
+    const speciesOf = new Map(zoneCases.map((c) => [c.id, c.species]));
+    const livestock = (f: (typeof farms)[number]) =>
+      [...new Map(f.groups.map((g) => [g.species, 0])).keys()].map((sp) => ({
+        species: sp,
+        count: f.groups.filter((g) => g.species === sp).reduce((a, g) => a + g.count, 0),
+      }));
     res.json({
-      zones: zones.map((z) => ({
-        id: z.id,
-        code: z.code,
-        disease: z.disease,
-        barangay: z.barangay,
-        lat: z.lat,
-        lng: z.lng,
-        radiusM: z.radiusM,
-        guidance: z.guidance,
-        since: z.createdAt,
-        affectsMe: mine.has(z.id),
-      })),
+      zones: zones.map((z) => {
+        const risk = atRiskSpecies(z.disease, z.caseId ? speciesOf.get(z.caseId) : null);
+        const species = risk.length ? risk.join(', ') : null;
+        // My own farms inside this monitoring area (other owners' farms are never shown).
+        const myFarms = farms
+          .map((f) => ({
+            id: f.id,
+            name: f.name,
+            distanceM: roundDistance(distanceMeters(z.lat, z.lng, f.lat!, f.lng!)),
+            livestock: livestock(f),
+          }))
+          .filter((f) => f.distanceM <= z.radiusM)
+          .map((f) => ({ ...f, atRisk: !risk.length || f.livestock.some((l) => risk.includes(l.species)) }))
+          .sort((a, b) => a.distanceM - b.distanceM);
+        return {
+          id: z.id,
+          code: z.code,
+          disease: z.disease,
+          species,
+          barangay: z.barangay,
+          lat: z.lat,
+          lng: z.lng,
+          radiusM: z.radiusM,
+          guidance: z.guidance,
+          since: z.createdAt,
+          affectsMe: mine.has(z.id),
+          myFarms,
+        };
+      }),
       cases: cases.map((c) => ({
         code: c.code,
         disease: c.disease,
@@ -377,7 +434,7 @@ myRouter.get(
         reportedAt: ymd(c.reportedAt),
         mine: c.ownerId === me(req),
       })),
-      farms,
+      farms: farms.map((f) => ({ id: f.id, name: f.name, lat: f.lat, lng: f.lng, livestock: livestock(f) })),
     });
   }),
 );
@@ -517,7 +574,10 @@ myRouter.get(
       services: services.map((v) => ({
         id: v.id,
         date: ymd(v.date),
-        service: SERVICE_TYPE_LABELS[v.serviceType as keyof typeof SERVICE_TYPE_LABELS] ?? v.serviceType,
+        service:
+          v.serviceType === 'OTHER' && v.serviceOther
+            ? `Other: ${v.serviceOther}`
+            : (SERVICE_TYPE_LABELS[v.serviceType as keyof typeof SERVICE_TYPE_LABELS] ?? v.serviceType),
         product: v.vaccine,
         species: v.species,
         heads: v.count,
@@ -530,65 +590,165 @@ myRouter.get(
 
 /* ---------------- head count ---------------- */
 
+/**
+ * One head count change sent by the owner. Normal changes are applied at once; unusually large ones
+ * wait for a reviewer. Throws a field error for "quantity" when the change is not possible.
+ */
+async function ownerChange(
+  req: Request,
+  farm: { id: number; name: string },
+  d: { species: string; reason: PopReason; quantity: number; note?: string | null },
+) {
+  const reason = d.reason;
+  if (reason !== 'CORRECTION' && reason !== 'MONTHLY_COUNT' && d.quantity < 1)
+    throw badRequest('Validation failed', { fieldErrors: { quantity: ['Enter at least 1'] } });
+  const group = await prisma.populationGroup.findFirst({
+    where: { farmId: farm.id, species: d.species, archived: false },
+    orderBy: { id: 'asc' },
+  });
+  const before = group?.count ?? 0;
+  const delta = requestedDelta(reason, d.quantity, before);
+  if (delta === 0)
+    throw badRequest('Validation failed', {
+      fieldErrors: { quantity: [`The record already shows ${before} ${d.species}.`] },
+    });
+  if (before + delta < 0)
+    throw badRequest('Validation failed', {
+      fieldErrors: {
+        quantity: [
+          `Only ${before} ${d.species} are recorded on ${farm.name}, so ${d.quantity} cannot be removed.`,
+        ],
+      },
+    });
+  const waiting = await prisma.populationRequest.findFirst({
+    where: { farmId: farm.id, species: d.species, status: 'PENDING' },
+  });
+  if (waiting)
+    throw badRequest(
+      `An earlier ${d.species} update for ${farm.name} is still waiting for review. Wait for it, or cancel it first.`,
+    );
+  const s = await getSettings();
+  const flag = flagReason(delta, before, s);
+  const by = req.user!.name;
+  return prisma.$transaction(async (tx) => {
+    const r = await tx.populationRequest.create({
+      data: {
+        ownerId: me(req),
+        farmId: farm.id,
+        groupId: group?.id ?? null,
+        species: d.species,
+        reason,
+        quantity: delta,
+        before,
+        after: before + delta,
+        note: d.note ?? null,
+        flagged: !!flag,
+        flagReason: flag,
+        createdBy: by,
+      },
+    });
+    // Normal changes are accepted at once; unusual ones wait for a reviewer.
+    if (!flag) {
+      await applyPopulationRequest(tx, r, 'System');
+      // The owner's monthly count is this month's count of that livestock.
+      if (reason === 'MONTHLY_COUNT')
+        await tx.populationGroup.updateMany({
+          where: { farmId: farm.id, species: d.species, archived: false },
+          data: { lastVerified: isoMonth() },
+        });
+    }
+    return tx.populationRequest.findUnique({ where: { id: r.id } });
+  });
+}
+
 myRouter.post(
   '/population',
   ah(async (req, res) => {
     const d = parse(populationRequestSchema, req.body);
     const farm = await myFarm(req, d.farmId);
     if (farm.archived) throw badRequest('This farm is inactive. Contact the City Veterinary Office.');
-    const reason = d.reason as PopReason;
-    if (reason !== 'CORRECTION' && d.quantity < 1)
-      throw badRequest('Validation failed', { fieldErrors: { quantity: ['Enter at least 1'] } });
-    const group = await prisma.populationGroup.findFirst({
-      where: { farmId: farm.id, species: d.species, archived: false },
-      orderBy: { id: 'asc' },
-    });
-    const before = group?.count ?? 0;
-    const delta = requestedDelta(reason, d.quantity, before);
-    if (delta === 0)
-      throw badRequest('Validation failed', {
-        fieldErrors: { quantity: [`The record already shows ${before} ${d.species}.`] },
-      });
-    if (before + delta < 0)
-      throw badRequest('Validation failed', {
-        fieldErrors: {
-          quantity: [
-            `Only ${before} ${d.species} are recorded on ${farm.name}, so ${d.quantity} cannot be removed.`,
-          ],
-        },
-      });
-    const waiting = await prisma.populationRequest.findFirst({
-      where: { farmId: farm.id, species: d.species, status: 'PENDING' },
-    });
-    if (waiting)
-      throw badRequest(
-        `An earlier ${d.species} update for ${farm.name} is still waiting for review. Wait for it, or cancel it first.`,
-      );
-    const s = await getSettings();
-    const flag = flagReason(delta, before, s);
-    const by = req.user!.name;
-    const out = await prisma.$transaction(async (tx) => {
-      const r = await tx.populationRequest.create({
-        data: {
-          ownerId: me(req),
-          farmId: farm.id,
-          groupId: group?.id ?? null,
-          species: d.species,
-          reason,
-          quantity: delta,
-          before,
-          after: before + delta,
+    res.status(201).json(await ownerChange(req, farm, { ...d, reason: d.reason as PopReason }));
+  }),
+);
+
+/**
+ * The monthly head count: the owner enters how many head of each kind of livestock are on the farm
+ * today (and can add a new kind). Unchanged counts are confirmed for this month; changes go through
+ * the same checks as a head count update.
+ */
+myRouter.post(
+  '/farms/:id/monthly-count',
+  ah(async (req, res) => {
+    const farm = await myFarm(req, idParam(req));
+    if (farm.archived) throw badRequest('This farm is inactive. Contact the City Veterinary Office.');
+    const d = parse(monthlyCountSchema, req.body);
+    const seen = new Set<string>();
+    for (const c of d.counts) {
+      if (seen.has(c.species))
+        throw badRequest('Validation failed', { fieldErrors: { counts: [`${c.species} is listed twice.`] } });
+      seen.add(c.species);
+    }
+    const groups = await prisma.populationGroup.findMany({ where: { farmId: farm.id, archived: false } });
+    const out = {
+      confirmed: [] as string[],
+      updated: [] as string[],
+      waiting: [] as string[],
+      problems: [] as string[],
+    };
+    for (const c of d.counts) {
+      const mine = groups.filter((g) => g.species === c.species);
+      const now = mine.reduce((a, g) => a + g.count, 0);
+      if (now === c.count) {
+        if (!mine.length) continue; // a new kind with 0 head: nothing to record
+        await prisma.$transaction(async (tx) => {
+          await tx.populationGroup.updateMany({
+            where: { id: { in: mine.map((g) => g.id) } },
+            data: { lastVerified: isoMonth() },
+          });
+          for (const g of mine)
+            await tx.populationUpdate.create({
+              data: {
+                groupId: g.id,
+                month: isoMonth(),
+                count: g.count,
+                previous: g.count,
+                change: 0,
+                reason: 'Monthly count by the owner: no change',
+                kind: 'VERIFIED',
+                createdBy: req.user!.name,
+              },
+            });
+        });
+        out.confirmed.push(c.species);
+        continue;
+      }
+      try {
+        const r = await ownerChange(req, farm, {
+          species: c.species,
+          reason: 'MONTHLY_COUNT',
+          quantity: c.count,
           note: d.note ?? null,
-          flagged: !!flag,
-          flagReason: flag,
-          createdBy: by,
-        },
-      });
-      // Normal changes are accepted at once; unusual ones wait for a reviewer.
-      if (!flag) await applyPopulationRequest(tx, r, 'System');
-      return tx.populationRequest.findUnique({ where: { id: r.id } });
-    });
-    res.status(201).json(out);
+        });
+        (r?.status === 'PENDING' ? out.waiting : out.updated).push(c.species);
+      } catch (e) {
+        const fe = (e as { fieldErrors?: Record<string, string[]> }).fieldErrors;
+        out.problems.push(fe?.quantity?.[0] ?? (e instanceof Error ? e.message : `${c.species}: not saved`));
+      }
+    }
+    await logActivity(
+      'farm',
+      farm.id,
+      'monthly-count',
+      `${farm.name}: monthly count sent by the owner (${[
+        out.confirmed.length && `${out.confirmed.length} unchanged`,
+        out.updated.length && `${out.updated.length} updated`,
+        out.waiting.length && `${out.waiting.length} waiting for review`,
+      ]
+        .filter(Boolean)
+        .join(', ')})`,
+      req.user!.name,
+    );
+    res.json(out);
   }),
 );
 
@@ -928,16 +1088,10 @@ myRouter.get(
   ah(async (req, res) => {
     const ownerId = me(req);
     const items = await ownerThread(ownerId, 'owner');
-    await Promise.all([
-      prisma.ownerMessage.updateMany({
-        where: { ownerId, fromOwner: false, readAt: null },
-        data: { readAt: new Date() },
-      }),
-      prisma.notification.updateMany({
-        where: { userId: req.user!.id, readAt: null, type: { in: THREAD_TYPES } },
-        data: { readAt: new Date() },
-      }),
-    ]);
+    await prisma.ownerMessage.updateMany({
+      where: { ownerId, fromOwner: false, readAt: null },
+      data: { readAt: new Date() },
+    });
     res.json({ items });
   }),
 );
@@ -977,6 +1131,8 @@ myRouter.get(
     const rows = await prisma.announcement.findMany({
       where: {
         status: 'PUBLISHED',
+        // An announcement past its "show until" day is no longer shown.
+        AND: [{ OR: [{ validUntil: null }, { validUntil: { gte: dateOnly(isoDate())! } }] }],
         OR: [
           { audience: 'ALL' },
           { audience: 'BARANGAY', barangay: { in: barangays } },
@@ -987,7 +1143,23 @@ myRouter.get(
       take: 50,
     });
     res.json(
-      rows.map((a) => ({ id: a.id, code: a.code, title: a.title, body: a.body, publishedAt: a.publishedAt })),
+      rows.map((a) => ({
+        id: a.id,
+        code: a.code,
+        title: a.title,
+        body: a.body,
+        publishedAt: a.publishedAt,
+        category: a.category,
+        categoryLabel: ANNOUNCEMENT_CATEGORY_LABELS[a.category as AnnouncementCategory] ?? null,
+        eventDate: ymd(a.eventDate),
+        eventTime: a.eventTime,
+        venue: a.venue,
+        species: (a.species as string[] | null) ?? [],
+        requirements: a.requirements,
+        contactPerson: a.contactPerson,
+        contactNumber: a.contactNumber,
+        validUntil: ymd(a.validUntil),
+      })),
     );
   }),
 );
@@ -1076,7 +1248,10 @@ myRouter.get(
       records: records.map((v) => ({
         id: v.id,
         date: ymd(v.date),
-        service: SERVICE_TYPE_LABELS[v.serviceType as keyof typeof SERVICE_TYPE_LABELS] ?? v.serviceType,
+        service:
+          v.serviceType === 'OTHER' && v.serviceOther
+            ? `Other: ${v.serviceOther}`
+            : (SERVICE_TYPE_LABELS[v.serviceType as keyof typeof SERVICE_TYPE_LABELS] ?? v.serviceType),
         product: v.vaccine,
         species: v.species,
         heads: v.count,
@@ -1238,7 +1413,10 @@ myRouter.get(
         total: f.groups.reduce((a, g) => a + g.count, 0),
         services: f.vaccinations.map((v) => ({
           date: ymd(v.date),
-          service: SERVICE_TYPE_LABELS[v.serviceType as keyof typeof SERVICE_TYPE_LABELS] ?? v.serviceType,
+          service:
+            v.serviceType === 'OTHER' && v.serviceOther
+              ? `Other: ${v.serviceOther}`
+              : (SERVICE_TYPE_LABELS[v.serviceType as keyof typeof SERVICE_TYPE_LABELS] ?? v.serviceType),
           product: v.vaccine,
           species: v.species,
           heads: v.count,

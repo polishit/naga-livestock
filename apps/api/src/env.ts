@@ -16,7 +16,9 @@ const schema = z.object({
     .string()
     .optional()
     .transform((v) => v === 'true'),
-  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  /** Where uploads are kept: local disk, S3-compatible storage, or the database ("db").
+   *  On Vercel (no lasting disk) "local" is changed to "db" automatically. */
+  STORAGE_DRIVER: z.enum(['local', 's3', 'db']).default('local'),
   UPLOAD_DIR: z.string().default('./uploads'),
   S3_ENDPOINT: z.string().optional(),
   S3_REGION: z.string().default('us-east-1'),

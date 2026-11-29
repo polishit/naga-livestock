@@ -115,7 +115,7 @@ test('cowlick is asked only for cattle and carabao', async ({ page }) => {
   await page.goto('/animals');
   await page.getByRole('button', { name: /Register animal/i }).click();
   const d = dialog(page);
-  const group = d.getByLabel('Population group *');
+  const group = d.getByLabel('Population group (required)');
   const options = await group.locator('option:not([disabled])').allTextContents();
   const pick = (re: RegExp) => options.find((o) => re.test(o))!;
   await group.selectOption({ label: pick(/· (Cattle|Carabao)/) });
@@ -128,7 +128,7 @@ test('PCIC application lists its insured ear tags', async ({ page }) => {
   await page.goto('/owners/8');
   await page.getByRole('button', { name: 'Attach Application' }).click();
   const d = dialog(page);
-  await d.getByLabel('Date of application *').fill('2026-02-03');
+  await d.getByLabel('Date of application (required)').fill('2026-02-03');
   await d.getByLabel('Species insured').selectOption('Cattle');
   await d.getByLabel(/ET-2411/).check();
   await shot(page, 'pcic-animals');

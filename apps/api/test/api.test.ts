@@ -1921,6 +1921,22 @@ describe('CVO forms: laboratory submissions, cattle and carabao services, search
   });
 });
 
+describe('file storage in the database (used on Vercel)', () => {
+  it('stores, reads back and replaces a file', async () => {
+    const { DbStorage } = await import('../src/storage');
+    const db = new DbStorage();
+    await db.put('test/a.txt', Buffer.from('one'), 'text/plain');
+    await db.put('test/a.txt', Buffer.from('two'), 'text/plain');
+    const f = await db.get('test/a.txt');
+    expect(f).not.toBeNull();
+    const chunks: Buffer[] = [];
+    for await (const c of f!.body) chunks.push(Buffer.from(c));
+    expect(Buffer.concat(chunks).toString()).toBe('two');
+    expect(f!.contentType).toBe('text/plain');
+    expect(await db.get('test/missing.txt')).toBeNull();
+  });
+});
+
 describe('accounts, roles and the audit trail', () => {
   const fresh = () => request.agent(app);
   const login = (agent: request.Agent, email: string, password: string) =>
@@ -2237,7 +2253,10 @@ describe('the owner app: registration, head counts, reports, alerts', () => {
     ).toBe(200);
     const home = (await ana.get('/api/my/home')).body;
     expect(home.registrations[0]).toMatchObject({ status: 'RETURNED', returnReason: 'Pin is on the road' });
-    expect(home.unread).toBeGreaterThanOrEqual(1);
+    // She is told in her notifications (Messages counts only the office's chat replies).
+    expect(
+      (await ana.get('/api/my/notifications')).body.some((x: { readAt: string | null }) => !x.readAt),
+    ).toBe(true);
     // She corrects it and sends it again.
     const fixed = await ana
       .patch(`/api/my/registrations/${r.id}`)
@@ -2811,6 +2830,93 @@ describe('the owner app: registration, head counts, reports, alerts', () => {
     expect(
       (await ana.get('/api/my/announcements')).body.some((x: { id: number }) => x.id === a.body.id),
     ).toBe(false);
+  });
+
+  it('announcements carry the schedule, place, animals and contact, and stop showing after their last day', async () => {
+    expect(
+      (
+        await admin.post('/api/announcements').send({
+          title: 'x',
+          body: 'y',
+          audience: 'ALL',
+          eventDate: '2026-12-10',
+          validUntil: '2026-12-01',
+        })
+      ).body.fieldErrors.validUntil[0],
+    ).toMatch(/until the day/);
+    const a = await admin.post('/api/announcements').send({
+      title: 'Free deworming drive',
+      category: 'VACCINATION',
+      body: 'Bring your goats and pigs.',
+      eventDate: '2099-01-15',
+      eventTime: '8:00 AM – 12:00 NN',
+      venue: 'Pacol covered court',
+      species: ['Goat', 'Pig'],
+      requirements: 'Owner ID',
+      contactPerson: 'Dr. Mark',
+      contactNumber: '0917 000 0000',
+      audience: 'BARANGAY',
+      barangay: 'Pacol',
+    });
+    expect(a.status).toBe(201);
+    const mine = (await ana.get('/api/my/announcements')).body.find(
+      (x: { id: number }) => x.id === a.body.id,
+    );
+    expect(mine).toMatchObject({
+      category: 'VACCINATION',
+      categoryLabel: 'Vaccination / deworming drive',
+      eventDate: '2099-01-15',
+      venue: 'Pacol covered court',
+      species: ['Goat', 'Pig'],
+      contactNumber: '0917 000 0000',
+    });
+    const staffRow = (await admin.get('/api/announcements')).body.find(
+      (x: { id: number }) => x.id === a.body.id,
+    );
+    expect(staffRow).toMatchObject({ eventDate: '2099-01-15', species: ['Goat', 'Pig'] });
+    // The notification starts with the date, time and place.
+    const n = (await ana.get('/api/my/notifications')).body.find(
+      (x: { title: string }) => x.title === 'Free deworming drive',
+    );
+    expect(n.body).toMatch(/Pacol covered court/);
+    // An announcement past its "show until" day is hidden from owners.
+    await prisma.announcement.update({
+      where: { id: a.body.id },
+      data: { validUntil: new Date('2020-01-01') },
+    });
+    expect(
+      (await ana.get('/api/my/announcements')).body.some((x: { id: number }) => x.id === a.body.id),
+    ).toBe(false);
+  });
+
+  it('the monthly head count confirms unchanged kinds, updates changed ones and adds a new kind', async () => {
+    const before = (await ana.get(`/api/my/farms/${anaFarmId}`)).body.livestock;
+    const pigs = before.find((l: { species: string }) => l.species === 'Pig').count;
+    expect(
+      (
+        await ana.post(`/api/my/farms/${anaFarmId}/monthly-count`).send({
+          counts: [
+            { species: 'Pig', count: pigs },
+            { species: 'Pig', count: pigs },
+          ],
+        })
+      ).status,
+    ).toBe(400);
+    const r = await ana.post(`/api/my/farms/${anaFarmId}/monthly-count`).send({
+      counts: [
+        { species: 'Pig', count: pigs },
+        { species: 'Chicken', count: 6 },
+      ],
+      note: 'Bought hens',
+    });
+    expect(r.status).toBe(200);
+    expect(r.body.confirmed).toEqual(['Pig']);
+    expect([...r.body.updated, ...r.body.waiting]).toEqual(['Chicken']);
+    const g = await prisma.populationGroup.findFirst({ where: { farmId: anaFarmId, species: 'Pig' } });
+    expect(g!.lastVerified).toBe(isoMonth());
+    // Counted this month: no "head count due" on the home screen.
+    const home = (await ana.get('/api/my/home')).body;
+    expect(home.farms.find((f: { id: number }) => f.id === anaFarmId).countDue).toBe(false);
   });
 
   it('owners and the office message each other; the thread also shows their transactions', async () => {

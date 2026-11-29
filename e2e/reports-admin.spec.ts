@@ -81,11 +81,11 @@ test('admin creates a staff account; the temporary password must be changed at f
   await p2.goto('/owners');
   await expect(p2.getByRole('heading', { name: 'Set your own password' })).toBeVisible();
   await p2.getByLabel('Temporary password').fill(temp);
-  await p2.getByLabel('New password *').fill('short');
+  await p2.getByLabel('New password (required)').fill('short');
   await p2.getByLabel('Type the new password again').fill('short');
   await p2.getByRole('button', { name: 'Save and continue' }).click();
   await expect(p2.getByText('At least 8 characters', { exact: true })).toBeVisible();
-  await p2.getByLabel('New password *').fill('FieldVet#2026');
+  await p2.getByLabel('New password (required)').fill('FieldVet#2026');
   await p2.getByLabel('Type the new password again').fill('FieldVet#2026');
   await p2.getByRole('button', { name: 'Save and continue' }).click();
   await expect(p2.getByRole('heading', { name: 'Livestock Owners' })).toBeVisible();

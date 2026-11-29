@@ -8,6 +8,7 @@ import {
   CASE_STATUSES,
   SPECIES,
   addMonths,
+  atRiskSpecies,
   distanceMeters,
   fmtMonth,
   isoMonth,
@@ -454,11 +455,18 @@ export async function radiusAnalysis(caseId: number, radiusMeters?: number) {
   if (c.lat == null || c.lng == null) {
     return { case: c, radius, geocoded: false as const, farms: [], totals: null, excluded: excluded.length };
   }
-  const within = farms
+  // Only farms raising livestock the disease can infect (e.g. pigs for ASF) are at risk.
+  const atRisk = atRiskSpecies(c.disease, c.species);
+  const raisesAtRisk = (x: LoadedFarm) =>
+    summarizeFarm(x).species.some((s) => s.count > 0 && atRisk.includes(s.species));
+  const inside = farms
     .filter(hasFarm)
     .map((x) => ({ farm: x, distance: distanceMeters(c.lat!, c.lng!, x.lat!, x.lng!) }))
-    .filter((r) => r.distance <= radius || r.farm.id === c.farmId)
+    .filter((r) => r.distance <= radius || r.farm.id === c.farmId);
+  const within = inside
+    .filter((r) => r.farm.id === c.farmId || raisesAtRisk(r.farm))
     .sort((a, b) => a.distance - b.distance);
+  const otherSpecies = inside.length - within.length;
   // Monitoring: each nearby farm is checked individually after the case is reported.
   const visits = await prisma.farmVisit.findMany({
     where: {
@@ -502,5 +510,9 @@ export async function radiusAnalysis(caseId: number, radiusMeters?: number) {
         .sort((a, b) => b.count - a.count),
     },
     excluded: excluded.length,
+    /** The livestock shown (farms raising none of these are left out) */
+    atRisk,
+    /** Farms inside the radius left out because they raise none of the at-risk livestock */
+    otherSpecies,
   };
 }

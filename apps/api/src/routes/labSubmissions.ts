@@ -295,7 +295,16 @@ labSubmissionsRouter.patch(
           remarks: d.remarks ?? null,
         },
       });
-      if (removed.length) await tx.labRecord.deleteMany({ where: { id: { in: removed.map((x) => x.id) } } });
+      // Records are never deleted: a sample taken out of the batch is voided and stays on record.
+      if (removed.length)
+        await tx.labRecord.updateMany({
+          where: { id: { in: removed.map((x) => x.id) } },
+          data: {
+            voidedAt: new Date(),
+            voidedBy: req.user?.name ?? null,
+            voidReason: 'Taken out of the batch when the submission was edited',
+          },
+        });
       for (const x of d.samples) {
         const data = { ...sampleData(x), ...headerOnSample(d) };
         if (x.id) {

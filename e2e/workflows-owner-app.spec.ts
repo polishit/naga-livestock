@@ -66,7 +66,7 @@ test('an owner creates an account and registers a farm with the phone GPS', asyn
   await page.getByRole('button', { name: 'Next' }).click();
   await page.getByRole('button', { name: 'Create my account' }).click();
   await expect(page.getByText('Please agree to continue')).toBeVisible();
-  await page.getByLabel('Password *', { exact: true }).fill(OWNER.password);
+  await page.getByLabel('Password (required)', { exact: true }).fill(OWNER.password);
   await page.getByLabel('Type the password again').fill(OWNER.password);
   await page.getByRole('checkbox').check();
   await shot(page, 'owner-register');
@@ -158,7 +158,7 @@ test('the owner updates the head count: a normal change is accepted at once, a l
   await shot(p, 'owner-home');
   await p.getByRole('link', { name: /Belen Piggery/i }).click();
   await expect(p.getByText('64 head')).toBeVisible();
-  await p.getByRole('link', { name: 'Update head count' }).click();
+  await p.getByRole('link', { name: 'Record a Change' }).click();
   await p.getByLabel('Which livestock?').selectOption('Pig');
   await p.getByLabel('What happened?').selectOption('BIRTH');
   await p.getByLabel('How many head?').fill('5');
@@ -170,7 +170,7 @@ test('the owner updates the head count: a normal change is accepted at once, a l
   await expect(p.getByText('Pig: 24 → 29')).toBeVisible();
 
   // 25 of 29 pigs died: held for review, the record does not change yet.
-  await p.getByRole('link', { name: 'Update head count' }).click();
+  await p.getByRole('link', { name: 'Record a Change' }).click();
   await p.getByLabel('Which livestock?').selectOption('Pig');
   await p.getByLabel('What happened?').selectOption('DEATH');
   await p.getByLabel('How many head?').fill('25');
@@ -233,7 +233,7 @@ test('the owner reports sick pigs; the office validates, confirms and alerts; th
   await v.getByRole('button', { name: 'Next' }).click();
   await v.getByRole('button', { name: 'Next' }).click();
   await expect(v.getByText('Select the suspected disease')).toBeVisible();
-  await v.getByLabel('Suspected disease').fill('African Swine Fever (ASF)');
+  await v.getByLabel('Suspected disease').selectOption('African Swine Fever (ASF)');
   await v.getByLabel('Message to the owner').fill('Keep the pigs inside. We will visit tomorrow.');
   await v.getByRole('button', { name: 'Next' }).click();
   await expect(v.getByText(/Staff will visit your farm on/)).toBeVisible();
@@ -273,9 +273,12 @@ test('the owner reports sick pigs; the office validates, confirms and alerts; th
   await expect(p.getByText('Keep the pigs inside. We will visit tomorrow.')).toBeVisible();
   await expect(p.getByText('Positive')).toBeVisible();
   await shot(p, 'owner-report-confirmed');
-  // Messages: the office's updates on her report are in the conversation; she writes to the office.
-  await p.getByRole('link', { name: /new in Messages/i }).click();
-  await expect(p.getByText(/confirmed at Belen Piggery/).first()).toBeVisible();
+  // The update on her report is in the notifications; Messages is only the chat with the office.
+  await p
+    .getByRole('link', { name: /Messages/ })
+    .first()
+    .click();
+  await expect(p.getByText(/confirmed at Belen Piggery/)).toHaveCount(0);
   await p.getByLabel('Message', { exact: true }).fill('Can someone check the other pigs tomorrow?');
   await p.getByRole('button', { name: 'Send' }).click();
   await expect(p.getByText('Can someone check the other pigs tomorrow?')).toBeVisible();
@@ -309,7 +312,7 @@ test('vaccination schedule and announcements reach the owner; the public page sh
   await page.getByRole('button', { name: 'New announcement' }).click();
   const a = dialog(page);
   await a.getByLabel('Title').fill('ASF advisory for Pacol');
-  await a.getByLabel('Announcement *').fill('Do not feed swill (kaning-baboy) to pigs.');
+  await a.getByLabel('Announcement (required)').fill('Do not feed swill (kaning-baboy) to pigs.');
   await a.getByLabel('Send to').selectOption('BARANGAY');
   await a.getByLabel('Barangay').selectOption('Pacol');
   await a.getByRole('button', { name: 'Publish' }).click();
@@ -321,7 +324,7 @@ test('vaccination schedule and announcements reach the owner; the public page sh
   await p.getByRole('link', { name: 'Vaccination', exact: true }).click();
   await expect(p.getByRole('heading', { name: 'Hog cholera vaccination' })).toBeVisible();
   await p.getByRole('button', { name: 'Sign up my animals' }).click();
-  await p.getByLabel('Livestock *').selectOption('Pig');
+  await p.getByLabel('Livestock (required)').selectOption('Pig');
   await p.getByLabel('How many head?').fill('10');
   await shot(p, 'owner-vaccination');
   await p.getByRole('button', { name: 'Sign Up', exact: true }).click();
@@ -352,6 +355,7 @@ test('vaccination schedule and announcements reach the owner; the public page sh
 
   // Attendance puts the vaccination on the farm's record.
   await page.goto('/vaccination-activities');
+  await page.getByRole('tab', { name: /Vaccination Activities/ }).click();
   await page.getByRole('button', { name: /Hog cholera vaccination/i }).click();
   await page.getByRole('button', { name: 'Attended', exact: true }).click();
   await expectToast(page, /The vaccination is on the farm record/);

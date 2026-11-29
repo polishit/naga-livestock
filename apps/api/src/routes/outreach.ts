@@ -20,7 +20,7 @@ import { prisma } from '../db';
 import { displayCode, logActivity, tempCode } from '../lib/activity';
 import { dateOnly, ymd } from '../lib/dates';
 import { ah, badRequest, idParam, notFound, parse } from '../lib/http';
-import { farmsInCircle, notifyOwners, notifyZone, ownersInBarangay } from '../services/ownerSide';
+import { farmsInCircle, notifyOwners, notifyZone, ownersInBarangay, zoneFarms } from '../services/ownerSide';
 
 /* =====================================================================================
  * Monitoring zones: an epicenter with a radius around a confirmed case.
@@ -32,7 +32,7 @@ async function zoneView(
   z: Awaited<ReturnType<typeof prisma.monitoringZone.findFirstOrThrow>>,
   withFarms = false,
 ) {
-  const farms = await farmsInCircle(z.lat, z.lng, z.radiusM);
+  const farms = await zoneFarms(z);
   const c = z.caseId
     ? await prisma.diseaseCase.findUnique({
         where: { id: z.caseId },
@@ -193,7 +193,7 @@ zonesRouter.post(
     });
     if (z.caseId)
       await logActivity('case', z.caseId, 'zone', `Monitoring zone ${z.code} lifted: ${reason}`, by);
-    const farms = await farmsInCircle(z.lat, z.lng, z.radiusM);
+    const farms = await zoneFarms(z);
     const sent = await notifyOwners(
       farms.map((f) => f.ownerId),
       {
@@ -491,7 +491,15 @@ announcementsRouter.get(
       where: { refKey: { in: rows.map((a) => `ann-${a.id}`) }, readAt: { not: null } },
       _count: true,
     });
-    res.json(rows.map((a) => ({ ...a, read: read.find((r) => r.refKey === `ann-${a.id}`)?._count ?? 0 })));
+    res.json(
+      rows.map((a) => ({
+        ...a,
+        eventDate: ymd(a.eventDate),
+        validUntil: ymd(a.validUntil),
+        species: (a.species as string[] | null) ?? [],
+        read: read.find((r) => r.refKey === `ann-${a.id}`)?._count ?? 0,
+      })),
+    );
   }),
 );
 
@@ -516,6 +524,15 @@ announcementsRouter.post(
           code: tempCode(),
           title: d.title,
           body: d.body,
+          category: d.category,
+          eventDate: dateOnly(d.eventDate) ?? null,
+          eventTime: d.eventTime ?? null,
+          venue: d.venue ?? null,
+          species: d.species.length ? d.species : undefined,
+          requirements: d.requirements ?? null,
+          contactPerson: d.contactPerson ?? null,
+          contactNumber: d.contactNumber ?? null,
+          validUntil: dateOnly(d.validUntil) ?? null,
           audience: d.audience,
           barangay: d.audience === 'BARANGAY' ? d.barangay! : null,
           zoneId: d.audience === 'ZONE' ? d.zoneId! : null,
@@ -524,10 +541,11 @@ announcementsRouter.post(
       });
       return tx.announcement.update({ where: { id: c.id }, data: { code: displayCode('ANN', c.id) } });
     });
+    const when = [a.eventDate && fmtDate(ymd(a.eventDate)), a.eventTime, a.venue].filter(Boolean).join(' · ');
     const recipients = await notifyOwners(owners, {
       type: 'ANNOUNCEMENT',
       title: a.title,
-      body: a.body,
+      body: when ? `${when}\n${a.body}` : a.body,
       link: '/app/alerts?tab=announcements',
       refKey: `ann-${a.id}`,
     });

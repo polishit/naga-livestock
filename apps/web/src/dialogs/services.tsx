@@ -23,6 +23,8 @@ import {
   vaccinationUpdateSchema,
   type ServiceType,
   type VisitPurpose,
+  OTHER_SERVICES,
+  SERVICE_PRODUCTS,
 } from '@livestock/shared';
 import { ApiError, isQueued, mutate } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -30,6 +32,7 @@ import { useApi, useLookups, useResetOnOpen, useSave } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { err, useZodForm } from '@/components/forms';
 import { Button, Checkbox, Dialog, Field, Input, Select, Textarea } from '@/components/ui';
+import { ChoiceInput, FormChoice, useStaffNames } from '@/components/ChoiceInput';
 
 interface DialogProps {
   open: boolean;
@@ -37,6 +40,10 @@ interface DialogProps {
 }
 
 /* ---------------- deworming & veterinary services ---------------- */
+
+/** The usual products of a service (vaccines for vaccination), for its drop-down. */
+const productsFor = (t: ServiceType): readonly string[] =>
+  t === 'VACCINATION' ? VACCINE_PRODUCTS : (SERVICE_PRODUCTS[t] ?? []);
 
 const PRODUCT_LABEL: Record<ServiceType, string> = {
   DEWORMING: 'Dewormer used',
@@ -129,6 +136,7 @@ export function ServiceDialog({
     onDone: () => onOpenChange(false),
   });
   const e = form.formState.errors;
+  const staff = useStaffNames();
   const fId = Number(form.watch('farmId'));
   const target = form.watch('target');
   // Pregnancy diagnosis and insemination are given to cattle and carabao only.
@@ -187,6 +195,17 @@ export function ServiceDialog({
           />
           {ruminantOnly && <p className="mt-1.5 text-[13px] text-slate-500">For cattle and carabao only.</p>}
         </Field>
+        {type === 'OTHER' && (
+          <Field label="Service Given *" error={err(e, 'serviceOther')} className="sm:col-span-2">
+            <ChoiceInput
+              value={(form.watch('serviceOther') as string) ?? ''}
+              onChange={(x) => form.setValue('serviceOther', x as any, { shouldDirty: true })}
+              options={OTHER_SERVICES}
+              placeholder="Select the service…"
+              invalid={!!e.serviceOther}
+            />
+          </Field>
+        )}
         <Field label="Farm *" error={err(e, 'farmId')} className="sm:col-span-2">
           <Select
             {...form.register('farmId', {
@@ -282,34 +301,8 @@ export function ServiceDialog({
           </Field>
         )}
         <Field label={PRODUCT_LABEL[type]} error={err(e, 'vaccine')}>
-          <Input {...form.register('vaccine')} list={`products-${type}`} aria-invalid={!!e.vaccine} />
+          <FormChoice form={form} name="vaccine" options={productsFor(type)} invalid={!!e.vaccine} />
         </Field>
-        <datalist id="products-DEWORMING">
-          <option value="Albendazole" />
-          <option value="Ivermectin" />
-          <option value="Levamisole" />
-          <option value="Fenbendazole" />
-          <option value="Closantel" />
-        </datalist>
-        <datalist id="products-VACCINATION">
-          {VACCINE_PRODUCTS.map((v) => (
-            <option key={v} value={v} />
-          ))}
-        </datalist>
-        <datalist id="products-PREGNANCY_DIAGNOSIS">
-          <option value="Rectal palpation" />
-          <option value="Ultrasound" />
-        </datalist>
-        <datalist id="products-INSEMINATION">
-          <option value="Frozen semen — Brahman" />
-          <option value="Frozen semen — Murrah buffalo" />
-          <option value="Frozen semen — Holstein" />
-        </datalist>
-        <datalist id="products-CHECKUP">
-          <option value="Vitamins (B-complex)" />
-          <option value="Iron dextrin" />
-          <option value="Multivitamins" />
-        </datalist>
         <Field
           label={isVax ? 'Next dose' : `Next ${SERVICE_TYPE_LABELS[type].toLowerCase()}`}
           error={err(e, 'nextDate')}
@@ -328,7 +321,7 @@ export function ServiceDialog({
           </>
         )}
         <Field label="Done By" error={err(e, 'administeredBy')}>
-          <Input {...form.register('administeredBy')} />
+          <FormChoice form={form} name="administeredBy" options={staff} placeholder="Select staff…" />
         </Field>
         <Field label="Remarks" error={err(e, 'remarks')} className="sm:col-span-2">
           <Input {...form.register('remarks')} />
@@ -344,6 +337,7 @@ export interface ServiceEditRecord {
   species: string;
   result?: string | null;
   serviceType: string;
+  serviceOther?: string | null;
   target: string;
   targetLabel: string;
   vaccine: string | null;
@@ -365,6 +359,7 @@ export function ServiceEditDialog({
   const form = useZodForm(vaccinationUpdateSchema, {});
   useResetOnOpen(open, form, {
     serviceType: v?.serviceType ?? 'DEWORMING',
+    serviceOther: v?.serviceOther ?? '',
     vaccine: v?.vaccine ?? '',
     result: v?.result ?? '',
     date: v?.date ?? isoDate(),
@@ -382,6 +377,7 @@ export function ServiceEditDialog({
     onDone: () => onOpenChange(false),
   });
   const e = form.formState.errors;
+  const staff = useStaffNames();
   const type = (form.watch('serviceType') ?? 'DEWORMING') as ServiceType;
   if (!v) return null;
   const isVax = type === 'VACCINATION';
@@ -417,6 +413,10 @@ export function ServiceEditDialog({
             form.setError('result', { type: 'manual', message: 'Select the result' });
             return;
           }
+          if (x.serviceType === 'OTHER' && !x.serviceOther) {
+            form.setError('serviceOther', { type: 'manual', message: 'Specify the service given' });
+            return;
+          }
           save.mutate(x);
         })}
         className="grid grid-cols-1 gap-4 sm:grid-cols-2"
@@ -430,6 +430,17 @@ export function ServiceEditDialog({
             onChange={(t) => form.setValue('serviceType', t as any, { shouldDirty: true })}
           />
         </Field>
+        {type === 'OTHER' && (
+          <Field label="Service Given *" error={err(e, 'serviceOther')} className="sm:col-span-2">
+            <ChoiceInput
+              value={(form.watch('serviceOther') as string) ?? ''}
+              onChange={(x) => form.setValue('serviceOther', x as any, { shouldDirty: true })}
+              options={OTHER_SERVICES}
+              placeholder="Select the service…"
+              invalid={!!e.serviceOther}
+            />
+          </Field>
+        )}
         <Field label={COUNT_LABEL[type]} error={err(e, 'count')}>
           <Input
             type="number"
@@ -455,7 +466,7 @@ export function ServiceEditDialog({
           </Field>
         )}
         <Field label={PRODUCT_LABEL[type]} error={err(e, 'vaccine')}>
-          <Input {...form.register('vaccine')} />
+          <FormChoice form={form} name="vaccine" options={productsFor(type)} invalid={!!e.vaccine} />
         </Field>
         <Field label="Next Schedule" error={err(e, 'nextDate')}>
           <Input type="date" {...form.register('nextDate')} />
@@ -471,7 +482,7 @@ export function ServiceEditDialog({
           </>
         )}
         <Field label="Done By" error={err(e, 'administeredBy')}>
-          <Input {...form.register('administeredBy')} />
+          <FormChoice form={form} name="administeredBy" options={staff} placeholder="Select staff…" />
         </Field>
         <Field label="Remarks" error={err(e, 'remarks')} className="sm:col-span-2">
           <Input {...form.register('remarks')} />
@@ -548,6 +559,7 @@ export function FarmVisitDialog({
   const editing = !!visit;
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const staff = useStaffNames();
   const [v, setV] = useState({
     date: isoDate(),
     purpose: defaultPurpose as string,
@@ -656,13 +668,17 @@ export function FarmVisitDialog({
             else if (n > Number(updateCounts ? counts[g.id]?.count : g.count))
               errs[`svc-${g.id}`] = 'More than the head count';
             if (r.type === 'VACCINATION' && !r.product.trim()) errs[`svc-${g.id}`] = 'Enter the vaccine used';
+            if (r.type === 'OTHER' && !r.product.trim()) errs[`svc-${g.id}`] = 'Specify the service given';
             return {
               serviceType: r.type,
               farmId: farm.id,
               target: 'GROUP',
               groupId: g.id,
               count: n,
-              vaccine: r.product.trim() || null,
+              // For "Other", the box holds the particular service given.
+              ...(r.type === 'OTHER'
+                ? { serviceOther: r.product.trim() || null, vaccine: null }
+                : { vaccine: r.product.trim() || null }),
               date: v.date,
               administeredBy: v.visitedBy || null,
               remarks: 'Given during field visit',
@@ -788,7 +804,12 @@ export function FarmVisitDialog({
             </Select>
           </Field>
           <Field label="Visited By" error={errors.visitedBy}>
-            <Input value={v.visitedBy} onChange={(e) => setV((x) => ({ ...x, visitedBy: e.target.value }))} />
+            <ChoiceInput
+              value={v.visitedBy}
+              options={staff}
+              placeholder="Select staff…"
+              onChange={(x) => setV((y) => ({ ...y, visitedBy: x }))}
+            />
           </Field>
           {(cases.length > 0 || v.caseId) && (
             <Field
@@ -929,30 +950,26 @@ export function FarmVisitDialog({
                         />
                       </Field>
                       <Field
-                        label={r?.type ? PRODUCT_LABEL[r.type].replace(' *', '') : 'Product used'}
+                        label={
+                          r?.type === 'OTHER'
+                            ? 'Service given'
+                            : r?.type
+                              ? PRODUCT_LABEL[r.type].replace(' *', '')
+                              : 'Product used'
+                        }
                         error={errors[`svc-${g.id}`]}
                       >
-                        <Input
+                        <ChoiceInput
                           value={r?.product ?? ''}
                           disabled={!r?.type}
-                          list={r?.type ? `visit-products-${r.type}` : undefined}
+                          options={r?.type === 'OTHER' ? OTHER_SERVICES : r?.type ? productsFor(r.type) : []}
                           aria-label={`${g.species} product used`}
-                          onChange={(e) => setService(g.id, { product: e.target.value })}
+                          onChange={(x) => setService(g.id, { product: x })}
                         />
                       </Field>
                     </div>
                   );
                 })}
-                <datalist id="visit-products-DEWORMING">
-                  <option value="Albendazole" />
-                  <option value="Ivermectin" />
-                  <option value="Levamisole" />
-                </datalist>
-                <datalist id="visit-products-VACCINATION">
-                  <option value="Hog Cholera Vaccine" />
-                  <option value="Hemosep Vaccine" />
-                  <option value="NCD Vaccine" />
-                </datalist>
               </div>
             )}
           </section>

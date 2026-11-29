@@ -20,23 +20,23 @@ test('send a batch of samples, print the DA forms, enter results and open a case
   await page.getByRole('button', { name: 'New Batch Submission' }).click();
   await expect(page).toHaveURL(/\/lab-submissions\/new/);
   // The office's usual test and laboratory are filled in.
-  await expect(page.getByLabel('Examination requested *')).toHaveValue(/African Swine Fever/);
-  await expect(page.getByLabel('Laboratory *')).toHaveValue(/RADDL/);
+  await expect(page.getByLabel('Examination requested (required)')).toHaveValue(/African Swine Fever/);
+  await expect(page.getByLabel('Laboratory (required)')).toHaveValue(/RADDL/);
 
   const s1 = page.getByRole('listitem', { name: 'Sample 1' });
-  await pickOption(s1.getByLabel('Farm (owner) *'), 'San Felipe Piggery');
-  await expect(s1.getByLabel('Species *')).toHaveValue('Pig');
+  await pickOption(s1.getByLabel('Farm (owner) (required)'), 'San Felipe Piggery');
+  await expect(s1.getByLabel('Species (required)')).toHaveValue('Pig');
   await s1.getByLabel('Age').fill('4 m');
   await s1.getByLabel('Sex').selectOption('M');
-  await expect(s1.getByLabel('Specimen *')).toHaveValue('Blood');
+  await expect(s1.getByLabel('Specimen (required)')).toHaveValue('Blood');
 
   // A dead pig gives organs instead of blood.
   await page.getByRole('button', { name: 'Add sample' }).first().click();
   const s2 = page.getByRole('listitem', { name: 'Sample 2' });
-  await expect(s2.getByLabel('Species *')).toHaveValue('Pig');
+  await expect(s2.getByLabel('Species (required)')).toHaveValue('Pig');
   await s2.getByLabel('Live / dead').selectOption('DEAD');
-  await expect(s2.getByLabel('Specimen *')).toHaveValue('Tissue / Organs');
-  await expect(s2.getByLabel('Organs taken *')).toHaveValue(/Spleen/);
+  await expect(s2.getByLabel('Specimen (required)')).toHaveValue('Tissue / Organs');
+  await expect(s2.getByLabel('Organs taken (required)')).toHaveValue(/Spleen/);
   await s2.getByLabel('Hours since death').fill('6');
 
   await page.getByRole('button', { name: 'Save submission' }).click();
@@ -58,7 +58,7 @@ test('send a batch of samples, print the DA forms, enter results and open a case
   }
 
   // Result: the first sample is positive, the second negative.
-  await page.getByRole('button', { name: 'Enter results' }).click();
+  await page.getByRole('button', { name: 'Enter results' }).first().click();
   const selects = page.locator('select[aria-label^="Result for"]:visible');
   await selects.nth(0).selectOption('POSITIVE');
   await selects.nth(1).selectOption('NEGATIVE');
@@ -107,10 +107,10 @@ test('pregnancy diagnosis is offered for cattle and counted with its result', as
   await pickOption(d.getByLabel('Farm', { exact: true }), 'Carolina Cattle Range');
   await pickOption(d.getByLabel('Species / group'), 'Cattle');
   await d.getByRole('radio', { name: 'Pregnancy Diagnosis' }).click();
-  await d.getByLabel('No. of heads examined *').fill('3');
+  await d.getByLabel('No. of heads examined (required)').fill('3');
   await d.getByRole('button', { name: 'Save' }).click();
   await expect(d.getByText(/result/i).first()).toBeVisible();
-  await d.getByLabel('Result *').selectOption('PREGNANT');
+  await d.getByLabel('Result (required)').selectOption('PREGNANT');
   await d.getByRole('button', { name: 'Save' }).click();
   await expectToast(page, 'Pregnancy Diagnosis recorded.');
   await expect(page.getByRole('cell', { name: 'Pregnancy Diagnosis' }).first()).toBeVisible();

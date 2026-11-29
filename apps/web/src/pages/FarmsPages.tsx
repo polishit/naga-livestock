@@ -676,7 +676,7 @@ export function FarmDetailPage() {
                             </Button>
                             {g.count === 0 && g.tagged === 0 && (
                               <Button size="xs" variant="ghost" onClick={() => archiveGroup(g)}>
-                                Remove
+                                Archive
                               </Button>
                             )}
                           </>

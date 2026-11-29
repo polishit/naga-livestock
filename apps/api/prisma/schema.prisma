@@ -546,6 +546,8 @@ model Vaccination {
   count          Int
   /// DEWORMING, VACCINATION, CHECKUP, PREGNANCY_DIAGNOSIS, INSEMINATION, TREATMENT, OTHER
   serviceType    String            @default("VACCINATION") @db.VarChar(20)
+  /// For OTHER: the particular veterinary service given (e.g. castration, wound treatment)
+  serviceOther   String?           @db.VarChar(120)
   /// Vaccine, dewormer or medicine used (required for vaccinations only); semen / bull for insemination
   vaccine        String?           @db.VarChar(120)
   /// Pregnancy diagnosis: PREGNANT or NOT_PREGNANT
@@ -926,6 +928,20 @@ model Announcement {
   code           String    @unique @db.VarChar(20)
   title          String    @db.VarChar(160)
   body           String    @db.Text
+  /// GENERAL, VACCINATION, DISEASE_ADVISORY, MEETING, TRAINING, OTHER
+  category       String    @default("GENERAL") @db.VarChar(30)
+  /// The day of the activity or meeting the announcement is about, with the time and place
+  eventDate      DateTime? @db.Date
+  eventTime      String?   @db.VarChar(60)
+  venue          String?   @db.VarChar(160)
+  /// The livestock the announcement is for (e.g. ["Pig","Chicken"]); empty = all
+  species        Json?
+  /// What owners should bring or do
+  requirements   String?   @db.VarChar(500)
+  contactPerson  String?   @db.VarChar(120)
+  contactNumber  String?   @db.VarChar(40)
+  /// After this day the announcement is no longer shown to owners
+  validUntil     DateTime? @db.Date
   /// ALL, BARANGAY or ZONE
   audience       String    @db.VarChar(20)
   barangay       String?   @db.VarChar(60)
@@ -940,4 +956,14 @@ model Announcement {
   withdrawReason String?   @db.VarChar(300)
 
   @@index([status])
+}
+
+/// An uploaded file (ID photo, case photo…) kept in the database. Used where the server has no
+/// lasting disk, such as on Vercel (STORAGE_DRIVER=db).
+model StoredFile {
+  key         String   @id @db.VarChar(191)
+  contentType String   @db.VarChar(100)
+  size        Int
+  data        Bytes    @db.MediumBlob
+  createdAt   DateTime @default(now())
 }

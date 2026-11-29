@@ -8,10 +8,10 @@ import { api, uploadFile } from '@/lib/api';
 import { useApi } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { BackButton } from '@/components/BackButton';
-import { MessageThread, type ThreadItem } from '@/components/MessageThread';
+import { Avatar, ChatHeader, MessageThread, type ThreadItem } from '@/components/MessageThread';
 import { closeMessages, openMessages } from '@/components/MessagesFab';
 import { ErrorBox, Loading } from '@/components/page';
-import { Badge, EmptyState, Input } from '@/components/ui';
+import { EmptyState, Input } from '@/components/ui';
 
 /**
  * Messages with livestock owners (floating window, opened from the button at the bottom-right). Each owner has one conversation that also shows their
@@ -88,16 +88,9 @@ export function MessagesPanel({
             key={c.ownerId}
             type="button"
             onClick={() => onSelect(c.ownerId)}
-            className="flex w-full items-start gap-3 border-b border-slate-100 px-4 py-3 text-left last:border-b-0 hover:bg-slate-50"
+            className="mx-1.5 my-0.5 flex w-[calc(100%-12px)] items-center gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-slate-100"
           >
-            <span
-              className={cn(
-                'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold',
-                c.unread ? 'bg-sidebar-ink text-white' : 'bg-slate-100 text-slate-600',
-              )}
-            >
-              {initials(c.fullName)}
-            </span>
+            <Avatar name={c.fullName} size={48} />
             <span className="min-w-0 flex-1">
               <span className="flex items-start justify-between gap-2">
                 <b
@@ -111,20 +104,21 @@ export function MessagesPanel({
                 <span className="flex shrink-0 items-center gap-1.5">
                   {c.lastAt && <span className="text-[12px] text-slate-500">{fmtDate(c.lastAt)}</span>}
                   {c.unread > 0 && (
-                    <span className="min-w-[20px] rounded-full bg-red-600 px-1.5 text-center text-[12px] font-semibold leading-5 text-white">
-                      {c.unread}
-                    </span>
+                    <span
+                      aria-label={`${c.unread} new`}
+                      className="h-2.5 w-2.5 rounded-full bg-brand-strong"
+                    />
                   )}
                 </span>
               </span>
               <span
                 className={cn(
-                  'mt-0.5 block truncate text-[14px]',
-                  c.unread ? 'font-medium text-slate-800' : 'text-slate-600',
+                  'mt-0.5 block truncate text-[13.5px]',
+                  c.unread ? 'font-semibold text-slate-900' : 'text-slate-500',
                 )}
               >
                 {c.last
-                  ? `${c.last.fromOwner ? '' : 'Office: '}${c.last.text}`
+                  ? `${c.last.fromOwner ? '' : 'You: '}${c.last.text}`
                   : `${c.barangay} · no messages yet`}
               </span>
             </span>
@@ -134,14 +128,6 @@ export function MessagesPanel({
     </div>
   );
 }
-
-const initials = (n: string) =>
-  n
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join('');
 
 /** Old links (/messages?owner=…) open the floating Messages window over the page you came from. */
 export function MessagesPage() {
@@ -172,29 +158,32 @@ function ThreadPanel({ ownerId, onBack }: { ownerId: number; onBack: () => void 
   const o = data.owner;
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="flex items-start gap-2 border-b border-slate-100 px-3 py-3">
-        <BackButton onClick={onBack} label="Back to the conversations" className="-ml-1" />
-        <div className="min-w-0 flex-1 pt-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[16px] font-semibold leading-tight">{o.fullName}</h2>
-            {o.status === 'PENDING' && <Badge tone="amber">Not Verified Yet</Badge>}
-          </div>
-          <p className="text-[13px] text-slate-600">
-            {o.code} · {o.barangay}
+      <ChatHeader
+        name={o.fullName}
+        back={<BackButton onClick={onBack} label="Back to the conversations" className="-ml-1" />}
+        sub={
+          <>
+            {o.status === 'PENDING' ? 'Not verified yet · ' : ''}
+            {o.barangay}
             {o.contact ? ` · ${o.contact}` : ''}
-          </p>
-        </div>
-        <Link
-          to={`/owners/${o.id}`}
-          onClick={() => closeMessages()}
-          className="mt-1 inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-brand-dark underline"
-        >
-          Owner Record <ExternalLink className="h-3.5 w-3.5" />
-        </Link>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col bg-slate-50/60 px-2">
+          </>
+        }
+        action={
+          <Link
+            to={`/owners/${o.id}`}
+            onClick={() => closeMessages()}
+            aria-label="Open the owner record"
+            title="Owner record"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-brand-strong hover:bg-slate-100"
+          >
+            <ExternalLink className="h-[18px] w-[18px]" />
+          </Link>
+        }
+      />
+      <div className="flex min-h-0 flex-1 flex-col">
         <MessageThread
           me="office"
+          otherName={o.fullName}
           items={data.items}
           disabled={
             o.account ? undefined : 'This owner has no owner-app login, so they cannot read messages.'

@@ -184,6 +184,7 @@ vaccinationsRouter.post(
           species,
           count,
           serviceType: d.serviceType,
+          serviceOther: d.serviceType === 'OTHER' ? (d.serviceOther ?? null) : null,
           vaccine: d.vaccine ?? null,
           result: d.serviceType === 'PREGNANCY_DIAGNOSIS' ? (d.result ?? null) : null,
           date: dateOnly(d.date ?? today())!,

@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   BARANGAYS,
+  atRiskSpecies,
   CASE_STATUS_LABELS,
   LIVESTOCK_RAISED,
   MONITORED_DISEASES,
@@ -61,37 +62,18 @@ const MONITOR_LABEL = {
  * Livestock Map: every farm on the map, the barangays shaded by livestock population, and a side
  * panel with the barangay summary (tap a barangay to see its farms and head count).
  */
-export function GisMapPage() {
-  const navigate = useNavigate();
-  const { canEdit } = useAuth();
-  const [params] = useSearchParams();
-  const [q, setQ] = useState('');
-  const [barangay, setBarangay] = useState(params.get('barangay') ?? '');
-  const [species, setSpecies] = useState('');
-  const [raised, setRaised] = useState('');
-  const [shade, setShade] = useState(true);
-  const [panel, setPanel] = useState<'barangays' | 'farms'>('barangays');
-  const [selFarmId, setSelFarmId] = useState<number | null>(null);
-  const [visitFarm, setVisitFarm] = useState<number | null>(null);
+/**
+ * The data of the Livestock Map: farms, barangay boundaries and the head count per barangay with
+ * its shading. Shared by the Livestock Map page and the Dashboard, so both show the same map.
+ */
+function useLivestockMap(species: string, raised: string) {
   const { data: farms } = useApi<FarmSummary[]>('/api/farms');
   const { data: cases } = useApi<CaseRow[]>('/api/cases');
   const { data: shapes } = useBarangayShapes();
-
   const headOf = (f: FarmSummary) =>
     species ? (f.species.find((s) => s.species === species)?.count ?? 0) : f.total;
   const matches = (f: FarmSummary) =>
     (!species || headOf(f) > 0) && (!raised || f.livestockRaised === raised);
-  const shownFarms = useMemo(
-    () =>
-      (farms ?? [])
-        .filter((f) => f.mapped && matches(f))
-        .filter((f) => !barangay || f.barangay === barangay)
-        .filter((f) => !q || `${f.name} ${f.ownerName} ${f.code}`.toLowerCase().includes(q.toLowerCase())),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [farms, species, raised, q, barangay],
-  );
-  const head = shownFarms.reduce((a, f) => a + headOf(f), 0);
-
   // Figures per barangay (same livestock filters as the farms).
   const stats = useMemo(() => {
     const out = new Map<string, { farms: number; head: number; openCases: number }>();
@@ -123,6 +105,112 @@ export function GisMapPage() {
       ),
     );
   };
+  return { farms, shapes, stats, headOf, matches, popMax, popBreaks, popColour, popFill };
+}
+
+/** The colour key of the Livestock Map. */
+function LivestockLegend({
+  shade,
+  popBreaks,
+  popColour,
+}: {
+  shade: boolean;
+  popBreaks: [number, number][];
+  popColour: (k: number) => string;
+}) {
+  return (
+    <MapLegend>
+      <span className="inline-flex items-center gap-1">
+        <span className="h-3 w-3 rounded-full bg-emerald-600" /> Farm
+      </span>
+      {shade && (
+        <>
+          <span className="font-medium">Livestock (head):</span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-3 w-4 rounded-sm" style={{ background: ZERO_FILL }} /> 0
+          </span>
+          {popBreaks.map(([lo, hi], k) => (
+            <span key={k} className="inline-flex items-center gap-1">
+              <span className="h-3 w-4 rounded-sm" style={{ background: popColour(k) }} />
+              {lo === hi ? fmtNumber(lo) : `${fmtNumber(lo)}–${fmtNumber(hi)}`}
+            </span>
+          ))}
+        </>
+      )}
+    </MapLegend>
+  );
+}
+
+/**
+ * The Livestock Map itself (farms + barangays shaded by head count), as on the Livestock Map page.
+ * Used on the Dashboard; tapping a farm opens it, tapping a barangay opens the full map there.
+ */
+export function LivestockMapView({
+  barangay = '',
+  species = '',
+  className,
+}: {
+  barangay?: string;
+  species?: string;
+  className?: string;
+}) {
+  const navigate = useNavigate();
+  const { farms, shapes, stats, matches, popMax, popBreaks, popColour, popFill } = useLivestockMap(
+    species,
+    '',
+  );
+  const shown = (farms ?? []).filter((f) => f.mapped && matches(f) && (!barangay || f.barangay === barangay));
+  return (
+    <div>
+      <LivestockLegend shade popBreaks={popBreaks} popColour={popColour} />
+      <MapView
+        className={className}
+        farms={shown}
+        areas={
+          shapes
+            ? {
+                data: shapes,
+                fill: popFill,
+                label: (b) => `${b}: ${fmtNumber(stats.get(b)?.head ?? 0)} head`,
+                onClick: (b) => navigate(`/gis-map?barangay=${encodeURIComponent(b)}`),
+                selected: barangay || null,
+                version: `pop|${species}|${popMax}`,
+              }
+            : undefined
+        }
+        onFarmClick={(f) => navigate(`/farms/${f.id}`)}
+        fitKey={`${barangay}${species}`}
+      />
+    </div>
+  );
+}
+
+export function GisMapPage() {
+  const navigate = useNavigate();
+  const { canEdit } = useAuth();
+  const [params] = useSearchParams();
+  const [q, setQ] = useState('');
+  const [barangay, setBarangay] = useState(params.get('barangay') ?? '');
+  const [species, setSpecies] = useState('');
+  const [raised, setRaised] = useState('');
+  const [shade, setShade] = useState(true);
+  const [panel, setPanel] = useState<'barangays' | 'farms'>('barangays');
+  const [selFarmId, setSelFarmId] = useState<number | null>(null);
+  const [visitFarm, setVisitFarm] = useState<number | null>(null);
+  const { farms, shapes, stats, headOf, matches, popMax, popBreaks, popColour, popFill } = useLivestockMap(
+    species,
+    raised,
+  );
+  const shownFarms = useMemo(
+    () =>
+      (farms ?? [])
+        .filter((f) => f.mapped && matches(f))
+        .filter((f) => !barangay || f.barangay === barangay)
+        .filter((f) => !q || `${f.name} ${f.ownerName} ${f.code}`.toLowerCase().includes(q.toLowerCase())),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [farms, species, raised, q, barangay],
+  );
+  const head = shownFarms.reduce((a, f) => a + headOf(f), 0);
   const ranked = [...BARANGAYS].sort(
     (a, b) => (stats.get(b)?.head ?? 0) - (stats.get(a)?.head ?? 0) || a.localeCompare(b),
   );
@@ -180,25 +268,7 @@ export function GisMapPage() {
       </Card>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_360px]">
         <div>
-          <MapLegend>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-3 w-3 rounded-full bg-emerald-600" /> Farm
-            </span>
-            {shade && (
-              <>
-                <span className="font-medium">Livestock (head):</span>
-                <span className="inline-flex items-center gap-1">
-                  <span className="h-3 w-4 rounded-sm" style={{ background: ZERO_FILL }} /> 0
-                </span>
-                {popBreaks.map(([lo, hi], k) => (
-                  <span key={k} className="inline-flex items-center gap-1">
-                    <span className="h-3 w-4 rounded-sm" style={{ background: popColour(k) }} />
-                    {lo === hi ? fmtNumber(lo) : `${fmtNumber(lo)}–${fmtNumber(hi)}`}
-                  </span>
-                ))}
-              </>
-            )}
-          </MapLegend>
+          <LivestockLegend shade={shade} popBreaks={popBreaks} popColour={popColour} />
           <MapView
             className="h-[440px] lg:h-[620px]"
             farms={shownFarms.map((f) => ({ ...f, selected: selFarm?.id === f.id }))}
@@ -543,8 +613,11 @@ function CaseMap({
   const selCase = selId ? (cases ?? []).find((c) => c.id === selId) : undefined;
   const nearSel = useMemo(() => {
     if (!selCase?.mapped) return [];
+    // Only farms raising livestock the disease can infect (e.g. pigs for ASF).
+    const risk = atRiskSpecies(selCase.disease, selCase.species);
     return (farms ?? [])
       .filter((f) => f.mapped && f.id !== selCase.farmId)
+      .filter((f) => f.species.some((s) => s.count > 0 && risk.includes(s.species)))
       .map((f) => ({ f, d: Math.round(distanceMeters(selCase.lat!, selCase.lng!, f.lat!, f.lng!)) }))
       .filter((x) => x.d <= radius)
       .sort((a, b) => a.d - b.d);
@@ -632,7 +705,8 @@ function CaseMap({
             {selCase.mapped ? (
               <div className="border-t border-slate-100">
                 <div className="px-4 pt-3 text-[13px] font-medium text-slate-600">
-                  {nearSel.length} farm(s) within {formatRadius(radius)} (ground-zero farm not included)
+                  {nearSel.length} farm(s) with {atRiskSpecies(selCase.disease, selCase.species).join(', ')}{' '}
+                  within {formatRadius(radius)} (ground-zero farm not included)
                 </div>
                 <ul className="max-h-[260px] overflow-y-auto py-1">
                   {nearSel.map(({ f, d }) => (
@@ -1120,6 +1194,16 @@ export function FarmsAndZones() {
               active={monitor === 'SICK_ANIMALS'}
             />
           </div>
+          {!!data.atRisk?.length && (
+            <p className="mt-3 text-[13px] text-slate-600">
+              <b className="font-medium">{data.case.disease}</b> affects {data.atRisk.join(', ')}: only farms
+              raising them are listed
+              {data.otherSpecies
+                ? ` (${data.otherSpecies} farm(s) with other livestock inside the radius are left out)`
+                : ''}
+              .
+            </p>
+          )}
           {data.totals.species.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[13px] text-slate-600">
               <span className="mr-1 font-medium">Species within radius:</span>

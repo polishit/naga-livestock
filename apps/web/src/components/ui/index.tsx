@@ -225,9 +225,8 @@ Select.displayName = 'Select';
 export function RequiredMark() {
   return (
     <>
-      <span aria-hidden className="req-mark ml-0.5 font-semibold text-red-600">
-        *
-      </span>
+      {/* The star is drawn by CSS so the label's text stays "Name (required)". */}
+      <span aria-hidden className="req-mark ml-0.5 font-semibold text-red-600 after:content-['*']" />
       <span className="sr-only"> (required)</span>
     </>
   );

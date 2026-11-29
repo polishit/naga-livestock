@@ -58,7 +58,8 @@ import { ErrorBox, Loading } from '@/components/page';
 import { Badge, Button, Checkbox, Field, Input, Select, Tabs, Textarea } from '@/components/ui';
 import { ChangePasswordDialog } from '@/pages/AccountPages';
 import { IdPhotoInput } from '@/components/IdPhotoInput';
-import { MessageThread, type ThreadItem } from '@/components/MessageThread';
+import { ChatHeader, MessageThread, type ThreadItem } from '@/components/MessageThread';
+import { AnnouncementDetails, categoryLabel, type AnnouncementInfo } from '@/components/AnnouncementDetails';
 import { OfficeContact, VerificationSteps, useHome } from './OwnerApp';
 import {
   LocateButton,
@@ -588,18 +589,12 @@ function ReportScreen() {
  * Messages and announcements
  * ===================================================================================== */
 
-/** Messages with the City Veterinary Office: the conversation and the owner's transactions. */
-/**
- * Messages with the office, organised in two parts (panel revision): the chat itself, and the updates
- * on what the owner sent (registrations, reports, requests) in their own list, beside the chat on a
- * computer and in a second tab on a phone.
- */
+/** Messages with the City Veterinary Office: one chat, laid out like Messenger. */
 export function MessagesScreen() {
   const home = useHome();
   const { data, isLoading, error, refetch } = useApi<{ items: ThreadItem[] }>('/api/my/messages', {
     refetchInterval: 30_000,
   });
-  const [view, setView] = useState<'chat' | 'updates'>('chat');
   const qc = useQueryClient();
   // Opening the thread marks it read: refresh the badge.
   useEffect(() => {
@@ -608,123 +603,52 @@ export function MessagesScreen() {
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorBox error={error} />;
   const chat = data.items.filter((i) => i.kind === 'message');
-  const updates = data.items
-    .filter((i): i is Extract<ThreadItem, { kind: 'event' }> => i.kind === 'event')
-    .slice()
-    .reverse();
   const office = home.data?.office;
-  const updatesList = (
-    <div className="space-y-2">
-      {updates.length === 0 && (
-        <p className="py-6 text-center text-[15px] text-slate-500">
-          Nothing yet. What you send the office (registrations, reports, requests) and its answers show here.
-        </p>
-      )}
-      {updates.map((u) => (
-        <div
-          key={u.key}
-          className={cn(
-            'rounded-xl border bg-white p-3',
-            u.side === 'office' ? 'border-l-4 border-l-brand-strong border-slate-200' : 'border-slate-200',
-          )}
-        >
-          <div className="flex items-start justify-between gap-2">
-            <b className="text-[15px] leading-snug text-slate-900">{u.title}</b>
-            <span className="shrink-0 text-[12px] text-slate-500">{fmtDate(u.at)}</span>
-          </div>
-          {u.body && <p className="mt-0.5 text-[14px] text-slate-600">{u.body}</p>}
-          <div className="mt-1 flex items-center justify-between gap-2">
-            <span className="text-[12px] font-medium text-slate-500">
-              {u.side === 'office' ? 'From the office' : 'You sent'}
-            </span>
-            {u.link && (
-              <NavLink to={u.link} className="text-[13px] font-medium text-brand-dark underline">
-                Open
-              </NavLink>
-            )}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
   return (
-    <Screen title="Messages" wide sub="Chat with the City Veterinary Office, and updates on what you sent">
-      {/* Phones: one part at a time */}
-      <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1 lg:hidden" role="tablist">
-        {(['chat', 'updates'] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            role="tab"
-            aria-selected={view === v}
-            onClick={() => setView(v)}
-            className={cn(
-              'h-11 rounded-lg text-[15px] font-medium',
-              view === v ? 'bg-white text-brand-dark shadow-sm' : 'text-slate-600',
-            )}
-          >
-            {v === 'chat' ? 'Chat' : `Updates${updates.length ? ` (${updates.length})` : ''}`}
-          </button>
-        ))}
-      </div>
-      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-6">
-        <section
-          aria-label="Chat with the office"
-          className={cn(
-            'flex h-[calc(100dvh-290px)] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:h-[calc(100dvh-200px)]',
-            view !== 'chat' && 'max-lg:hidden',
-          )}
-        >
-          <header className="flex items-center gap-3 border-b border-slate-200 bg-brand-dark px-4 py-3 text-white">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/15">
-              <Building2 className="h-5 w-5" />
-            </span>
-            <span className="min-w-0 flex-1 leading-tight">
-              <b className="block truncate text-[16px]">{office?.name ?? 'City Veterinary Office'}</b>
-              <span className="block truncate text-[13px] text-white/80">Replies during office hours</span>
-            </span>
-            {office?.contact && (
+    <Screen title="Messages" wide>
+      <section
+        aria-label="Chat with the office"
+        className="mx-auto flex h-[calc(100dvh-220px)] min-h-[440px] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:h-[calc(100dvh-170px)]"
+      >
+        <ChatHeader
+          name={office?.name ?? 'City Veterinary Office'}
+          sub="Usually replies during office hours"
+          icon={<Building2 className="h-5 w-5" />}
+          action={
+            office?.contact && (
               <a
                 href={`tel:${office.contact.replace(/[^\d+]/g, '')}`}
                 aria-label={`Call the office, ${office.contact}`}
-                className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/15"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-brand-strong hover:bg-slate-100"
               >
                 <Phone className="h-5 w-5" />
               </a>
-            )}
-          </header>
-          <div className="flex min-h-0 flex-1 flex-col bg-slate-50 px-2">
-            <MessageThread
-              big
-              me="owner"
-              items={chat}
-              onSend={async (text, files) => {
-                try {
-                  const photoKeys = files.length ? await uploadAll(files, 'messages') : [];
-                  await api.post('/api/my/messages', { text, photoKeys });
-                  await refetch();
-                  return true;
-                } catch (x) {
-                  toast.error(x instanceof Error ? x.message : 'Could not send. Try again.');
-                  return false;
-                }
-              }}
-            />
-          </div>
-        </section>
-        <aside
-          aria-label="Updates on what you sent"
-          className={cn('space-y-3', view !== 'updates' && 'max-lg:hidden')}
-        >
-          <SectionTitle className="mb-0 hidden lg:block">Updates on What You Sent</SectionTitle>
-          {updatesList}
-          {office?.contact && (
-            <p className="text-[13px] text-slate-500">
-              For an emergency (sick or dying animals), call {office.contact}.
-            </p>
-          )}
-        </aside>
-      </div>
+            )
+          }
+        />
+        <MessageThread
+          big
+          me="owner"
+          items={chat}
+          otherName={office?.name ?? 'City Veterinary Office'}
+          onSend={async (text, files) => {
+            try {
+              const photoKeys = files.length ? await uploadAll(files, 'messages') : [];
+              await api.post('/api/my/messages', { text, photoKeys });
+              await refetch();
+              return true;
+            } catch (x) {
+              toast.error(x instanceof Error ? x.message : 'Could not send. Try again.');
+              return false;
+            }
+          }}
+        />
+      </section>
+      {office?.contact && (
+        <p className="mx-auto max-w-3xl text-center text-[13px] text-slate-500">
+          For an emergency (sick or dying animals), call {office.contact}.
+        </p>
+      )}
     </Screen>
   );
 }
@@ -732,9 +656,9 @@ export function MessagesScreen() {
 /** The office's latest announcements, on the home screen. */
 export function AnnouncementsSection() {
   const anns =
-    useApi<{ id: number; code: string; title: string; body: string; publishedAt: string }[]>(
-      '/api/my/announcements',
-    );
+    useApi<
+      ({ id: number; code: string; title: string; body: string; publishedAt: string } & AnnouncementInfo)[]
+    >('/api/my/announcements');
   const [all, setAll] = useState(false);
   if (!anns.data?.length) return null;
   const list = all ? anns.data : anns.data.slice(0, 2);
@@ -758,6 +682,9 @@ export function AnnouncementsSection() {
             <div className="flex items-start gap-3">
               <Megaphone className="mt-0.5 h-5 w-5 shrink-0 text-brand-dark" />
               <div className="min-w-0">
+                <p className="text-[12px] font-semibold uppercase tracking-wide text-brand-dark">
+                  {categoryLabel(a.category)}
+                </p>
                 <h3 className="text-[16px] font-semibold">{a.title}</h3>
                 <p className="text-[12px] text-slate-500">
                   City Veterinary Office · {fmtDate(a.publishedAt)}
@@ -765,6 +692,7 @@ export function AnnouncementsSection() {
                 <p className={cn('mt-1.5 whitespace-pre-line text-[15px]', !all && 'line-clamp-4')}>
                   {a.body}
                 </p>
+                <AnnouncementDetails a={a} />
               </div>
             </div>
           </Panel>
@@ -839,9 +767,7 @@ interface VaccData {
 export function VaccinationScreen() {
   const { data, isLoading, error } = useApi<VaccData>('/api/my/vaccination');
   const [tab, setTab] = useState<'schedule' | 'records' | 'requests'>('schedule');
-  const [open, setOpen] = useState<
-    null | { kind: 'signup'; activityId: number } | { kind: 'request' }
-  >(null);
+  const [open, setOpen] = useState<null | { kind: 'signup'; activityId: number } | { kind: 'request' }>(null);
   const { busy, run } = useSubmit();
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorBox error={error} />;
@@ -1352,8 +1278,6 @@ function SummaryScreen() {
           <h2 className="mt-2 text-[20px] font-semibold">Livestock Owner and Farm Summary</h2>
         </div>
         <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[15px]">
-          <dt className="text-slate-500">Registration no.</dt>
-          <dd className="font-semibold">{o.code}</dd>
           <dt className="text-slate-500">Owner</dt>
           <dd>{o.fullName}</dd>
           <dt className="text-slate-500">Address</dt>
@@ -1533,7 +1457,7 @@ function MyIdSection() {
             </h2>
             <p className="mt-1 text-[15px]">
               {verified
-                ? `The City Veterinary Office verified your registration${o.reviewedAt ? ` on ${fmtDate(o.reviewedAt)}` : ''}. Your registration number is ${o.code}.`
+                ? `The City Veterinary Office verified your registration${o.reviewedAt ? ` on ${fmtDate(o.reviewedAt)}` : ''}.`
                 : returned
                   ? `The office says: ${o.returnReason}`
                   : 'The office checks your details and your ID, then verifies your registration.'}

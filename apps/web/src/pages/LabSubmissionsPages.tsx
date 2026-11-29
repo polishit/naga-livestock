@@ -21,10 +21,12 @@ import {
   labSubmissionSchema,
   specimenFor,
   titleCase,
+  LABORATORIES,
 } from '@livestock/shared';
 import { DataTable, type Column } from '@/components/DataTable';
 import { useLetterhead } from '@/components/ExportButtons';
 import { err, useZodForm } from '@/components/forms';
+import { FormChoice } from '@/components/ChoiceInput';
 import { ErrorBox, Loading, PageHeader } from '@/components/page';
 import { LabResultBadge } from '@/components/status';
 import { Badge, Button, Card, CardHeader, Field, Input, Select, Textarea } from '@/components/ui';
@@ -413,15 +415,15 @@ export function LabSubmissionFormPage() {
               </Select>
             </Field>
             <Field label="Examination Requested *" error={err(e, 'examination')} className="lg:col-span-2">
-              <Input {...form.register('examination')} list="lab-exams" aria-invalid={!!e.examination} />
-              <datalist id="lab-exams">
-                {LAB_TEST_METHODS.map((t) => (
-                  <option key={t} value={t} />
-                ))}
-              </datalist>
+              <FormChoice
+                form={form}
+                name="examination"
+                options={LAB_TEST_METHODS}
+                invalid={!!e.examination}
+              />
             </Field>
             <Field label="Laboratory *" error={err(e, 'laboratory')} className="lg:col-span-2">
-              <Input {...form.register('laboratory')} aria-invalid={!!e.laboratory} />
+              <FormChoice form={form} name="laboratory" options={LABORATORIES} invalid={!!e.laboratory} />
             </Field>
             <Field label="Date Submitted" error={err(e, 'submittedAt')} hint="Leave blank if not sent yet">
               <Input type="date" max={isoDate()} {...form.register('submittedAt')} />

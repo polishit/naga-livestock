@@ -223,7 +223,7 @@ reviewRouter.post(
       await notifyOwner(o.id, {
         type: 'REGISTRATION',
         title: 'Your registration is verified',
-        body: `The City Veterinary Office verified your registration. Your registration number is ${o.code}.`,
+        body: `The City Veterinary Office verified your registration. You can now use every part of the owner app.`,
         link: '/app',
       });
     } else if (d.decision === 'RETURN') {
@@ -291,7 +291,7 @@ reviewRouter.post(
       await notifyOwner(reg.ownerId, {
         type: 'REGISTRATION',
         title: `${farm.name} is verified`,
-        body: `Your farm ${farm.name} is verified. Its registration number is ${farm.code}. You can now update its head count and report sick animals.`,
+        body: `Your farm ${farm.name} is verified. You can now update its head count and report sick animals.`,
         link: `/app/farms/${farm.id}`,
       });
       // A farm registered inside an active monitoring zone is alerted like the others.

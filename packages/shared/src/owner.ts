@@ -132,7 +132,16 @@ export const REGISTRATION_STATUS_LABELS: Record<RegistrationStatus, string> = {
 };
 
 /** Why a head count changed. `sign` is the direction the owner cannot get wrong. */
-export const POP_REASONS = ['BIRTH', 'PURCHASE', 'SALE', 'DEATH', 'SLAUGHTER', 'LOST', 'CORRECTION'] as const;
+export const POP_REASONS = [
+  'BIRTH',
+  'PURCHASE',
+  'SALE',
+  'DEATH',
+  'SLAUGHTER',
+  'LOST',
+  'CORRECTION',
+  'MONTHLY_COUNT',
+] as const;
 export type PopReason = (typeof POP_REASONS)[number];
 export const POP_REASON_LABELS: Record<PopReason, string> = {
   BIRTH: 'Birth',
@@ -142,6 +151,7 @@ export const POP_REASON_LABELS: Record<PopReason, string> = {
   SLAUGHTER: 'Slaughtered',
   LOST: 'Lost or stolen',
   CORRECTION: 'Correct a wrong count',
+  MONTHLY_COUNT: 'Monthly count',
 };
 export const POP_REASON_SIGN: Record<PopReason, 1 | -1 | 0> = {
   BIRTH: 1,
@@ -151,6 +161,7 @@ export const POP_REASON_SIGN: Record<PopReason, 1 | -1 | 0> = {
   SLAUGHTER: -1,
   LOST: -1,
   CORRECTION: 0,
+  MONTHLY_COUNT: 0,
 };
 export const POP_REQUEST_STATUSES = ['PENDING', 'ACCEPTED', 'CANCELLED'] as const;
 export type PopRequestStatus = (typeof POP_REQUEST_STATUSES)[number];
@@ -243,6 +254,26 @@ export const SERVICE_REQUEST_STATUS_LABELS: Record<ServiceRequestStatus, string>
   DECLINED: 'Declined',
 };
 export const ANNOUNCEMENT_AUDIENCES = ['ALL', 'BARANGAY', 'ZONE'] as const;
+/** What an announcement is about (owners see it as a label). */
+export const ANNOUNCEMENT_CATEGORIES = [
+  'GENERAL',
+  'VACCINATION',
+  'DISEASE_ADVISORY',
+  'MEETING',
+  'TRAINING',
+  'SUPPLY',
+  'OTHER',
+] as const;
+export type AnnouncementCategory = (typeof ANNOUNCEMENT_CATEGORIES)[number];
+export const ANNOUNCEMENT_CATEGORY_LABELS: Record<AnnouncementCategory, string> = {
+  GENERAL: 'General notice',
+  VACCINATION: 'Vaccination / deworming drive',
+  DISEASE_ADVISORY: 'Disease advisory',
+  MEETING: 'Meeting or assembly',
+  TRAINING: 'Training or seminar',
+  SUPPLY: 'Distribution (feeds, medicine, livestock)',
+  OTHER: 'Other',
+};
 export type AnnouncementAudience = (typeof ANNOUNCEMENT_AUDIENCES)[number];
 export const ANNOUNCEMENT_AUDIENCE_LABELS: Record<AnnouncementAudience, string> = {
   ALL: 'All livestock owners',
@@ -369,6 +400,15 @@ export const populationRequestSchema = z.object({
   note: optText(300),
 });
 export type PopulationRequestInput = z.infer<typeof populationRequestSchema>;
+
+/** The monthly head count: the number of head of each kind of livestock on the farm today. */
+export const monthlyCountSchema = z.object({
+  counts: z
+    .array(z.object({ species, count: intField(0, 'Enter the number of head', 100000) }))
+    .min(1, 'Add at least one kind of livestock'),
+  note: optText(300),
+});
+export type MonthlyCountInput = z.infer<typeof monthlyCountSchema>;
 
 /** Approve, return for correction (reason needed) or set inactive (reason needed). */
 export const registrationDecisionSchema = z
@@ -508,7 +548,19 @@ export const serviceRequestUpdateSchema = z
 export const announcementSchema = z
   .object({
     title: reqText(160, 'Enter a title'),
+    category: z.enum(ANNOUNCEMENT_CATEGORIES).default('GENERAL'),
     body: reqText(5000, 'Write the announcement'),
+    /** The day of the activity or meeting, with the time and place */
+    eventDate: optDate,
+    eventTime: optText(60),
+    venue: optText(160),
+    /** The livestock it is for; none = all */
+    species: z.preprocess((v) => (v == null || v === '' ? [] : v), z.array(species).max(SPECIES.length)),
+    requirements: optText(500),
+    contactPerson: optText(120),
+    contactNumber: optText(40),
+    /** Owners stop seeing it after this day */
+    validUntil: optDate,
     audience: z.enum(ANNOUNCEMENT_AUDIENCES),
     barangay: z.preprocess((v) => (v === '' ? undefined : v), barangay.optional()),
     zoneId: z.preprocess(
@@ -523,6 +575,10 @@ export const announcementSchema = z
   .refine((d) => d.audience !== 'ZONE' || !!d.zoneId, {
     path: ['zoneId'],
     message: 'Select a monitoring zone',
+  })
+  .refine((d) => !d.validUntil || !d.eventDate || d.validUntil >= d.eventDate, {
+    path: ['validUntil'],
+    message: 'Show it at least until the day of the activity',
   });
 export const withdrawSchema = z.object({ reason });
 

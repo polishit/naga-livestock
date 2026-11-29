@@ -17,8 +17,8 @@ test('record a field visit with head count and deworming in one form', async ({ 
   // Deworming is suggested for the goats and sheep on the farm.
   await expect(d.getByLabel(/Services given during the visit/i)).toBeChecked();
   await expect(d.getByLabel('Goat service')).toHaveValue('DEWORMING');
-  await d.getByLabel('Goat product used').fill('Albendazole');
-  await d.getByLabel('Sheep product used').fill('Albendazole');
+  await d.getByLabel('Goat product used').selectOption('Albendazole');
+  await d.getByLabel('Sheep product used').selectOption('Albendazole');
 
   // Head count only: no age, sex or stage classification.
   await d.getByLabel('Update the head count (masterlist) from this visit').check();
@@ -52,7 +52,9 @@ test('disease monitoring: one map of the cases leads to the farms in the radius'
   await expect(page.getByRole('heading', { name: /^Disease Reports \(/i })).toBeVisible();
   await page.getByRole('button', { name: /African Swine Fever \(ASF\).*CASE-0001/i }).click();
   // The ground-zero farm (the case's own farm) is not in the list of farms to monitor.
-  await expect(page.getByText(/farm\(s\) within 1\.00 km \(ground-zero farm not included\)/)).toBeVisible();
+  await expect(
+    page.getByText(/farm\(s\) with Pig within 1\.00 km \(ground-zero farm not included\)/),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Close', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Farms in Radius' }).click();
   // Farms in the radius and the monitoring zone are one view: Farms & Zones.

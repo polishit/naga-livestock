@@ -212,4 +212,8 @@ export interface RadiusResult {
     sick: number;
   } | null;
   excluded: number;
+  /** The livestock the disease can infect: only farms raising it are listed */
+  atRisk?: string[];
+  /** Farms inside the radius left out because they raise none of it */
+  otherSpecies?: number;
 }

@@ -23,7 +23,6 @@ import {
   CLINICAL_SIGN_LABELS,
   FARM_CHECKS,
   FARM_CHECK_LABELS,
-  MONITORED_DISEASES,
   OWNER_CHECKS,
   OWNER_CHECK_LABELS,
   POP_REQUEST_STATUS_LABELS,
@@ -44,6 +43,7 @@ import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useApi, useLookups } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
+import { DiseasePicker } from '@/components/livestock';
 import { BackButton } from '@/components/BackButton';
 import { ErrorBox, Loading } from '@/components/page';
 import { Badge, Button, Card, Dialog, Field, Input, Select, Textarea, type Tone } from '@/components/ui';
@@ -517,7 +517,7 @@ function OwnerDetail({
     ],
     preview: () => ({
       title: 'Your registration is verified',
-      body: `The City Veterinary Office verified your registration. Your registration number is ${o.code}.`,
+      body: 'The City Veterinary Office verified your registration. You can now use every part of the owner app.',
     }),
     confirm: 'Confirm and Verify',
     done: `${name} verified.`,
@@ -1426,17 +1426,7 @@ function ValidateReportDialog({ r, onClose }: { r: ReportDetail; onClose: () => 
             {!caseId && (
               <>
                 <Field label="Suspected Disease *" className="sm:col-span-2">
-                  <Input
-                    aria-label="Suspected disease"
-                    list="review-diseases"
-                    value={disease}
-                    onChange={(e) => setDisease(e.target.value)}
-                  />
-                  <datalist id="review-diseases">
-                    {MONITORED_DISEASES.map((d) => (
-                      <option key={d} value={d} />
-                    ))}
-                  </datalist>
+                  <DiseasePicker value={disease} onChange={setDisease} />
                 </Field>
                 <Field label="Assign To *">
                   <Select

@@ -38,12 +38,14 @@ import {
   voidSchema,
   type CaseStatus,
   type ResponseType,
+  LABORATORIES,
 } from '@livestock/shared';
 import { useAuth } from '@/lib/auth';
 import { speciesOnFarm, useLookups, useResetOnOpen, useSave } from '@/lib/hooks';
 import { MapView, type LatLng } from '@/components/MapView';
 import { DiseasePicker } from '@/components/livestock';
 import { err, useZodForm } from '@/components/forms';
+import { FormChoice, useStaffNames } from '@/components/ChoiceInput';
 import { Button, Checkbox, Dialog, Field, Input, Select, Textarea } from '@/components/ui';
 
 interface DialogProps {
@@ -632,6 +634,7 @@ export function LabDialog({
 }) {
   const { user } = useAuth();
   const form = useZodForm(labCreateSchema, {});
+  const staff = useStaffNames();
   useResetOnOpen(open, form, {
     sampleId: lab?.sampleId ?? '',
     sampleType: lab ? (lab.sampleType ?? '') : 'Blood',
@@ -727,13 +730,8 @@ export function LabDialog({
           </Select>
         </Field>
         <Field label="Specimen" error={err(e, 'sampleType')}>
-          <Input {...form.register('sampleType')} list="sample-types" />
+          <FormChoice form={form} name="sampleType" options={SPECIMEN_TYPES} />
         </Field>
-        <datalist id="sample-types">
-          {SPECIMEN_TYPES.map((t) => (
-            <option key={t} value={t} />
-          ))}
-        </datalist>
         {specimen === 'Tissue / Organs' && (
           <Field label="Organs Taken *" error={err(e, 'organs')} className="sm:col-span-2">
             <Input
@@ -770,13 +768,13 @@ export function LabDialog({
           <Input type="date" min={start} max={isoDate()} {...form.register('collectedAt')} />
         </Field>
         <Field label="Collected / Submitted By" error={err(e, 'submittedBy')} className="sm:col-span-2">
-          <Input {...form.register('submittedBy')} />
+          <FormChoice form={form} name="submittedBy" options={staff} placeholder="Select staff…" />
         </Field>
         <p className="text-[13px] font-medium uppercase tracking-wide text-slate-500 sm:col-span-3">
           Laboratory
         </p>
         <Field label="Laboratory" error={err(e, 'laboratory')}>
-          <Input {...form.register('laboratory')} />
+          <FormChoice form={form} name="laboratory" options={LABORATORIES} />
         </Field>
         <Field label="Date Sent" error={err(e, 'sentAt')}>
           <Input type="date" min={collected || start} max={isoDate()} {...form.register('sentAt')} />
@@ -785,17 +783,8 @@ export function LabDialog({
           <Input {...form.register('labReference')} placeholder="From the lab's receipt" />
         </Field>
         <Field label="Test Requested" error={err(e, 'testMethod')}>
-          <Input
-            {...form.register('testMethod')}
-            list="lab-tests"
-            placeholder="e.g. PCR – African Swine Fever (ASF)"
-          />
+          <FormChoice form={form} name="testMethod" options={LAB_TEST_METHODS} />
         </Field>
-        <datalist id="lab-tests">
-          {LAB_TEST_METHODS.map((t) => (
-            <option key={t} value={t} />
-          ))}
-        </datalist>
         {!hideResult && (
           <>
             <Field label="Result" error={err(e, 'result')}>

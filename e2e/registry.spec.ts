@@ -68,12 +68,12 @@ test('register a farm with a map pin, add a group and update its population', as
   // The barangay (filled in from the owner) is outlined and the map moves to it; choosing another
   // barangay moves the map there.
   const outline = d.locator('path[stroke-dasharray="5 4"]');
-  await expect(d.getByLabel('Barangay *')).toHaveValue('Cararayan');
+  await expect(d.getByLabel('Barangay (required)')).toHaveValue('Cararayan');
   await expect(outline).toHaveCount(1);
   const cararayan = await outline.getAttribute('d');
-  await d.getByLabel('Barangay *').selectOption('Pacol');
+  await d.getByLabel('Barangay (required)').selectOption('Pacol');
   await expect(outline).not.toHaveAttribute('d', cararayan!);
-  await d.getByLabel('Barangay *').selectOption('Cararayan');
+  await d.getByLabel('Barangay (required)').selectOption('Cararayan');
   await expect(outline).toHaveAttribute('d', cararayan!);
   await clickMap(page, d, 0.4, 0.5);
   await expect(d.getByLabel('Latitude', { exact: true })).not.toHaveValue('');
@@ -241,7 +241,7 @@ test('attach a PCIC insurance application, then mark it claimed', async ({ page 
     buffer: Buffer.from('%PDF-1.4\n%e2e\n'),
   });
   await expect(d.getByText('pcic-application.pdf')).toBeVisible();
-  await d.getByLabel('Date of application *').fill('2026-01-05');
+  await d.getByLabel('Date of application (required)').fill('2026-01-05');
   await d.getByLabel('Application type').selectOption('RENEWAL');
   await d.getByLabel('Premium subsidized through RSBSA').check();
   await d.getByLabel('RSBSA Control No.').fill('RSBSA-E2E-9');
@@ -254,7 +254,7 @@ test('attach a PCIC insurance application, then mark it claimed', async ({ page 
     row.getByRole('link', { name: /pcic-application|Scanned form|Document/i }).first(),
   ).toBeVisible();
   await row.getByRole('button', { name: 'Update' }).click();
-  await expect(dialog(page).getByLabel('Date of application *')).toHaveValue('2026-01-05');
+  await expect(dialog(page).getByLabel('Date of application (required)')).toHaveValue('2026-01-05');
   await dialog(page).getByLabel('Status').selectOption('CLAIMED');
   await dialog(page).getByLabel('Remarks').fill('Claim paid for 2 heads');
   await dialog(page).getByRole('button', { name: 'Save' }).click();

@@ -35,7 +35,7 @@ test('void a duplicate case; it leaves the lists and can be undone', async ({ pa
   const code = title!.split(' · ')[0];
   await more(page).click();
   await page.getByRole('menuitem', { name: /Void case/i }).click();
-  await dialog(page).getByLabel('Reason *').fill('Duplicate of an earlier report');
+  await dialog(page).getByLabel('Reason (required)').fill('Duplicate of an earlier report');
   await dialog(page).getByRole('button', { name: 'Void record' }).click();
   await expectToast(page, `case ${code} voided.`);
   await expect(page.getByText(/Voided.*Duplicate of an earlier report/)).toBeVisible();
@@ -43,7 +43,7 @@ test('void a duplicate case; it leaves the lists and can be undone', async ({ pa
 
   await page.goto('/cases');
   await expect(page.getByRole('cell', { name: code, exact: true })).toHaveCount(0);
-  await page.getByLabel('Case state').selectOption('voided');
+  await page.getByLabel('Status', { exact: true }).selectOption('voided');
   await expect(page.getByRole('cell', { name: code, exact: true })).toBeVisible();
 
   await page.goto('/cases/9');
@@ -76,14 +76,15 @@ test('archived farms are listed and can be restored', async ({ page }) => {
   await page.getByRole('button', { name: 'Add Farm', exact: true }).click();
   const d = dialog(page);
   await d.getByLabel('Owner', { exact: true }).selectOption({ index: 1 });
-  await d.getByLabel('Farm name *').fill('Closed Down Farm');
+  await d.getByLabel('Farm name (required)').fill('Closed Down Farm');
   await d.getByRole('button', { name: 'Add Farm', exact: true }).click();
   await expectToast(page, 'Farm added to the masterlist.');
   page.once('dialog', (x) => x.accept());
   await more(page).click();
   await page.getByRole('menuitem', { name: /Archive farm/i }).click();
   await expectToast(page, 'Farm archived.');
-  await page.getByLabel('Show archived').check();
+  await page.getByRole('button', { name: /Filters/ }).click();
+  await page.getByLabel('Show Archived').check();
   await page.getByRole('cell', { name: 'Closed Down Farm' }).click();
   await more(page).click();
   await page.getByRole('menuitem', { name: 'Restore farm' }).click();
