@@ -193,6 +193,8 @@ model Farm {
   id              Int               @id @default(autoincrement())
   code            String            @unique @db.VarChar(20)
   name            String            @db.VarChar(150)
+  /// Geotag photos of the farm (keys of uploaded files; location in GeoPhoto)
+  photoKeys       Json?
   ownerId         Int
   type            String            @db.VarChar(20)
   barangay        String            @db.VarChar(60)
@@ -558,6 +560,8 @@ model Vaccination {
   batch          String?           @db.VarChar(60)
   administeredBy String?           @db.VarChar(120)
   remarks        String?           @db.VarChar(500)
+  /// Geotag photos taken when the service was given
+  photoKeys      Json?
   /// The next-dose reminder was fulfilled by a later vaccination
   reminderDone   Boolean           @default(false)
   voidedAt       DateTime?
@@ -586,6 +590,8 @@ model FarmVisit {
   findings   String       @default("NO_SIGNS") @db.VarChar(20)
   visitedBy  String?      @db.VarChar(120)
   remarks    String?      @db.Text
+  /// Geotag photos taken during the visit
+  photoKeys  Json?
   createdBy  String?      @db.VarChar(120)
   /// Entered in error: kept and marked, never deleted
   voidedAt   DateTime?
@@ -660,6 +666,8 @@ model FarmRegistration {
   gpsAccuracy     Float?
   /// [{ species, count }] declared by the owner
   livestock       Json
+  /// Geotag photos of the farm taken by the owner
+  photoKeys       Json?
   /// PENDING, RETURNED (for correction), APPROVED, INACTIVE (not accepted)
   status          String    @default("PENDING") @db.VarChar(20)
   returnReason    String?   @db.VarChar(300)
@@ -842,6 +850,8 @@ model VaccinationActivity {
   time         String?          @db.VarChar(40)
   venue        String?          @db.VarChar(200)
   notes        String?          @db.Text
+  /// Geotag photos of the activity
+  photoKeys    Json?
   /// SCHEDULED, ONGOING, COMPLETED, CANCELLED
   status       String           @default("SCHEDULED") @db.VarChar(20)
   cancelReason String?          @db.VarChar(300)
@@ -966,4 +976,26 @@ model StoredFile {
   size        Int
   data        Bytes    @db.MediumBlob
   createdAt   DateTime @default(now())
+}
+
+/// Where and when a photo was taken, read from the geotag camera (or a GPS Map Camera photo).
+/// The location is also printed on the photo itself.
+model GeoPhoto {
+  key        String   @id @db.VarChar(191)
+  lat        Float?
+  lng        Float?
+  /// GPS accuracy in metres
+  accuracyM  Int?
+  takenAt    DateTime?
+  /// CAMERA (taken in the system), GPS_APP (a GPS Map Camera photo), DEVICE (phone location when chosen)
+  source     String   @db.VarChar(12)
+  /// What the photo is for, e.g. "Field visit · Belen Piggery"
+  context    String?  @db.VarChar(160)
+  farmId     Int?
+  /// Distance from the farm's map pin when the photo was taken
+  distanceM  Int?
+  uploadedBy String?  @db.VarChar(120)
+  createdAt  DateTime @default(now())
+
+  @@index([farmId])
 }

@@ -2112,6 +2112,10 @@ async function main() {
     },
   });
 
+  /* Tests enter visits and services without a camera: geotag photos are optional here
+     (the "geotag photos" test turns the rule on). */
+  await prisma.setting.create({ data: { key: 'requireGeoPhoto', value: 'false' } });
+
   /* this year's vaccination targets (Reports & Analytics) */
   const year = new Date().getFullYear();
   await prisma.setting.create({

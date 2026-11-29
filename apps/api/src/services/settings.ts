@@ -18,6 +18,8 @@ export const DEFAULT_SETTINGS: SettingsInput = {
   popFlagPercent: 50,
   popFlagMinHeads: 10,
   reviewDays: 3,
+  requireGeoPhoto: true,
+  geoPhotoWarnMeters: 300,
 };
 
 export async function getSettings(): Promise<SettingsInput> {

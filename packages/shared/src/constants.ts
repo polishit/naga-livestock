@@ -716,3 +716,30 @@ export const OFFICE_NAME = 'City Veterinary Office — Naga City';
 /** Photo upload limits (applied in every form that takes photos, and on the server). */
 export const MAX_PHOTOS = 10;
 export const MAX_PHOTO_MB = 5;
+
+/* ---------- geotag photos ---------- */
+
+/**
+ * The geotag camera writes where and when a photo was taken into the JPEG itself (a comment
+ * segment starting with this marker), so the location survives offline queuing and upload.
+ */
+export const GEO_MARKER = 'NAGAGEO:';
+export const GEO_SOURCES = ['CAMERA', 'GPS_APP', 'DEVICE'] as const;
+export type GeoSource = (typeof GEO_SOURCES)[number];
+export const GEO_SOURCE_LABELS: Record<GeoSource, string> = {
+  CAMERA: 'Geotag camera',
+  GPS_APP: 'GPS Map Camera photo',
+  DEVICE: 'Phone location when chosen',
+};
+export interface GeoTag {
+  lat: number;
+  lng: number;
+  /** GPS accuracy in metres */
+  acc?: number | null;
+  /** ISO time the photo was taken */
+  at?: string | null;
+  src: GeoSource;
+  /** What the photo is for, e.g. "Field visit · Belen Piggery" */
+  ctx?: string | null;
+  farmId?: number | null;
+}

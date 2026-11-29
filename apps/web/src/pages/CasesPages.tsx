@@ -29,8 +29,6 @@ import {
   fmtMonth,
   caseCloseBlockers,
   onlyInconclusive,
-  MAX_PHOTOS,
-  MAX_PHOTO_MB,
   MIN_DATE,
   caseCreateSchema,
   titleCase,
@@ -49,8 +47,10 @@ import { useLetterhead } from '@/components/ExportButtons';
 import { useAuth } from '@/lib/auth';
 import { UNSAVED_MESSAGE, speciesOnFarm, useApi, useLookups, useSave, useUnsavedGuard } from '@/lib/hooks';
 import { cn, qs } from '@/lib/utils';
+import { toast } from 'sonner';
+import { GeoPhotoField, GeoPhotoGallery, useGeoRule } from '@/components/GeoPhotoPicker';
 import { DataTable } from '@/components/DataTable';
-import { PhotoGallery, PhotoPicker, err, useZodForm } from '@/components/forms';
+import { err, useZodForm } from '@/components/forms';
 import { MapView } from '@/components/MapView';
 import { MoreMenu } from '@/components/MoreMenu';
 import { ActivityTimeline, DiseasePicker } from '@/components/livestock';
@@ -290,6 +290,7 @@ export function CaseNewPage() {
   const { user } = useAuth();
   const { data: lookups } = useLookups();
   const [photos, setPhotos] = useState<File[]>([]);
+  const geoRule = useGeoRule();
   // Opened from another case ("Report incident on another farm") or from radius analysis:
   // /cases/new?from=<case id>&farm=<farm id>
   const [params] = useSearchParams();
@@ -591,12 +592,22 @@ export function CaseNewPage() {
             <Field label="Remarks" error={err(e, 'remarks')} className="sm:col-span-2">
               <Input {...form.register('remarks')} />
             </Field>
-            <Field
-              label={`Photos / attachments (up to ${MAX_PHOTOS}, max ${MAX_PHOTO_MB} MB each)`}
+            <GeoPhotoField
               className="sm:col-span-2"
-            >
-              <PhotoPicker files={photos} onFilesChange={setPhotos} />
-            </Field>
+              label="Geotag Photos of the Sick Animals"
+              hint="Take the photos where the sick or dead animals are. You can use a photo's location as the case location."
+              files={photos}
+              onFilesChange={setPhotos}
+              warnMeters={geoRule.warnMeters}
+              title={`Disease Report · ${farm?.name ?? 'Naga City'}`}
+              farm={farm ?? null}
+              useLocationLabel="Use as the Case Location"
+              onUseLocation={(p) => {
+                form.setValue('lat', +p.lat.toFixed(6) as any, { shouldDirty: true });
+                form.setValue('lng', +p.lng.toFixed(6) as any, { shouldDirty: true });
+                toast.success('Case location set from the photo.');
+              }}
+            />
           </div>
         </Card>
         <div className="space-y-3">
@@ -1454,7 +1465,11 @@ function CaseDetail() {
                     ['Remarks', c.remarks],
                   ]}
                 />
-                <PhotoGallery keys={c.photoKeys} className="content-start md:max-w-[264px]" />
+                <GeoPhotoGallery
+                  keys={c.photoKeys}
+                  farm={farm}
+                  className="content-start sm:grid-cols-1 md:max-w-[300px]"
+                />
               </div>
             </Card>
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

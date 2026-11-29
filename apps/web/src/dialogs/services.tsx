@@ -33,6 +33,7 @@ import { cn } from '@/lib/utils';
 import { err, useZodForm } from '@/components/forms';
 import { Button, Checkbox, Dialog, Field, Input, Select, Textarea } from '@/components/ui';
 import { ChoiceInput, FormChoice, useStaffNames } from '@/components/ChoiceInput';
+import { GeoPhotoField, checkGeoPhoto, useGeoRule } from '@/components/GeoPhotoPicker';
 
 interface DialogProps {
   open: boolean;
@@ -128,8 +129,15 @@ export function ServiceDialog({
     remarks: '',
   } as any);
   const type = (form.watch('serviceType') ?? 'DEWORMING') as ServiceType;
+  const geo = useGeoRule();
+  const [photos, setPhotos] = useState<File[]>([]);
+  useEffect(() => {
+    if (open) setPhotos([]);
+  }, [open]);
   const save = useSave<any>('POST', '/api/vaccinations', {
     success: `${SERVICE_TYPE_LABELS[type]} recorded.`,
+    files: () => photos,
+    photoField: 'photoKeys',
     label: (b) =>
       `${SERVICE_TYPE_LABELS[b.serviceType as ServiceType] ?? 'Service'}${b.vaccine ? `: ${b.vaccine}` : ''}`,
     form,
@@ -170,13 +178,15 @@ export function ServiceDialog({
       <form
         id="service-form"
         noValidate
-        onSubmit={form.handleSubmit((v) =>
+        onSubmit={form.handleSubmit((v) => {
+          if (!checkGeoPhoto(form, geo.required, photos.length, 'this service')) return;
           save.mutate({
             ...v,
+            photoKeys: [],
             // Dose number and batch apply to vaccinations only.
             ...(isVax ? {} : { doseNumber: 1, batch: null }),
-          }),
-        )}
+          });
+        })}
         className="grid grid-cols-1 gap-4 sm:grid-cols-2"
       >
         <Field label="Service *" className="sm:col-span-2">
@@ -326,6 +336,21 @@ export function ServiceDialog({
         <Field label="Remarks" error={err(e, 'remarks')} className="sm:col-span-2">
           <Input {...form.register('remarks')} />
         </Field>
+        <GeoPhotoField
+          className="sm:col-span-2"
+          files={photos}
+          onFilesChange={(f) => {
+            setPhotos(f);
+            form.clearErrors('photoKeys');
+          }}
+          required={geo.required}
+          warnMeters={geo.warnMeters}
+          error={err(e, 'photoKeys')}
+          title={`${type === 'OTHER' ? 'Veterinary Service' : SERVICE_TYPE_LABELS[type]} · ${
+            farms.find((f) => f.id === fId)?.name ?? 'Naga City'
+          }`}
+          farm={farms.find((f) => f.id === fId) ?? null}
+        />
       </form>
     </Dialog>
   );
@@ -348,6 +373,9 @@ export interface ServiceEditRecord {
   batch: string | null;
   administeredBy: string | null;
   remarks: string | null;
+  photoKeys?: string[];
+  farmId?: number;
+  farmName?: string | null;
 }
 
 /** Fix the details of a service record. The farm and animals served stay the same. */
@@ -370,9 +398,21 @@ export function ServiceEditDialog({
     administeredBy: v?.administeredBy ?? '',
     remarks: v?.remarks ?? '',
   } as any);
+  const geo = useGeoRule();
+  const { data: lookups } = useLookups();
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [kept, setKept] = useState<string[]>([]);
+  useEffect(() => {
+    if (open) {
+      setPhotos([]);
+      setKept(v?.photoKeys ?? []);
+    }
+  }, [open, v]);
   const save = useSave<any>('PATCH', `/api/vaccinations/${v?.id}`, {
     success: 'Record updated.',
     label: () => `Edit ${v?.code}`,
+    files: () => photos,
+    photoField: 'photoKeys',
     form,
     onDone: () => onOpenChange(false),
   });
@@ -417,7 +457,7 @@ export function ServiceEditDialog({
             form.setError('serviceOther', { type: 'manual', message: 'Specify the service given' });
             return;
           }
-          save.mutate(x);
+          save.mutate({ ...x, photoKeys: kept });
         })}
         className="grid grid-cols-1 gap-4 sm:grid-cols-2"
       >
@@ -487,6 +527,17 @@ export function ServiceEditDialog({
         <Field label="Remarks" error={err(e, 'remarks')} className="sm:col-span-2">
           <Input {...form.register('remarks')} />
         </Field>
+        <GeoPhotoField
+          className="sm:col-span-2"
+          files={photos}
+          onFilesChange={setPhotos}
+          existing={kept}
+          onExistingChange={setKept}
+          warnMeters={geo.warnMeters}
+          title={`${SERVICE_TYPE_LABELS[type]} · ${v.farmName ?? 'Naga City'}`}
+          farm={(lookups?.farms ?? []).find((f) => f.id === v.farmId) ?? null}
+          error={err(e, 'photoKeys')}
+        />
       </form>
     </Dialog>
   );
@@ -510,6 +561,7 @@ export interface VisitRecord {
   findingsLabel: string;
   visitedBy: string | null;
   remarks: string | null;
+  photoKeys?: string[];
 }
 
 /** A population group as the visit form needs it. */
@@ -572,12 +624,19 @@ export function FarmVisitDialog({
   const [counts, setCounts] = useState<Record<number, CountRow>>({});
   const [giveServices, setGiveServices] = useState(false);
   const [services, setServices] = useState<Record<number, ServiceRow>>({});
+  const geo = useGeoRule();
+  const { data: lookups } = useLookups();
+  const farmPin = (lookups?.farms ?? []).find((f) => f.id === farm.id) ?? { id: farm.id, name: farm.name };
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [kept, setKept] = useState<string[]>([]);
   const sorted = [...groups].sort((a, b) => speciesRank(a.species) - speciesRank(b.species));
 
   useEffect(() => {
     if (!open) return;
     setErrors({});
     setBusy(false);
+    setPhotos([]);
+    setKept(visit?.photoKeys ?? []);
     setV({
       date: visit?.date ?? isoDate(),
       purpose: visit?.purpose ?? defaultPurpose,
@@ -687,6 +746,8 @@ export function FarmVisitDialog({
       : [];
     if (giveServices && !serviceEntries.length && !Object.keys(errs).length)
       errs.services = 'Choose a service for at least one species, or untick “Services given”.';
+    if (!editing && geo.required && !photos.length)
+      errs.photoKeys = 'Take a geotag photo at the farm to record the visit.';
     setErrors(errs);
     if (Object.keys(errs).length) {
       toast.error('Please correct the highlighted fields.');
@@ -696,21 +757,24 @@ export function FarmVisitDialog({
     setBusy(true);
     try {
       if (editing) {
-        const r = await mutate('PATCH', `/api/farm-visits/${visit!.id}`, base, {
-          label: `Edit field visit ${visit!.code}`,
-        });
+        const r = await mutate(
+          'PATCH',
+          `/api/farm-visits/${visit!.id}`,
+          { ...base, photoKeys: kept },
+          { label: `Edit field visit ${visit!.code}`, files: photos, photoField: 'photoKeys' },
+        );
         if (isQueued(r)) toast.info('Saved offline — it will sync automatically when you are back online.');
         else toast.success('Field visit updated.');
       } else {
-        const res = await mutate<{ code: string }>(
+        const res = await mutate<{ code: string; photoKeys?: string[] }>(
           'POST',
           '/api/farm-visits',
-          { ...base, farmId: farm.id },
-          {
-            label: `Field visit — ${farm.name}`,
-          },
+          { ...base, farmId: farm.id, photoKeys: [] },
+          { label: `Field visit — ${farm.name}`, files: photos, photoField: 'photoKeys' },
         );
         const queued = isQueued(res);
+        // Services given during the visit carry the visit's geotag photos.
+        const visitPhotos = queued ? null : ((res as { photoKeys?: string[] }).photoKeys ?? []);
         if (countEntries.length)
           await mutate(
             'POST',
@@ -719,9 +783,16 @@ export function FarmVisitDialog({
             { label: `Head count from field visit — ${farm.name}` },
           );
         for (const s of serviceEntries)
-          await mutate('POST', '/api/vaccinations', s, {
-            label: `${SERVICE_TYPE_LABELS[s.serviceType as ServiceType]} — ${farm.name}`,
-          });
+          await mutate(
+            'POST',
+            '/api/vaccinations',
+            { ...s, photoKeys: visitPhotos ?? [] },
+            {
+              label: `${SERVICE_TYPE_LABELS[s.serviceType as ServiceType]} — ${farm.name}`,
+              // Saved offline: the photos go with each service so they sync on their own.
+              ...(visitPhotos ? {} : { files: photos, photoField: 'photoKeys' }),
+            },
+          );
         const extra = [
           countEntries.length && 'head count updated',
           serviceEntries.length &&
@@ -849,6 +920,22 @@ export function FarmVisitDialog({
               can be monitored.
             </p>
           )}
+          <GeoPhotoField
+            className="sm:col-span-2 lg:col-span-4"
+            label="Geotag Photos at the Farm"
+            files={photos}
+            onFilesChange={(f) => {
+              setPhotos(f);
+              setErrors(({ photoKeys: _drop, ...rest }) => rest);
+            }}
+            existing={kept}
+            onExistingChange={setKept}
+            required={geo.required && !editing}
+            warnMeters={geo.warnMeters}
+            title={`Field Visit · ${farm.name}`}
+            farm={farmPin}
+            error={errors.photoKeys}
+          />
         </section>
 
         {!editing && (

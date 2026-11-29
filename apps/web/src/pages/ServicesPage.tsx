@@ -1,4 +1,4 @@
-import { CloudOff, MapPin, Plus, Printer, RefreshCw, Trash2, Wifi } from 'lucide-react';
+import { Camera, CloudOff, MapPin, Plus, Printer, RefreshCw, Trash2, Wifi } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
@@ -85,6 +85,8 @@ interface LogRow {
   product: string;
   by: string | null;
   remarks: string | null;
+  /** Geotag photos taken */
+  photos: number;
   service?: VaccinationRow;
   visit?: VisitRecord;
 }
@@ -212,6 +214,7 @@ function ActivityLog() {
       product: [r.resultLabel, r.vaccine].filter(Boolean).join(' · ') || '—',
       by: r.administeredBy ?? null,
       remarks: r.remarks ?? null,
+      photos: r.photoKeys?.length ?? 0,
       service: r,
     }));
   // Farm visits have no species or head count, so a species or vaccine filter leaves them out.
@@ -233,6 +236,7 @@ function ActivityLog() {
             .join(' · '),
           by: v.visitedBy,
           remarks: v.remarks,
+          photos: v.photoKeys?.length ?? 0,
           visit: v,
         }));
   const rows = [...serviceRows, ...visitRows].sort((a, b) => b.date.localeCompare(a.date));
@@ -260,6 +264,18 @@ function ActivityLog() {
     { key: 'count', header: 'No. of Heads', className: 'font-semibold', cell: (r) => r.count ?? '—' },
     { key: 'product', header: 'Product / Purpose / Result' },
     { key: 'by', header: 'Done By', className: 'whitespace-nowrap', cell: (r) => r.by ?? '—' },
+    {
+      key: 'photos',
+      header: 'Geotag',
+      cell: (r) =>
+        r.photos ? (
+          <Badge tone="green">
+            <Camera className="h-3.5 w-3.5" aria-hidden /> {r.photos} photo{r.photos === 1 ? '' : 's'}
+          </Badge>
+        ) : (
+          <span className="text-[13px] text-slate-400">No photo</span>
+        ),
+    },
     {
       key: 'remarks',
       header: 'Remarks',
@@ -580,6 +596,7 @@ function ActivityLog() {
             <Card>
               <DataTable
                 rows={rows}
+                mobileTitle="farmName"
                 empty="Nothing logged for this selection. Select “Record Service” after each deworming or field service, or “Record Farm Visit” — it works without internet too."
                 loading={records.isLoading || visits.isLoading}
                 rowKey={(r) => r.key}

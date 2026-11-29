@@ -46,6 +46,7 @@ import {
 } from '@/lib/hooks';
 import { MapView } from '@/components/MapView';
 import { AddressLookupHint, DocumentPicker, err, useZodForm } from '@/components/forms';
+import { GeoPhotoField, useGeoRule } from '@/components/GeoPhotoPicker';
 import { Button, Checkbox, Dialog, Field, Input, Select, Textarea } from '@/components/ui';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -662,6 +663,7 @@ export interface FarmEditRecord {
   remarks: string | null;
   ownerName: string;
   source?: string | null;
+  photoKeys?: string[];
 }
 
 /** A lat/lng pair from form values, or null when either is blank or not a number. */
@@ -699,6 +701,15 @@ export function FarmDialog({
     source: farm?.source ?? (editing ? '' : 'FARM_VISIT'),
   } as any);
   const geo = useAddressLookup(form, { address: 'address', barangay: 'barangay' });
+  const geoRule = useGeoRule();
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [kept, setKept] = useState<string[]>([]);
+  useEffect(() => {
+    if (open) {
+      setPhotos([]);
+      setKept(farm?.photoKeys ?? []);
+    }
+  }, [open, farm]);
   // Choosing a barangay moves the map to it, so the farm is easier to pin.
   const shapes = useBarangayShapes();
   const [focusBrgy, setFocusBrgy] = useState('');
@@ -720,6 +731,8 @@ export function FarmDialog({
       success: step ? '' : editing ? 'Farm updated.' : 'Farm added to the masterlist.',
       label: (b) => `${editing ? 'Update' : 'Add'} farm ${b.name}`,
       form,
+      files: () => photos,
+      photoField: 'photoKeys',
       onDone: (res) => {
         if (step && !isQueued(res) && onCreated)
           return onCreated(editing ? farm!.id : (res as { id: number }).id);
@@ -750,7 +763,7 @@ export function FarmDialog({
     }
   };
 
-  const submit = form.handleSubmit((v) => save.mutate(v));
+  const submit = form.handleSubmit((v) => save.mutate({ ...v, photoKeys: kept }));
   // The owner is already known when the farm is added from the guide or from the owner's page.
   const ownerKnown = !!step || (!editing && !!ownerId);
 
@@ -891,6 +904,29 @@ export function FarmDialog({
           />
           <AddressLookupHint state={geo.state} onApplySuggestion={geo.applySuggestion} />
         </div>
+        <GeoPhotoField
+          className="lg:col-span-2"
+          label="Geotag Photos of the Farm"
+          hint="At the farm, take a geotag photo and tap “Use for the Farm Pin” to set its exact location."
+          files={photos}
+          onFilesChange={setPhotos}
+          existing={kept}
+          onExistingChange={setKept}
+          warnMeters={geoRule.warnMeters}
+          title={`Farm · ${form.watch('name') || 'New farm'}`}
+          farm={
+            editing && farm?.lat != null
+              ? { id: farm.id, name: farm.name, lat: farm.lat, lng: farm.lng }
+              : null
+          }
+          useLocationLabel="Use for the Farm Pin"
+          onUseLocation={(p) => {
+            form.setValue('lat', String(+p.lat.toFixed(6)) as any, { shouldDirty: true });
+            form.setValue('lng', String(+p.lng.toFixed(6)) as any, { shouldDirty: true });
+            geo.lookup(p.lat, p.lng);
+            toast.success(`Farm pin set from the photo${p.acc != null ? ` (±${p.acc} m)` : ''}.`);
+          }}
+        />
       </form>
     </Dialog>
   );

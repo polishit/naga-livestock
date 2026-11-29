@@ -50,6 +50,7 @@ import { HttpError, ah, badRequest, idParam, parse, qstr } from '../lib/http';
 import { storage } from '../storage';
 import { loadCases, loadFarms, overview, summarizeFarm } from '../services/metrics';
 import { buildOutbreakReport, buildReport } from '../services/reports';
+import { geoPhotosFor, readGeoTag, saveGeoPhoto } from '../services/geoPhotos';
 import { getSettings, saveSettings } from '../services/settings';
 import { liveReminder } from './vaccinations';
 
@@ -991,7 +992,10 @@ metricsRouter.get(
         orderBy: { name: 'asc' },
       }),
     ]);
+    const settings = await getSettings();
     res.json({
+      /** Geotag photo rules from Settings */
+      geo: { required: settings.requireGeoPhoto, warnMeters: settings.geoPhotoWarnMeters },
       owners: owners.map((o) => ({
         id: o.id,
         code: o.code,
@@ -1125,7 +1129,24 @@ uploadsRouter.post(
       typeof req.body.folder === 'string' && /^[a-z-]+$/.test(req.body.folder) ? req.body.folder : 'misc';
     const key = `${folder}/${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}${ext}`;
     await storage.put(key, req.file.buffer, req.file.mimetype);
-    res.status(201).json({ key, url: `/api/files/${key}` });
+    // Photos from the geotag camera carry where and when they were taken.
+    const tag = req.file.mimetype === 'image/jpeg' ? readGeoTag(req.file.buffer) : null;
+    if (tag) await saveGeoPhoto(key, tag, req.user?.name);
+    res.status(201).json({ key, url: `/api/files/${key}`, geo: !!tag });
+  }),
+);
+
+/** Where and when photos were taken: GET /api/geo-photos?keys=a,b */
+export const geoPhotosRouter = Router();
+geoPhotosRouter.get(
+  '/',
+  ah(async (req, res) => {
+    const keys = (qstr(req.query.keys) ?? '')
+      .split(',')
+      .map((k) => k.trim())
+      .filter(Boolean)
+      .slice(0, 100);
+    res.json(await geoPhotosFor(keys));
   }),
 );
 

@@ -20,6 +20,7 @@ import { prisma } from '../db';
 import { displayCode, logActivity, tempCode } from '../lib/activity';
 import { dateOnly, ymd } from '../lib/dates';
 import { ah, badRequest, idParam, notFound, parse } from '../lib/http';
+import { keysOf, requireGeoPhoto } from '../services/geoPhotos';
 import { farmsInCircle, notifyOwners, notifyZone, ownersInBarangay, zoneFarms } from '../services/ownerSide';
 
 /* =====================================================================================
@@ -385,9 +386,16 @@ activitiesRouter.post(
       throw badRequest(
         `An activity that is ${ACTIVITY_STATUS_LABELS[before.status as keyof typeof ACTIVITY_STATUS_LABELS]} cannot be set to ${ACTIVITY_STATUS_LABELS[d.status]}.`,
       );
+    // A finished activity needs a geotag photo (proof it was held) when the office requires it.
+    const photos = [...keysOf(before.photoKeys), ...(d.photoKeys ?? [])];
+    if (d.status === 'COMPLETED') await requireGeoPhoto(photos, 'the finished activity');
     const a = await prisma.vaccinationActivity.update({
       where: { id: before.id },
-      data: { status: d.status, cancelReason: d.status === 'CANCELLED' ? d.reason! : null },
+      data: {
+        status: d.status,
+        cancelReason: d.status === 'CANCELLED' ? d.reason! : null,
+        ...(d.photoKeys?.length ? { photoKeys: photos } : {}),
+      },
     });
     await logActivity(
       'activity',

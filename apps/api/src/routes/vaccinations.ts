@@ -9,6 +9,7 @@ import {
   isLargeRuminant,
   type PdResult,
 } from '@livestock/shared';
+import { requireGeoPhoto } from '../services/geoPhotos';
 import { prisma, type Prisma } from '../db';
 import { displayCode, logActivity, tempCode } from '../lib/activity';
 import { assertNotFuture, dateOnly, today, ymd } from '../lib/dates';
@@ -137,6 +138,7 @@ vaccinationsRouter.post(
     if (!farm) throw badRequest('Validation failed', { fieldErrors: { farmId: ['Select a farm'] } });
     if (farm.archived)
       throw badRequest('Validation failed', { fieldErrors: { farmId: ['This farm is archived'] } });
+    await requireGeoPhoto(d.photoKeys, 'this service');
     let species: string;
     let count = d.count;
     if (d.target === 'GROUP') {
@@ -193,6 +195,7 @@ vaccinationsRouter.post(
           batch: d.batch ?? null,
           administeredBy: d.administeredBy ?? req.user?.name ?? null,
           remarks: d.remarks ?? null,
+          photoKeys: d.photoKeys?.length ? d.photoKeys : undefined,
         },
       });
       const vv = await tx.vaccination.update({

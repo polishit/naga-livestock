@@ -59,6 +59,7 @@ import { Badge, Button, Checkbox, Field, Input, Select, Tabs, Textarea } from '@
 import { ChangePasswordDialog } from '@/pages/AccountPages';
 import { IdPhotoInput } from '@/components/IdPhotoInput';
 import { ChatHeader, MessageThread, type ThreadItem } from '@/components/MessageThread';
+import { GeoPhotoPicker } from '@/components/GeoPhotoPicker';
 import { AnnouncementDetails, categoryLabel, type AnnouncementInfo } from '@/components/AnnouncementDetails';
 import { OfficeContact, VerificationSteps, useHome } from './OwnerApp';
 import {
@@ -317,9 +318,16 @@ function ReportForm() {
         <Panel className="space-y-3">
           <h2 className="text-[17px] font-semibold">Photos</h2>
           <p className="text-[14px] text-slate-600">
-            Photos of the sick animals help the office decide faster.
+            Photos of the sick animals help the office decide faster. The camera prints the place and time on
+            each photo.
           </p>
-          <PhotoPicker files={files} onFilesChange={setFiles} />
+          <GeoPhotoPicker
+            files={files}
+            onFilesChange={setFiles}
+            title="Sick Animals Report"
+            showSaved={false}
+            narrow
+          />
         </Panel>
 
         <Panel className="space-y-2">

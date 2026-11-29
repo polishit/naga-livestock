@@ -22,6 +22,7 @@ import { farmsRouter } from './routes/farms';
 import {
   authRouter,
   filesRouter,
+  geoPhotosRouter,
   metricsRouter,
   settingsRouter,
   uploadsRouter,
@@ -117,6 +118,7 @@ export function createApp() {
   api.use('/insights', insightsRouter);
   api.use('/uploads', uploadsRouter);
   api.use('/files', filesRouter);
+  api.use('/geo-photos', geoPhotosRouter);
   api.use('/', metricsRouter);
   app.use('/api', api);
 

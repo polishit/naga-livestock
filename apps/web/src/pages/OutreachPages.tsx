@@ -24,7 +24,8 @@ import {
   type AnnouncementAudience,
   type SignupStatus,
 } from '@livestock/shared';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, uploadFile } from '@/lib/api';
+import { GeoPhotoField, GeoPhotoGallery, useGeoRule } from '@/components/GeoPhotoPicker';
 import { useAuth } from '@/lib/auth';
 import { useApi, useResetOnOpen } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
@@ -324,6 +325,7 @@ interface Activity {
   status: ActivityStatus;
   cancelReason: string | null;
   createdBy: string | null;
+  photoKeys?: string[] | null;
   signedUp: number;
   heads: number;
   attended: number;
@@ -357,6 +359,14 @@ export function ActivitiesPage() {
   const [dlg, setDlg] = useState<null | 'new' | Activity>(null);
   const [cancel, setCancel] = useState<Activity | null>(null);
   const [completing, setCompleting] = useState<Activity | null>(null);
+  const geo = useGeoRule();
+  const [donePhotos, setDonePhotos] = useState<File[]>([]);
+  const [photoError, setPhotoError] = useState<string>();
+  const [finishing, setFinishing] = useState(false);
+  useEffect(() => {
+    setDonePhotos([]);
+    setPhotoError(undefined);
+  }, [completing]);
   /** A new activity is checked on a summary (with who will be told) before it is scheduled. */
   const [review, setReview] = useState<null | Record<string, string>>(null);
   const audience = useApi<{ owners: number; withApp: number }>(
@@ -381,9 +391,10 @@ export function ActivitiesPage() {
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorBox error={error} />;
   const a = detail.data;
-  const setStatus = async (x: Activity, status: ActivityStatus) => {
+  const setStatus = async (x: Activity, status: ActivityStatus, files: File[] = []) => {
     try {
-      await api.post(`/api/activities/${x.id}/status`, { status });
+      const photoKeys = await Promise.all(files.map((f) => uploadFile(f, f.name, 'activities')));
+      await api.post(`/api/activities/${x.id}/status`, { status, photoKeys });
       toast.success(`${x.code} is now ${ACTIVITY_STATUS_LABELS[status].toLowerCase()}.`);
       await qc.invalidateQueries();
     } catch (y) {
@@ -491,6 +502,14 @@ export function ActivitiesPage() {
                 {a.notes && <p className="mt-1 whitespace-pre-line text-[14px]">{a.notes}</p>}
                 {a.status === 'CANCELLED' && (
                   <p className="mt-1 text-[14px] text-slate-600">Cancelled: {a.cancelReason}</p>
+                )}
+                {!!a.photoKeys?.length && (
+                  <div className="mt-3">
+                    <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-slate-500">
+                      Geotag Photos
+                    </p>
+                    <GeoPhotoGallery keys={a.photoKeys} />
+                  </div>
                 )}
                 {canEdit && !['COMPLETED', 'CANCELLED'].includes(a.status) && (
                   <div className="mt-3 flex flex-wrap gap-2">
@@ -742,10 +761,17 @@ export function ActivitiesPage() {
               Cancel
             </Button>
             <Button
+              loading={finishing}
               onClick={async () => {
                 const x = completing!;
+                if (geo.required && !donePhotos.length) {
+                  setPhotoError('Take a geotag photo of the activity to mark it completed.');
+                  return;
+                }
+                setFinishing(true);
+                await setStatus(x, 'COMPLETED', donePhotos);
+                setFinishing(false);
                 setCompleting(null);
-                await setStatus(x, 'COMPLETED');
               }}
             >
               Confirm: Completed
@@ -764,6 +790,20 @@ export function ActivitiesPage() {
               </p>
             )}
             <p>A completed activity can no longer be edited.</p>
+            <GeoPhotoField
+              className="pt-2"
+              label="Geotag Photos of the Activity"
+              narrow
+              files={donePhotos}
+              onFilesChange={(f) => {
+                setDonePhotos(f);
+                setPhotoError(undefined);
+              }}
+              required={geo.required}
+              warnMeters={geo.warnMeters}
+              title={`${completing.title} · ${completing.venue ?? completing.barangay}`}
+              error={photoError}
+            />
           </div>
         )}
       </Dialog>

@@ -13,6 +13,7 @@ import { prisma } from '../db';
 import { displayCode, logActivity, tempCode } from '../lib/activity';
 import { assertNotFuture, dateOnly, today } from '../lib/dates';
 import { ah, badRequest, idParam, notFound, parse, qstr } from '../lib/http';
+import { requireGeoPhoto } from '../services/geoPhotos';
 import { serializeVisit } from './serializers';
 
 /** Field visits: the office's main field activity (masterlist updates, deworming, check-ups, monitoring). */
@@ -70,6 +71,7 @@ visitsRouter.post(
     const d = parse(farmVisitCreateSchema, req.body);
     assertNotFuture({ date: d.date });
     const farm = await checkLinks(d.farmId, d.caseId);
+    await requireGeoPhoto(d.photoKeys, 'a field visit');
     const v = await prisma.$transaction(async (tx) => {
       const created = await tx.farmVisit.create({
         data: {
@@ -81,6 +83,7 @@ visitsRouter.post(
           findings: d.findings,
           visitedBy: d.visitedBy ?? req.user?.name ?? null,
           remarks: d.remarks ?? null,
+          photoKeys: d.photoKeys?.length ? d.photoKeys : undefined,
           createdBy: req.user?.name ?? null,
         },
       });
@@ -123,6 +126,7 @@ visitsRouter.patch(
         ...(d.caseId !== undefined ? { caseId: d.caseId ?? null } : {}),
         ...(d.visitedBy !== undefined ? { visitedBy: d.visitedBy ?? null } : {}),
         ...(d.remarks !== undefined ? { remarks: d.remarks ?? null } : {}),
+        ...(d.photoKeys !== undefined ? { photoKeys: d.photoKeys } : {}),
       },
       include,
     });

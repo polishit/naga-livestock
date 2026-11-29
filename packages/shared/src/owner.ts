@@ -388,6 +388,8 @@ export const farmRegistrationSchema = z.object({
     .min(1, 'Add at least one kind of livestock')
     .max(SPECIES.length)
     .refine((l) => new Set(l.map((x) => x.species)).size === l.length, 'List each kind of livestock once'),
+  /** Geotag photos of the farm */
+  photoKeys,
 });
 export type FarmRegistrationInput = z.infer<typeof farmRegistrationSchema>;
 
@@ -503,7 +505,7 @@ export const activitySchema = z.object({
 });
 export type ActivityInput = z.infer<typeof activitySchema>;
 export const activityStatusSchema = z
-  .object({ status: z.enum(ACTIVITY_STATUSES), reason: optText(300) })
+  .object({ status: z.enum(ACTIVITY_STATUSES), reason: optText(300), photoKeys })
   .refine((d) => d.status !== 'CANCELLED' || !!d.reason, { path: ['reason'], message: 'Give the reason' });
 export const signupSchema = z.object({
   farmId: intField(1, 'Select a farm'),

@@ -43,6 +43,7 @@ import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useApi, useLookups } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
+import { GeoPhotoGallery } from '@/components/GeoPhotoPicker';
 import { DiseasePicker } from '@/components/livestock';
 import { BackButton } from '@/components/BackButton';
 import { ErrorBox, Loading } from '@/components/page';
@@ -481,6 +482,7 @@ interface FarmApp {
   lng: number | null;
   gpsAccuracy: number | null;
   livestock: { species: string; count: number }[];
+  photoKeys?: string[] | null;
   status: RegistrationStatus;
   returnReason: string | null;
   submittedAt: string;
@@ -847,6 +849,14 @@ function FarmDetail({
           </div>
         ) : (
           <p className="text-amber-800">No location given.</p>
+        )}
+        {!!f.photoKeys?.length && (
+          <div className="space-y-1.5">
+            <p className="text-[12px] font-semibold uppercase tracking-wide text-slate-500">
+              Geotag Photos from the Owner
+            </p>
+            <GeoPhotoGallery keys={f.photoKeys} farm={f} />
+          </div>
         )}
         {f.nearby.length > 0 && (
           <div className="mt-3">

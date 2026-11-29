@@ -266,6 +266,7 @@ export async function approveFarmRegistration(tx: Prisma.TransactionClient, regI
       address: reg.address,
       lat: reg.lat,
       lng: reg.lng,
+      photoKeys: reg.photoKeys ?? undefined,
     },
   });
   const farm = await tx.farm.update({

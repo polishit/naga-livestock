@@ -5,6 +5,7 @@ import {
   farmReassignSchema,
   farmUpdateSchema,
 } from '@livestock/shared';
+import { keysOf } from '../services/geoPhotos';
 import { prisma } from '../db';
 import { displayCode, logActivity, tempCode } from '../lib/activity';
 import { dateOnly, today, ymd } from '../lib/dates';
@@ -151,6 +152,7 @@ farmsRouter.get(
         pastureLat: farm.pastureLat,
         pastureLng: farm.pastureLng,
         remarks: farm.remarks,
+        photoKeys: keysOf(farm.photoKeys),
         archived: farm.archived,
         createdAt: farm.createdAt,
         owner: {
@@ -236,6 +238,7 @@ farmsRouter.post(
           lat: d.lat ?? null,
           lng: d.lng ?? null,
           remarks: d.remarks ?? null,
+          photoKeys: d.photoKeys?.length ? d.photoKeys : undefined,
         },
       });
       const f = await tx.farm.update({
@@ -280,6 +283,7 @@ farmsRouter.patch(
         'lng',
         'remarks',
       ] as const),
+      ...(d.photoKeys !== undefined ? { photoKeys: d.photoKeys } : {}),
     };
     checkPairs({ ...before, ...changes });
     const f = await prisma.farm.update({ where: { id }, data: changes });

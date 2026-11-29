@@ -16,6 +16,8 @@ export function useApi<T>(url: string | null, opts?: Omit<UseQueryOptions<T>, 'q
 }
 
 export interface Lookups {
+  /** Geotag photo rules from Settings */
+  geo?: { required: boolean; warnMeters: number };
   owners: { id: number; code: string; fullName: string; barangay: string; zone: string | null }[];
   farms: {
     id: number;

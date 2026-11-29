@@ -227,6 +227,7 @@ recordActionsRouter.patch(
           batch: d.batch ?? null,
           administeredBy: d.administeredBy ?? null,
           remarks: d.remarks ?? null,
+          ...(d.photoKeys !== undefined ? { photoKeys: d.photoKeys } : {}),
         },
       });
       // A changed date or vaccine changes which reminders are already fulfilled.

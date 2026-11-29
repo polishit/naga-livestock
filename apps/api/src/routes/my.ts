@@ -498,6 +498,7 @@ myRouter.post(
           lng: d.lng,
           gpsAccuracy: d.gpsAccuracy ?? null,
           livestock: d.livestock,
+          photoKeys: d.photoKeys.length ? d.photoKeys : undefined,
         },
       });
       return tx.farmRegistration.update({ where: { id: c.id }, data: { code: displayCode('REG', c.id) } });
@@ -535,6 +536,7 @@ myRouter.patch(
         lng: d.lng,
         gpsAccuracy: d.gpsAccuracy ?? null,
         livestock: d.livestock,
+        ...(d.photoKeys.length ? { photoKeys: d.photoKeys } : {}),
         status: 'PENDING',
         returnReason: null,
       },

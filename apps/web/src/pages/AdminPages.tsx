@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { useApi, useResetOnOpen, useSave } from '@/lib/hooks';
 import { err, useZodForm } from '@/components/forms';
 import { Loading, PageHeader } from '@/components/page';
-import { Button, Card, CardHeader, Field, Input } from '@/components/ui';
+import { Button, Card, CardHeader, Checkbox, Field, Input } from '@/components/ui';
 
 /** Download every record as one JSON file (admin). Retries once after refreshing an expired login. */
 async function downloadBackup() {
@@ -165,6 +165,30 @@ export function SettingsPage() {
               hint="Registrations and reports waiting longer are marked in red"
             >
               <Input type="number" min={1} {...form.register('reviewDays')} />
+            </Field>
+          </fieldset>
+        </Card>
+        <Card className="lg:col-span-2">
+          <CardHeader title="Geotag Photos" />
+          <fieldset disabled={!isAdmin} className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <Checkbox
+                label="Require a geotag photo for field visits, services and finished vaccination activities"
+                checked={!!form.watch('requireGeoPhoto')}
+                onChange={(c) => form.setValue('requireGeoPhoto', c as any, { shouldDirty: true })}
+              />
+              <p className="mt-1.5 text-[13px] text-slate-500">
+                Staff take the photo with the system's geotag camera (or choose a GPS Map Camera photo). The
+                location, barangay, date and time are printed on the photo and saved with the record. Turn
+                this off to make the photo optional.
+              </p>
+            </div>
+            <Field
+              label="Warn when a photo is farther than (m)"
+              error={err(e, 'geoPhotoWarnMeters')}
+              hint="From the farm's map pin. Saving is still allowed."
+            >
+              <Input type="number" min={50} {...form.register('geoPhotoWarnMeters')} />
             </Field>
           </fieldset>
         </Card>

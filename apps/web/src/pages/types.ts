@@ -98,6 +98,7 @@ export interface VaccinationRow {
   administeredBy: string | null;
   remarks: string | null;
   farmId: number;
+  photoKeys?: string[];
   farmName: string | null;
   barangay: string | null;
   reminderDone: boolean;

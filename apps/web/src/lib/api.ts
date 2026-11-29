@@ -98,7 +98,8 @@ export async function uploadFile(
   /** The owner app uploads through its own route */
   url = '/api/uploads',
 ): Promise<string> {
-  const small = await shrinkImage(file);
+  // Geotag photos are already sized by the camera and carry their location: keep them as they are.
+  const small = name.startsWith('geotag-') ? file : await shrinkImage(file);
   const fd = new FormData();
   fd.append('folder', folder);
   fd.append('file', small, small === file ? name : name.replace(/\.[^.]+$/, '') + '.jpg');

@@ -91,6 +91,7 @@ export function serializeVaccination(v: any) {
     batch: v.batch,
     administeredBy: v.administeredBy,
     remarks: v.remarks,
+    photoKeys: Array.isArray(v.photoKeys) ? v.photoKeys : [],
     farmId: v.farmId,
     farmName: v.farm?.name ?? null,
     barangay: v.farm?.barangay ?? null,
@@ -138,6 +139,7 @@ export function serializeVisit(v: any) {
     findings: v.findings,
     findingsLabel: VISIT_FINDING_LABELS[v.findings as VisitFinding] ?? v.findings,
     visitedBy: v.visitedBy,
+    photoKeys: Array.isArray(v.photoKeys) ? v.photoKeys : [],
     remarks: v.remarks,
   };
 }

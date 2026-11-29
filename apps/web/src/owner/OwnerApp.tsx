@@ -52,7 +52,8 @@ import { ErrorBox, Loading } from '@/components/page';
 import { Badge, Button, Field, Input, RequiredMark, Select, Textarea } from '@/components/ui';
 import { DiseaseMapLegend } from '@/components/DiseaseMapLegend';
 import type { MapCase, MapFarm, MapZone } from '@/components/DiseaseMap';
-import { LocateButton, Panel, RowLink, Screen, SectionTitle, big, useSubmit, when } from './kit';
+import { LocateButton, Panel, RowLink, Screen, SectionTitle, big, uploadAll, useSubmit, when } from './kit';
+import { GeoPhotoPicker } from '@/components/GeoPhotoPicker';
 import {
   AnnouncementsSection,
   MessagesScreen,
@@ -977,6 +978,7 @@ function FarmForm() {
   );
   const e = form.formState.errors;
   const [lineError, setLineError] = useState<string | null>(null);
+  const [farmPhotos, setFarmPhotos] = useState<File[]>([]);
 
   if (id && home.data && !reg) return <Navigate to="/app/farms" replace />;
 
@@ -984,7 +986,11 @@ function FarmForm() {
     async (v) => {
       const ok = await run(
         form,
-        () => (reg ? api.patch(`/api/my/registrations/${reg.id}`, v) : api.post('/api/my/farms', v)),
+        async () => {
+          const photoKeys = farmPhotos.length ? await uploadAll(farmPhotos, 'farm-photos') : [];
+          const body = { ...v, photoKeys };
+          return reg ? api.patch(`/api/my/registrations/${reg.id}`, body) : api.post('/api/my/farms', body);
+        },
         reg ? 'Sent again for review.' : 'Farm sent for review.',
       );
       if (ok) navigate('/app/farms');
@@ -1034,6 +1040,26 @@ function FarmForm() {
               void addr.lookup(f.lat, f.lng);
             }}
           />
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+            <p className="mb-2 text-[14px] text-slate-700">
+              Or take a geotag photo of the farm. Its location can set the pin, and the office sees the photo.
+            </p>
+            <GeoPhotoPicker
+              files={farmPhotos}
+              onFilesChange={setFarmPhotos}
+              title={`Farm · ${form.watch('name') || 'New farm'}`}
+              showSaved={false}
+              narrow
+              max={3}
+              useLocationLabel="Use for the Farm Pin"
+              onUseLocation={(p) => {
+                setPin({ lat: p.lat, lng: p.lng });
+                setAccuracy(p.acc);
+                form.clearErrors(['lat', 'lng']);
+                void addr.lookup(p.lat, p.lng);
+              }}
+            />
+          </div>
           <div className="isolate h-64 overflow-hidden rounded-xl border border-slate-200">
             <Suspense fallback={<Loading />}>
               <MapView

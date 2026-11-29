@@ -56,6 +56,15 @@
   .card {
     @apply rounded-xl border border-slate-200/80 bg-white shadow-card;
   }
+  /* Phones: a list of record cards is not boxed in a second card. */
+  @media (max-width: 639px) {
+    .card:has(> div > [data-record-cards]) {
+      @apply overflow-visible rounded-none border-0 bg-transparent shadow-none;
+    }
+    .card:has(> div > [data-record-cards]) > div > [role='search'] {
+      @apply rounded-xl border border-slate-200/80;
+    }
+  }
   .card-header {
     @apply flex min-h-[56px] flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5;
   }

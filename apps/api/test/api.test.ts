@@ -1921,6 +1921,108 @@ describe('CVO forms: laboratory submissions, cattle and carabao services, search
   });
 });
 
+describe('geotag photos', () => {
+  /** A tiny JPEG carrying the geotag the camera writes (comment segment "NAGAGEO:{json}"). */
+  const geoJpeg = (tag: object | null) => {
+    const parts = [Buffer.from([0xff, 0xd8])];
+    if (tag) {
+      const text = Buffer.from(`NAGAGEO:${JSON.stringify(tag)}`, 'utf8');
+      const len = Buffer.alloc(2);
+      len.writeUInt16BE(text.length + 2);
+      parts.push(Buffer.from([0xff, 0xfe]), len, text);
+    }
+    parts.push(Buffer.from([0xff, 0xd9]));
+    return Buffer.concat(parts);
+  };
+  const upload = async (tag: object | null) =>
+    (
+      await admin
+        .post('/api/uploads')
+        .field('folder', 'photos')
+        .attach('file', geoJpeg(tag), { filename: 'geotag-test.jpg', contentType: 'image/jpeg' })
+    ).body as { key: string; geo: boolean };
+
+  it('keeps where and when a photo was taken, with its distance from the farm', async () => {
+    const farm = await prisma.farm.findFirstOrThrow({ where: { lat: { not: null } } });
+    const up = await upload({
+      lat: Number(farm.lat) + 0.009,
+      lng: Number(farm.lng),
+      acc: 7.4,
+      at: '2026-11-28T01:14:00.000Z',
+      src: 'CAMERA',
+      ctx: 'Field Visit · Test',
+      farmId: farm.id,
+    });
+    expect(up.geo).toBe(true);
+    const [g] = (await admin.get(`/api/geo-photos?keys=${up.key}`)).body;
+    expect(g).toMatchObject({ key: up.key, accuracyM: 7, source: 'CAMERA', farmId: farm.id });
+    expect(g.distanceM).toBeGreaterThan(950);
+    expect(g.distanceM).toBeLessThan(1050);
+    // A photo without the camera's geotag (or with a broken one) has no location.
+    expect((await upload(null)).geo).toBe(false);
+    expect((await upload({ lat: 'x', lng: 1, src: 'CAMERA' })).geo).toBe(false);
+  });
+
+  it('field visits, services and finished activities need a geotag photo when Settings require it', async () => {
+    const settings = (await admin.get('/api/settings')).body;
+    expect((await admin.put('/api/settings').send({ ...settings, requireGeoPhoto: true })).status).toBe(200);
+    expect((await admin.get('/api/lookups')).body.geo).toMatchObject({ required: true });
+    const farm = await prisma.farm.findFirstOrThrow({ where: { archived: false, lat: { not: null } } });
+    const visit = { farmId: farm.id, date: isoDate(), purpose: 'ROUTINE', findings: 'NO_SIGNS' };
+    const none = await admin.post('/api/farm-visits').send(visit);
+    expect(none.status).toBe(400);
+    expect(none.body.fieldErrors.photoKeys[0]).toMatch(/Take a geotag photo/);
+    const plain = await upload(null);
+    const untagged = await admin.post('/api/farm-visits').send({ ...visit, photoKeys: [plain.key] });
+    expect(untagged.body.fieldErrors.photoKeys[0]).toMatch(/no location/);
+    const tagged = await upload({
+      lat: Number(farm.lat),
+      lng: Number(farm.lng),
+      src: 'GPS_APP',
+      farmId: farm.id,
+    });
+    const ok = await admin.post('/api/farm-visits').send({ ...visit, photoKeys: [tagged.key] });
+    expect(ok.status).toBe(201);
+    expect(ok.body.photoKeys).toEqual([tagged.key]);
+    // A service given during the visit uses the same photo.
+    const g = await prisma.populationGroup.findFirstOrThrow({
+      where: { farmId: farm.id, archived: false, count: { gt: 0 } },
+    });
+    const svc = {
+      farmId: farm.id,
+      target: 'GROUP',
+      groupId: g.id,
+      count: 1,
+      serviceType: 'CHECKUP',
+      date: isoDate(),
+    };
+    expect((await admin.post('/api/vaccinations').send(svc)).status).toBe(400);
+    const s2 = await admin.post('/api/vaccinations').send({ ...svc, photoKeys: [tagged.key] });
+    expect(s2.status).toBe(201);
+    // A vaccination activity is marked completed only with a photo of it.
+    const act = await prisma.vaccinationActivity.create({
+      data: {
+        code: `ACT-T${Date.now() % 100000}`,
+        title: 'Test drive',
+        species: 'All',
+        barangay: 'ALL',
+        date: new Date(),
+      },
+    });
+    expect((await admin.post(`/api/activities/${act.id}/status`).send({ status: 'COMPLETED' })).status).toBe(
+      400,
+    );
+    const done = await admin
+      .post(`/api/activities/${act.id}/status`)
+      .send({ status: 'COMPLETED', photoKeys: [tagged.key] });
+    expect(done.status).toBe(200);
+    expect(done.body.photoKeys).toEqual([tagged.key]);
+    // Turned off again: photos are optional.
+    await admin.put('/api/settings').send({ ...settings, requireGeoPhoto: false });
+    expect((await admin.post('/api/farm-visits').send(visit)).status).toBe(201);
+  });
+});
+
 describe('file storage in the database (used on Vercel)', () => {
   it('stores, reads back and replaces a file', async () => {
     const { DbStorage } = await import('../src/storage');

@@ -97,15 +97,19 @@ test('report a disease incident and move it through the surveillance stages', as
 });
 
 test('add a location to a case awaiting geotagging', async ({ page }) => {
-  await page.goto('/outbreak-map');
-  await page.getByRole('tab', { name: 'Open Reports' }).click();
-  await expect(page.getByText('1 without a map location')).toBeVisible();
-  await page.getByRole('button', { name: 'Add location' }).click();
+  // The dashboard points to the report without a map location.
+  await page.goto('/');
+  await expect(page.getByText('1 disease report(s) without a map location')).toBeVisible();
+  await page.goto('/cases');
+  await page.getByRole('cell', { name: 'CASE-0009' }).click();
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Add location' }).click();
   const d = dialog(page);
   await clickMap(page, d, 0.5, 0.5);
   await d.getByRole('button', { name: 'Save location' }).click();
   await expectToast(page, 'CASE-0009 location saved.');
-  await expect(page.getByText('All cases are geotagged.')).toBeVisible();
+  await page.goto('/');
+  await expect(page.getByText(/without a map location/)).toHaveCount(0);
 });
 
 test('radius analysis matches the outbreak figures', async ({ page }) => {

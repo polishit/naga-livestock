@@ -305,6 +305,8 @@ export const farmCreateSchema = z.object({
   lat: nullableNumber(-90, 90),
   lng: nullableNumber(-180, 180),
   remarks: optText(1000),
+  /** Geotag photos of the farm */
+  photoKeys,
 });
 export type FarmCreateInput = z.infer<typeof farmCreateSchema>;
 export const farmUpdateSchema = farmCreateSchema.partial();
@@ -663,6 +665,8 @@ export const vaccinationCreateSchema = z
     batch: optText(60),
     administeredBy: optText(120),
     remarks: optText(500),
+    /** Geotag photos taken when the service was given */
+    photoKeys,
   })
   .refine((v) => v.serviceType !== 'VACCINATION' || !!v.vaccine, {
     path: ['vaccine'],
@@ -709,6 +713,7 @@ export const vaccinationUpdateSchema = z
     batch: optText(60),
     administeredBy: optText(120),
     remarks: optText(500),
+    photoKeys,
   })
   .refine((v) => !v.nextDate || v.nextDate > (v.date ?? isoDate()), {
     path: ['nextDate'],
@@ -725,6 +730,8 @@ export const farmVisitCreateSchema = z.object({
   findings: z.enum(VISIT_FINDINGS).default('NO_SIGNS'),
   visitedBy: optText(120),
   remarks: optText(2000),
+  /** Geotag photos taken at the farm */
+  photoKeys,
 });
 export type FarmVisitCreateInput = z.infer<typeof farmVisitCreateSchema>;
 export const farmVisitUpdateSchema = farmVisitCreateSchema.omit({ farmId: true }).partial();
@@ -755,6 +762,10 @@ export const settingsSchema = z.object({
   popFlagMinHeads: intField(1, 'At least 1', 100000),
   /** Registrations and reports waiting longer than this many days are marked overdue */
   reviewDays: intField(1, 'At least 1', 60),
+  /** Field visits, services and finished vaccination activities need a geotag photo */
+  requireGeoPhoto: z.boolean().default(true),
+  /** Warn when a geotag photo is taken farther than this from the farm's pin */
+  geoPhotoWarnMeters: intField(50, 'At least 50 m', 20000).default(300),
 });
 export type SettingsInput = z.infer<typeof settingsSchema>;
 

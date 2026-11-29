@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, ChevronsUpDown, ChevronDown, ChevronUp, Search } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { isValidElement, useMemo, useState, type ReactNode } from 'react';
 import { cn, toTitle } from '@/lib/utils';
 import { EmptyState, Input, Spinner } from './ui';
 
@@ -11,7 +11,52 @@ export interface Column<T> {
   sort?: ((row: T) => string | number | null | undefined) | false;
   className?: string;
   headerClassName?: string;
+  /**
+   * Where the column goes on a phone card (chosen from the column key when not set):
+   * title, meta (top right), sub (line under the title), badge (chip row), field (label + value grid),
+   * wide (full-width note), actions (card footer) or hide.
+   */
+  mobile?: MobileSlot;
 }
+
+type MobileSlot = 'title' | 'meta' | 'sub' | 'badge' | 'field' | 'wide' | 'actions' | 'hide';
+
+const SUB_KEYS = ['ownerName', 'owner', 'barangay', 'farmName', 'farm', 'contact'];
+const BADGE_KEYS = [
+  'status',
+  'recordStatus',
+  'mapped',
+  'label',
+  'livestockRaised',
+  'stage',
+  'result',
+  'photos',
+  'role',
+];
+const WIDE_KEYS = ['remarks', 'notes', 'reason', 'symptoms'];
+
+/** Which part of a phone card a column fills. */
+function slotOf<T>(c: Column<T>, i: number, titleKey: string): MobileSlot {
+  if (c.mobile) return c.mobile;
+  if (c.key === titleKey) return 'title';
+  if (c.key === 'actions' || (c.header === '' && c.sort === false)) return 'actions';
+  if (i === 0) return 'meta';
+  if (SUB_KEYS.includes(c.key)) return 'sub';
+  if (BADGE_KEYS.includes(c.key)) return 'badge';
+  if (WIDE_KEYS.includes(c.key)) return 'wide';
+  return 'field';
+}
+
+const blank = (v: unknown): boolean =>
+  v == null ||
+  v === false ||
+  v === '' ||
+  v === '—' ||
+  // A muted dash such as <span className="text-slate-400">—</span>
+  (isValidElement(v) &&
+    typeof v.type === 'string' &&
+    (v.props as { children?: unknown }).children !== undefined &&
+    blank((v.props as { children?: unknown }).children));
 
 interface Props<T> {
   columns: Column<T>[];
@@ -135,7 +180,7 @@ export function DataTable<T>({
         </div>
       )}
       {/* Phones: each row becomes a compact card */}
-      <div className="sm:hidden">
+      <div className="sm:hidden" data-record-cards>
         {loading ? (
           <div className="py-10 text-center">
             <Spinner className="mx-auto" />
@@ -143,41 +188,101 @@ export function DataTable<T>({
         ) : visible.length === 0 ? (
           <EmptyState>{empty}</EmptyState>
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="space-y-3 py-3">
             {visible.map((row) => {
-              const titleCol = mobileTitle ? columns.find((c) => c.key === mobileTitle) : undefined;
-              const ordered = titleCol
-                ? [
-                    columns[0] === titleCol ? columns[1] : columns[0],
-                    titleCol,
-                    ...columns.filter(
-                      (c) => c !== titleCol && c !== (columns[0] === titleCol ? columns[1] : columns[0]),
-                    ),
-                  ]
-                : columns;
-              const [first, second, ...rest] = ordered;
-              const render = (c: Column<T>) => (c.cell ? c.cell(row) : ((row as any)[c.key] ?? '—'));
+              const titleKey = mobileTitle ?? columns[1]?.key ?? columns[0]?.key;
+              const slots = columns.map((c, i) => ({ c, slot: slotOf(c, i, titleKey) }));
+              const pick = (slot: MobileSlot) => slots.filter((x) => x.slot === slot).map((x) => x.c);
+              const raw = (c: Column<T>) => (row as any)[c.key];
+              const render = (c: Column<T>) => (c.cell ? c.cell(row) : (raw(c) ?? '—'));
+              // Empty values ("—") are left off the card so it shows only what is known.
+              const has = (c: Column<T>) => !blank(c.cell ? c.cell(row) : raw(c));
+              const title = pick('title')[0];
+              const meta = pick('meta').filter(has);
+              const sub = pick('sub').filter((c) => (c.key in (row as object) ? !blank(raw(c)) : true));
+              const badges = pick('badge');
+              const fields = pick('field').filter(has);
+              const wide = pick('wide').filter((c) => (c.key in (row as object) ? !blank(raw(c)) : true));
+              const actions = pick('actions');
               return (
                 <li
                   key={rowKey(row)}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
-                  className={cn('px-4 py-3.5', onRowClick && 'cursor-pointer active:bg-slate-50')}
+                  className={cn(
+                    'rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)]',
+                    onRowClick && 'cursor-pointer active:bg-slate-50',
+                  )}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 text-[15px] font-medium text-slate-900">
-                      {second ? render(second) : render(first)}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[16px] font-semibold leading-snug text-slate-900">
+                        {title ? render(title) : null}
+                      </div>
+                      {sub.length > 0 && (
+                        <p className="mt-0.5 text-[13.5px] leading-snug text-slate-500">
+                          {sub.map((c, i) => (
+                            <span key={c.key}>
+                              {i > 0 && <span aria-hidden> · </span>}
+                              {render(c)}
+                            </span>
+                          ))}
+                        </p>
+                      )}
                     </div>
-                    {second && <div className="shrink-0 text-[13px] text-slate-500">{render(first)}</div>}
+                    {meta.length > 0 && (
+                      <div className="flex shrink-0 items-center gap-1 pt-0.5 text-[12.5px] font-medium tabular-nums text-slate-500">
+                        {meta.map((c) => (
+                          <span key={c.key}>{render(c)}</span>
+                        ))}
+                        {onRowClick && <ChevronRight className="-mr-1 h-4 w-4 text-slate-300" aria-hidden />}
+                      </div>
+                    )}
                   </div>
-                  {rest.length > 0 && (
-                    <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[14px]">
-                      {rest.map((c) => (
-                        <div key={c.key} className="contents">
-                          <dt className="text-slate-500">{head(c.header)}</dt>
-                          <dd className="min-w-0 text-slate-800">{render(c)}</dd>
+                  {badges.length > 0 && (
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                      {badges.map((c) => (
+                        <span
+                          key={c.key}
+                          className="inline-flex"
+                          title={typeof c.header === 'string' ? toTitle(c.header) : undefined}
+                        >
+                          {render(c)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {fields.length > 0 && (
+                    <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-100 pt-3">
+                      {fields.map((c) => (
+                        <div key={c.key} className="min-w-0">
+                          <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                            {head(c.header)}
+                          </dt>
+                          <dd className="mt-0.5 min-w-0 break-words text-[14.5px] text-slate-800">
+                            {render(c)}
+                          </dd>
                         </div>
                       ))}
                     </dl>
+                  )}
+                  {wide.map((c) => (
+                    <div
+                      key={c.key}
+                      className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-[14px] text-slate-600"
+                    >
+                      <span className="sr-only">{head(c.header)}: </span>
+                      {render(c)}
+                    </div>
+                  ))}
+                  {actions.length > 0 && (
+                    <div
+                      className="mt-3 flex justify-end gap-1 border-t border-slate-100 pt-2"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {actions.map((c) => (
+                        <span key={c.key}>{render(c)}</span>
+                      ))}
+                    </div>
                   )}
                 </li>
               );

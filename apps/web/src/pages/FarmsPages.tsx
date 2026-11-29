@@ -33,6 +33,7 @@ import { printFarmProfile } from '@/lib/print';
 import { useApi } from '@/lib/hooks';
 import { qs } from '@/lib/utils';
 import { DataTable } from '@/components/DataTable';
+import { GeoPhotoGallery } from '@/components/GeoPhotoPicker';
 import { useLetterhead } from '@/components/ExportButtons';
 import { MapView } from '@/components/MapView';
 import { MoreMenu } from '@/components/MoreMenu';
@@ -251,6 +252,7 @@ interface FarmDetail {
     pastureArea: number | null;
     pastureLocation: string | null;
     remarks: string | null;
+    photoKeys?: string[];
     archived: boolean;
     createdAt: string;
     owner: { id: number; code: string; fullName: string; contact: string | null; barangay?: string };
@@ -363,6 +365,8 @@ export function FarmDetailPage() {
   };
 
   // Field visits and services on one timeline, newest first.
+  // Services given during a visit share its photos: show them once, with the visit.
+  const visitPhotos = new Set(data.visits.flatMap((v) => v.photoKeys ?? []));
   const activity = [
     ...data.visits.map((v) => ({
       key: `v${v.id}`,
@@ -377,6 +381,7 @@ export function FarmDetailPage() {
             .filter(Boolean)
             .join(' · ')}
           {v.remarks && <div className="text-slate-500">{v.remarks}</div>}
+          {!!v.photoKeys?.length && <GeoPhotoGallery keys={v.photoKeys} farm={f} className="mt-2" />}
         </>
       ),
       actions: editable ? (
@@ -409,13 +414,24 @@ export function FarmDetailPage() {
           </>
         ),
         tag: undefined,
-        body: [
-          s.vaccine,
-          s.administeredBy && `By ${s.administeredBy}`,
-          s.nextDate && `Next: ${fmtDate(s.nextDate)}`,
-        ]
-          .filter(Boolean)
-          .join(' · '),
+        body: (
+          <>
+            {[
+              s.vaccine,
+              s.administeredBy && `By ${s.administeredBy}`,
+              s.nextDate && `Next: ${fmtDate(s.nextDate)}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            {(s.photoKeys ?? []).some((k) => !visitPhotos.has(k)) && (
+              <GeoPhotoGallery
+                keys={(s.photoKeys ?? []).filter((k) => !visitPhotos.has(k))}
+                farm={f}
+                className="mt-2"
+              />
+            )}
+          </>
+        ),
         actions: editable ? (
           <Button size="xs" variant="ghost" onClick={() => setEditService(s)}>
             Edit
@@ -524,6 +540,14 @@ export function FarmDetailPage() {
                     ['Remarks', f.remarks],
                   ]}
                 />
+                {!!f.photoKeys?.length && (
+                  <div className="mt-4 border-t border-slate-100 pt-4">
+                    <p className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-slate-500">
+                      Geotag Photos
+                    </p>
+                    <GeoPhotoGallery keys={f.photoKeys} farm={f} />
+                  </div>
+                )}
               </div>
             </Card>
             <div className="space-y-4">
