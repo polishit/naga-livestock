@@ -20,6 +20,11 @@ export const DEFAULT_SETTINGS: SettingsInput = {
   reviewDays: 3,
   requireGeoPhoto: true,
   geoPhotoWarnMeters: 300,
+  siteVisitHours: 24,
+  zoneVisitDays: 7,
+  liftDays: {},
+  liftDaysDefault: 28,
+  negativeCloseDays: 14,
 };
 
 export async function getSettings(): Promise<SettingsInput> {

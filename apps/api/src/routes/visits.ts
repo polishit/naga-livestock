@@ -14,6 +14,7 @@ import { displayCode, logActivity, tempCode } from '../lib/activity';
 import { assertNotFuture, dateOnly, today } from '../lib/dates';
 import { ah, badRequest, idParam, notFound, parse, qstr } from '../lib/http';
 import { requireGeoPhoto } from '../services/geoPhotos';
+import { openCaseFromSickVisit } from '../services/outbreak';
 import { serializeVisit } from './serializers';
 
 /** Field visits: the office's main field activity (masterlist updates, deworming, check-ups, monitoring). */
@@ -104,7 +105,11 @@ visitsRouter.post(
       );
       return saved;
     });
-    res.status(201).json(serializeVisit(v));
+    // Sick animals at a farm being monitored: a suspected case opens by itself, linked to the first.
+    const opened = v.findings === 'SICK_ANIMALS' ? await openCaseFromSickVisit(v, req.user?.name) : null;
+    res
+      .status(201)
+      .json({ ...serializeVisit(v), openedCase: opened ? { id: opened.id, code: opened.code } : null });
   }),
 );
 
@@ -131,7 +136,11 @@ visitsRouter.patch(
       include,
     });
     await logActivity('farm', v.farmId, 'visit-edited', `Field visit ${v.code} edited`, req.user?.name);
-    res.json(serializeVisit(v));
+    const opened =
+      v.findings === 'SICK_ANIMALS' && before.findings !== 'SICK_ANIMALS'
+        ? await openCaseFromSickVisit(v, req.user?.name)
+        : null;
+    res.json({ ...serializeVisit(v), openedCase: opened ? { id: opened.id, code: opened.code } : null });
   }),
 );
 

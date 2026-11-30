@@ -1263,6 +1263,9 @@ radiusRouter.get(
       farms: r.farms,
       totals: r.totals,
       excluded: r.excluded,
+      zone: 'zone' in r ? r.zone : null,
+      atRisk: 'atRisk' in r ? r.atRisk : [],
+      otherSpecies: 'otherSpecies' in r ? r.otherSpecies : 0,
     });
   }),
 );

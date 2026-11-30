@@ -1285,6 +1285,17 @@ async function main() {
           location: 'Ground Zero Piggery pens and access road',
           remarks: 'Lime and disinfectant; repeated after 7 days.',
         },
+        {
+          type: 'DA_COORDINATION',
+          on: 3,
+          remarks: 'Reported to DA Regional Field Office V; ASF protocol followed.',
+        },
+        {
+          type: 'SURVEILLANCE_VISIT',
+          on: 14,
+          location: 'Farms within 1 km',
+          remarks: 'Nearby piggeries checked; no new sick pigs.',
+        },
       ],
     },
     {
@@ -2112,9 +2123,35 @@ async function main() {
     },
   });
 
+  /* CASE-0001 is a confirmed ASF case: like every confirmed case, it has its monitoring zone. */
+  {
+    const gz = await prisma.diseaseCase.findFirstOrThrow({ where: { code: 'CASE-0001' } });
+    const z = await prisma.monitoringZone.create({
+      data: {
+        code: 'ZONE-TMP',
+        caseId: gz.id,
+        disease: gz.disease,
+        barangay: gz.barangay,
+        lat: gz.lat!,
+        lng: gz.lng!,
+        radiusM: 1000,
+        guidance:
+          'Check your animals every day. Do not move, sell or slaughter animals from your farm without asking the City Veterinary Office.',
+        createdBy: 'System (automatic)',
+        createdAt: new Date('2026-09-02T01:00:00Z'),
+      },
+    });
+    await prisma.monitoringZone.update({
+      where: { id: z.id },
+      data: { code: `ZONE-${String(z.id).padStart(4, '0')}` },
+    });
+  }
+
   /* Tests enter visits and services without a camera: geotag photos are optional here
      (the "geotag photos" test turns the rule on). */
   await prisma.setting.create({ data: { key: 'requireGeoPhoto', value: 'false' } });
+  // Seeded negative cases stay open (the "outbreak follow-up" test closes one by itself).
+  await prisma.setting.create({ data: { key: 'negativeCloseDays', value: '365' } });
 
   /* this year's vaccination targets (Reports & Analytics) */
   const year = new Date().getFullYear();

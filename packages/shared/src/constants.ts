@@ -807,3 +807,68 @@ export const STAFF_POSITIONS = [
   'Encoder / Clerk',
   'Administrative Aide',
 ] as const;
+
+/* ---------- outbreak follow-up ---------- */
+
+/**
+ * Usual waiting period (days without new sick farms or cases) before a monitoring zone can be
+ * lifted. Each can be changed in Settings; diseases not listed use the default (28 days).
+ */
+export const DEFAULT_LIFT_DAYS: Record<string, number> = {
+  'African Swine Fever (ASF)': 40,
+  'Foot and Mouth Disease (FMD)': 21,
+  'Avian Influenza (Bird Flu)': 21,
+};
+export function liftDaysFor(
+  disease: string,
+  s?: { liftDays?: Record<string, number> | null; liftDaysDefault?: number | null } | null,
+) {
+  return s?.liftDays?.[disease] ?? DEFAULT_LIFT_DAYS[disease] ?? s?.liftDaysDefault ?? 28;
+}
+
+/** The standard response steps for a confirmed case, as a checklist on the case. */
+export const RESPONSE_PLANS: Record<string, readonly ResponseType[]> = {
+  'African Swine Fever (ASF)': [
+    'OWNER_NOTIFICATION',
+    'QUARANTINE',
+    'MOVEMENT_RESTRICTION',
+    'ASF_CHECKPOINT',
+    'CULLING_DEPOPULATION',
+    'DISINFECTION',
+    'SURVEILLANCE_VISIT',
+    'DA_COORDINATION',
+  ],
+  'Foot and Mouth Disease (FMD)': [
+    'OWNER_NOTIFICATION',
+    'QUARANTINE',
+    'MOVEMENT_RESTRICTION',
+    'DISINFECTION',
+    'SURVEILLANCE_VISIT',
+    'DA_COORDINATION',
+  ],
+  'Avian Influenza (Bird Flu)': [
+    'OWNER_NOTIFICATION',
+    'QUARANTINE',
+    'CULLING_DEPOPULATION',
+    'DISINFECTION',
+    'SURVEILLANCE_VISIT',
+    'DA_COORDINATION',
+  ],
+};
+export const DEFAULT_RESPONSE_PLAN: readonly ResponseType[] = [
+  'OWNER_NOTIFICATION',
+  'QUARANTINE',
+  'DISINFECTION',
+  'FARMER_EDUCATION',
+  'SURVEILLANCE_VISIT',
+];
+export const responsePlanFor = (disease: string) => RESPONSE_PLANS[disease] ?? DEFAULT_RESPONSE_PLAN;
+
+/** A farm's place in the follow-up of a monitoring zone */
+export const ZONE_FARM_STATUSES = ['TO_VISIT', 'CLEAR', 'SICK'] as const;
+export type ZoneFarmStatus = (typeof ZONE_FARM_STATUSES)[number];
+export const ZONE_FARM_STATUS_LABELS: Record<ZoneFarmStatus, string> = {
+  TO_VISIT: 'To visit',
+  CLEAR: 'Clear',
+  SICK: 'Sick animals',
+};

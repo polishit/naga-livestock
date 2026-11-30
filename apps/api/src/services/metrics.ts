@@ -3,6 +3,7 @@
  * figures from these functions so every screen agrees.
  */
 import {
+  type ZoneFarmStatus,
   livestockRaised,
   CASE_STATUS_LABELS,
   CASE_STATUSES,
@@ -19,6 +20,7 @@ import {
 import { prisma } from '../db';
 import { today, ymd } from '../lib/dates';
 import { getSettings } from './settings';
+import { zoneProgress } from './outbreak';
 
 export interface Filters {
   barangay?: string;
@@ -491,20 +493,52 @@ export async function radiusAnalysis(caseId: number, radiusMeters?: number) {
   const species = new Map<string, number>();
   for (const r of rows)
     for (const s of r.species) species.set(s.species, (species.get(s.species) ?? 0) + s.count);
+  // With an active monitoring zone, each farm has a visit-by date and the owners' answers count too.
+  const zone = await prisma.monitoringZone.findFirst({ where: { caseId: c.id, status: 'ACTIVE' } });
+  const progress = zone ? await zoneProgress(zone, settings) : null;
+  const byFarm = new Map((progress?.farms ?? []).map((f) => [f.farmId, f]));
+  const followUp = rows.map((r) => {
+    const p = byFarm.get(r.id);
+    const fallback: ZoneFarmStatus =
+      r.monitoring === 'SICK_ANIMALS' ? 'SICK' : r.monitoring === 'NO_SIGNS' ? 'CLEAR' : 'TO_VISIT';
+    return {
+      ...r,
+      followUp: r.role === 'Ground-zero farm' ? null : (p?.status ?? fallback),
+      checkedBy: p?.checkedBy ?? (r.monitoredAt ? 'VISIT' : null),
+      checkedAt: p?.checkedAt ?? r.monitoredAt,
+      visitBy: p?.visitBy ?? null,
+      overdue: p?.overdue ?? false,
+    };
+  });
   return {
+    zone: progress
+      ? {
+          id: zone!.id,
+          code: zone!.code,
+          radiusM: zone!.radiusM,
+          visitBy: progress.visitBy,
+          liftDays: progress.liftDays,
+          lastEvent: progress.lastEvent,
+          readyOn: progress.readyOn,
+          ready: progress.ready,
+          daysLeft: progress.daysLeft,
+        }
+      : null,
     case: c,
     radius,
     geocoded: true as const,
     center: { lat: c.lat, lng: c.lng },
-    farms: rows,
+    farms: followUp,
     totals: {
       farms: rows.length,
       nearby: rows.filter((r) => r.role !== 'Ground-zero farm').length,
       groundZero: rows.some((r) => r.role === 'Ground-zero farm') ? 1 : 0,
       livestock: rows.reduce((a, r) => a + r.total, 0),
       owners: new Set(rows.map((r) => r.ownerId)).size,
-      notVisited: rows.filter((r) => r.role !== 'Ground-zero farm' && r.monitoring === 'NOT_VISITED').length,
-      sick: rows.filter((r) => r.monitoring === 'SICK_ANIMALS').length,
+      notVisited: followUp.filter((r) => r.followUp === 'TO_VISIT').length,
+      clear: followUp.filter((r) => r.followUp === 'CLEAR').length,
+      sick: followUp.filter((r) => r.followUp === 'SICK').length,
+      overdue: followUp.filter((r) => r.overdue).length,
       species: [...species.entries()]
         .map(([s, count]) => ({ species: s, count }))
         .sort((a, b) => b.count - a.count),

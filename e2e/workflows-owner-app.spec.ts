@@ -265,8 +265,8 @@ test('the owner reports sick pigs; the office validates, confirms and alerts; th
   // One step: the positive result set the monitoring zone and alerted the owners nearby.
   await page.getByRole('link', { name: /Monitoring zone ZONE-\d+ \(active\)/i }).click();
   // Farms & Zones shows the zone with the farms inside it and their alerts.
-  await expect(page.getByText(/Monitoring zone ZONE-\d+ · /)).toBeVisible();
-  await expect(page.getByText(/farm\(s\) inside · /).first()).toBeVisible();
+  await expect(page.getByText(/ZONE-\d+ · .* monitoring zone/)).toBeVisible();
+  await expect(page.getByText(/farm\(s\) to follow/).first()).toBeVisible();
   await shot(page, 'zones');
 
   // Back on the phone: the stage, the result and the message from the office.

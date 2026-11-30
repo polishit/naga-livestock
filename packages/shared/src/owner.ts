@@ -436,6 +436,11 @@ export const diseaseReportSchema = z
       (v) => (v == null || v === '' ? undefined : Number(v)),
       z.number().min(0).optional(),
     ),
+    /** Sent from a monitoring-zone alert ("Some are sick") */
+    zoneId: z.preprocess(
+      (v) => (v == null || v === '' ? undefined : Number(v)),
+      z.number().int().positive().optional(),
+    ),
   })
   .refine((d) => d.deaths <= d.affected, {
     path: ['deaths'],
@@ -593,3 +598,9 @@ export const ownerMessageSchema = z
   .refine((d) => !!d.text || d.photoKeys.length > 0, { path: ['text'], message: 'Write a message' });
 
 export const notifPrefsSchema = z.object({ muted: z.array(z.enum(OPTIONAL_NOTIFICATION_TYPES)).default([]) });
+
+/** The owner's answer for a farm inside a monitoring zone. */
+export const zoneCheckSchema = z.object({
+  farmId: z.coerce.number().int().positive(),
+  status: z.enum(['OK', 'SICK']),
+});

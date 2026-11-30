@@ -999,3 +999,19 @@ model GeoPhoto {
 
   @@index([farmId])
 }
+
+/// An owner's answer to "How are your animals?" for a farm inside a monitoring zone.
+model ZoneCheck {
+  id        Int      @id @default(autoincrement())
+  zoneId    Int
+  farmId    Int
+  ownerId   Int
+  /// OK (no sick animals) or SICK (the owner then sends a sick-animal report)
+  status    String   @db.VarChar(10)
+  /// The owner's sick-animal report, when status is SICK
+  reportId  Int?
+  createdAt DateTime @default(now())
+
+  @@index([zoneId])
+  @@index([farmId])
+}

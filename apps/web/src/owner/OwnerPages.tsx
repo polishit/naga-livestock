@@ -20,7 +20,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useWatch } from 'react-hook-form';
-import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import { NavLink, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   BARANGAYS,
   ID_TYPES,
@@ -185,9 +185,12 @@ function ReportList() {
 function ReportForm() {
   const navigate = useNavigate();
   const home = useHome();
+  // From a monitoring-area alert ("Some are sick"): the farm is chosen and the answer is recorded.
+  const [params] = useSearchParams();
+  const fromZone = Number(params.get('zone')) || undefined;
   const farms = (home.data?.farms ?? []).filter((f) => f.status === 'VERIFIED');
   const form = useZodForm(diseaseReportSchema, {
-    farmId: '',
+    farmId: params.get('farm') ?? '',
     species: '',
     signs: [],
     symptoms: '',
@@ -247,6 +250,7 @@ function ReportForm() {
               const photoKeys = await uploadAll(files, 'reports');
               const r = await api.post<{ id: number }>('/api/my/reports', {
                 ...v,
+                zoneId: fromZone,
                 photoKeys,
                 ...(fix ? { lat: fix.lat, lng: fix.lng, gpsAccuracy: fix.accuracy } : {}),
               });

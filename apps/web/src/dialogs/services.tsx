@@ -828,10 +828,19 @@ export function FarmVisitDialog({
             `${serviceEntries.length} service record${serviceEntries.length > 1 ? 's' : ''} added`,
         ].filter(Boolean);
         if (queued) toast.info('Saved offline — it will sync automatically when you are back online.');
-        else
+        else {
           toast.success(
             `Field visit ${(res as { code: string }).code} recorded${extra.length ? ` (${extra.join(', ')})` : ''}.`,
           );
+          // Sick animals at a farm being monitored: the system opened a suspected case.
+          const opened = (res as { openedCase?: { id: number; code: string } | null }).openedCase;
+          if (opened)
+            toast.warning(`Sick animals found: ${opened.code} was opened as a suspected case.`, {
+              description: 'It is linked to the first case. Add the details on its Steps tab.',
+              action: { label: 'Open', onClick: () => window.location.assign(`/cases/${opened.id}`) },
+              duration: 12000,
+            });
+        }
       }
       qc.invalidateQueries();
       close();
@@ -950,8 +959,8 @@ export function FarmVisitDialog({
           </Field>
           {v.findings === 'SICK_ANIMALS' && !editing && (
             <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[14px] text-amber-800 sm:col-span-2 lg:col-span-4">
-              Sick animals found: after saving, file an incident report under Disease Surveillance so the case
-              can be monitored.
+              Sick animals found: if this farm is inside a monitoring zone (or the visit is for a case), a
+              suspected case opens by itself when you save. Otherwise, file a disease report afterwards.
             </p>
           )}
         </FormSection>

@@ -1,16 +1,14 @@
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
   FileText,
-  Info,
   Pause,
   Pencil,
-  PhoneCall,
   Play,
   Plus,
   Radar,
-  Smartphone,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -22,6 +20,8 @@ import {
   LIVESTOCK_RAISED,
   MONITORED_DISEASES,
   SPECIES,
+  SPECIES_COLORS,
+  type Species,
   addMonths,
   caseMarkerKind,
   distanceMeters,
@@ -35,13 +35,12 @@ import {
 import { useAuth } from '@/lib/auth';
 import { useApi, useBarangayShapes } from '@/lib/hooks';
 import { cn, qs } from '@/lib/utils';
-import { DataTable } from '@/components/DataTable';
 import { ExportButtons } from '@/components/ExportButtons';
-import { MapView } from '@/components/MapView';
+import { HEAD_SIZES, MapView } from '@/components/MapView';
 import { RadiusSelect } from '@/components/RadiusSelect';
 import { ErrorBox, FilterField, FilterSelect, MoreFilters, PageHeader, StatCard } from '@/components/page';
 import { LiftZoneDialog, ZoneDialog, type Zone } from './OutreachPages';
-import { CaseLegend, CaseStatusBadge, MapLegend, SpeciesChip } from '@/components/status';
+import { CaseLegend, CaseStatusBadge, SpeciesChip } from '@/components/status';
 import { Badge, Button, Card, CardHeader, Checkbox, Input, Tabs } from '@/components/ui';
 import {} from '@/dialogs/surveillance';
 import { FarmVisitLauncher } from '@/dialogs/services';
@@ -49,14 +48,6 @@ import { LastVisit, RaisedBadge } from '@/components/livestock';
 import type { CaseRow, FarmSummary, RadiusResult } from './types';
 
 /* ---------------- Livestock Map ---------------- */
-
-/** Monitoring colours used on the map and in the "farms to monitor" list. */
-const MONITOR_RING = { NOT_VISITED: '#f59e0b', NO_SIGNS: '#16a34a', SICK_ANIMALS: '#dc2626' } as const;
-const MONITOR_LABEL = {
-  NOT_VISITED: 'Not yet visited',
-  NO_SIGNS: 'Visited — no signs',
-  SICK_ANIMALS: 'Sick animals found',
-} as const;
 
 /**
  * Livestock Map: every farm on the map, the barangays shaded by livestock population, and a side
@@ -105,39 +96,145 @@ function useLivestockMap(species: string, raised: string) {
       ),
     );
   };
-  return { farms, shapes, stats, headOf, matches, popMax, popBreaks, popColour, popFill };
+  // Farms with an open disease case get a red ring; active monitoring zones are drawn as circles.
+  const { data: zones } = useApi<Zone[]>('/api/zones');
+  const caseFarms = useMemo(
+    () => new Set((cases ?? []).filter((c) => !c.closed && !c.voided).map((c) => c.farmId)),
+    [cases],
+  );
+  const zoneCircles = (zones ?? [])
+    .filter((z) => z.status === 'ACTIVE')
+    .map((z) => ({ lat: z.lat, lng: z.lng, radius: z.radiusM, dashed: true }));
+  /** The farms as Livestock Map dots (colour = main livestock, size = heads). */
+  const dots = (list: FarmSummary[]) =>
+    list.map((f) => ({ ...f, total: headOf(f), bySize: true, alert: caseFarms.has(f.id) }));
+  return {
+    farms,
+    shapes,
+    stats,
+    headOf,
+    matches,
+    popMax,
+    popBreaks,
+    popColour,
+    popFill,
+    dots,
+    zoneCircles,
+    caseFarms,
+  };
 }
 
-/** The colour key of the Livestock Map. */
+/** The main livestock of a farm (most heads). */
+const mainSpecies = (f: FarmSummary) =>
+  [...f.species].sort((a, b) => b.count - a.count)[0]?.species as Species | undefined;
+
+/**
+ * The key of the Livestock Map: what the dot colours, dot sizes, red rings, dashed circles and
+ * barangay shading mean. Folded on phones (tap to open), open on wider screens.
+ */
 function LivestockLegend({
   shade,
   popBreaks,
   popColour,
+  farms,
+  zones,
+  alerts,
 }: {
   shade: boolean;
   popBreaks: [number, number][];
   popColour: (k: number) => string;
+  farms: FarmSummary[];
+  zones: number;
+  alerts: number;
 }) {
+  const [open, setOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 640);
+  const present = SPECIES.filter((sp) => farms.some((f) => mainSpecies(f) === sp));
   return (
-    <MapLegend>
-      <span className="inline-flex items-center gap-1">
-        <span className="h-3 w-3 rounded-full bg-emerald-600" /> Farm
-      </span>
-      {shade && (
-        <>
-          <span className="font-medium">Livestock (head):</span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-3 w-4 rounded-sm" style={{ background: ZERO_FILL }} /> 0
-          </span>
-          {popBreaks.map(([lo, hi], k) => (
-            <span key={k} className="inline-flex items-center gap-1">
-              <span className="h-3 w-4 rounded-sm" style={{ background: popColour(k) }} />
-              {lo === hi ? fmtNumber(lo) : `${fmtNumber(lo)}–${fmtNumber(hi)}`}
-            </span>
-          ))}
-        </>
+    <div
+      role="group"
+      aria-label="Map legend"
+      className="mb-2 rounded-xl border border-slate-200 bg-white text-[12.5px] text-slate-700"
+    >
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
+      >
+        <span className="text-[12px] font-semibold uppercase tracking-wide text-slate-500">Map Legend</span>
+        <ChevronDown className={cn('h-4 w-4 text-slate-400 transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div className="grid gap-3 border-t border-slate-100 px-3 py-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <p className="mb-1 font-semibold text-slate-600">Dot colour: main livestock</p>
+            <div className="flex flex-wrap gap-x-3 gap-y-1">
+              {(present.length ? present : SPECIES.slice(0, 4)).map((sp) => (
+                <span key={sp} className="inline-flex items-center gap-1">
+                  <span
+                    className="h-3 w-3 rounded-full border-2 border-white shadow"
+                    style={{ background: SPECIES_COLORS[sp] }}
+                  />
+                  {sp}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="mb-1 font-semibold text-slate-600">Dot size: number of heads</p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {HEAD_SIZES.map((h) => (
+                <span key={h.label} className="inline-flex items-center gap-1">
+                  <span
+                    className="rounded-full bg-slate-500"
+                    style={{ width: h.px * 0.8, height: h.px * 0.8 }}
+                  />
+                  {h.label}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="mb-1 font-semibold text-slate-600">Disease</p>
+            <div className="flex flex-wrap gap-x-3 gap-y-1">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-3 w-3 rounded-full bg-slate-400 shadow-[0_0_0_2px_#dc2626]" /> Open case on
+                the farm
+                {alerts ? ` (${alerts})` : ''}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-3 w-4 rounded-full border-2 border-dashed border-red-600 bg-red-50" />{' '}
+                Monitoring zone
+                {zones ? ` (${zones})` : ''}
+              </span>
+            </div>
+          </div>
+          {shade && (
+            <div>
+              <p className="mb-1 font-semibold text-slate-600">Barangay shading: livestock heads</p>
+              <div className="flex items-center gap-1">
+                <span className="text-slate-500">Fewer</span>
+                <span className="h-3 w-4 rounded-sm" style={{ background: ZERO_FILL }} title="0" />
+                {popBreaks.map(([lo, hi], k) => (
+                  <span
+                    key={k}
+                    className="h-3 w-4 rounded-sm"
+                    style={{ background: popColour(k) }}
+                    title={lo === hi ? fmtNumber(lo) : `${fmtNumber(lo)}–${fmtNumber(hi)}`}
+                  />
+                ))}
+                <span className="text-slate-500">More</span>
+              </div>
+              {popBreaks.length > 0 && (
+                <p className="mt-0.5 text-[11.5px] text-slate-500">
+                  0 to {fmtNumber(popBreaks[popBreaks.length - 1][1])} heads per barangay
+                </p>
+              )}
+            </div>
+          )}
+        </div>
       )}
-    </MapLegend>
+    </div>
   );
 }
 
@@ -155,17 +252,34 @@ export function LivestockMapView({
   className?: string;
 }) {
   const navigate = useNavigate();
-  const { farms, shapes, stats, matches, popMax, popBreaks, popColour, popFill } = useLivestockMap(
-    species,
-    '',
-  );
+  const {
+    farms,
+    shapes,
+    stats,
+    matches,
+    popMax,
+    popBreaks,
+    popColour,
+    popFill,
+    dots,
+    zoneCircles,
+    caseFarms,
+  } = useLivestockMap(species, '');
   const shown = (farms ?? []).filter((f) => f.mapped && matches(f) && (!barangay || f.barangay === barangay));
   return (
     <div>
-      <LivestockLegend shade popBreaks={popBreaks} popColour={popColour} />
+      <LivestockLegend
+        shade
+        popBreaks={popBreaks}
+        popColour={popColour}
+        farms={shown}
+        zones={zoneCircles.length}
+        alerts={shown.filter((f) => caseFarms.has(f.id)).length}
+      />
       <MapView
         className={className}
-        farms={shown}
+        farms={dots(shown)}
+        circles={zoneCircles}
         areas={
           shapes
             ? {
@@ -197,10 +311,20 @@ export function GisMapPage() {
   const [panel, setPanel] = useState<'barangays' | 'farms'>('barangays');
   const [selFarmId, setSelFarmId] = useState<number | null>(null);
   const [visitFarm, setVisitFarm] = useState<number | null>(null);
-  const { farms, shapes, stats, headOf, matches, popMax, popBreaks, popColour, popFill } = useLivestockMap(
-    species,
-    raised,
-  );
+  const {
+    farms,
+    shapes,
+    stats,
+    headOf,
+    matches,
+    popMax,
+    popBreaks,
+    popColour,
+    popFill,
+    dots,
+    zoneCircles,
+    caseFarms,
+  } = useLivestockMap(species, raised);
   const shownFarms = useMemo(
     () =>
       (farms ?? [])
@@ -268,10 +392,18 @@ export function GisMapPage() {
       </Card>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_360px]">
         <div>
-          <LivestockLegend shade={shade} popBreaks={popBreaks} popColour={popColour} />
+          <LivestockLegend
+            shade={shade}
+            popBreaks={popBreaks}
+            popColour={popColour}
+            farms={shownFarms}
+            zones={zoneCircles.length}
+            alerts={shownFarms.filter((f) => caseFarms.has(f.id)).length}
+          />
           <MapView
             className="h-[440px] lg:h-[620px]"
-            farms={shownFarms.map((f) => ({ ...f, selected: selFarm?.id === f.id }))}
+            farms={dots(shownFarms).map((f) => ({ ...f, selected: selFarm?.id === f.id }))}
+            circles={zoneCircles}
             areas={
               shapes
                 ? {
@@ -1002,6 +1134,18 @@ function classBreaks(max: number) {
  * whether each was visited. The same view sets the case's monitoring zone (owners inside are
  * alerted), changes its radius, or lifts it; once a zone is set, each farm shows its alert.
  */
+/** Follow-up of the farms in a monitoring zone: colours, labels and the list tabs. */
+const FOLLOW_RING = { TO_VISIT: '#f59e0b', CLEAR: '#16a34a', SICK: '#dc2626' } as const;
+const FOLLOW_LABEL = { TO_VISIT: 'To visit', CLEAR: 'Clear', SICK: 'Sick animals' } as const;
+const FOLLOW_TABS = ['TO_VISIT', 'SICK', 'CLEAR', 'ALL'] as const;
+type FollowTab = (typeof FOLLOW_TABS)[number];
+const FOLLOW_TAB_LABEL: Record<FollowTab, string> = {
+  TO_VISIT: 'To Visit',
+  SICK: 'Sick',
+  CLEAR: 'Clear',
+  ALL: 'All',
+};
+
 export function FarmsAndZones() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -1026,9 +1170,7 @@ export function FarmsAndZones() {
   const [radiusPick, setRadiusPick] = useState<number | null>(Number(params.get('radius')) || null);
   const radius = radiusPick ?? zone?.radiusM ?? 1000;
   const [bq, setBq] = useState('');
-  const [bBarangay, setBBarangay] = useState('');
-  const [bSpecies, setBSpecies] = useState('');
-  const [monitor, setMonitor] = useState('');
+  const [tab, setTab] = useState<FollowTab>((params.get('tab') as FollowTab) || 'TO_VISIT');
   const [visitFarm, setVisitFarm] = useState<number | null>(null);
   const [zoneDlg, setZoneDlg] = useState<null | 'new' | 'edit'>(null);
   const [lifting, setLifting] = useState(false);
@@ -1053,43 +1195,23 @@ export function FarmsAndZones() {
   const canZone = !!theCase && theCase.status === 'POSITIVE' && !theCase.closed;
   // The list is of farms to monitor: the ground-zero farm (where the case is) is left out.
   const groundZeroFarm = data?.farms.find((f) => f.role === 'Ground-zero farm');
-  const rows = (data?.farms ?? []).filter(
-    (f) =>
-      f.role !== 'Ground-zero farm' &&
-      (!bq || `${f.name} ${f.ownerName} ${f.ownerContact ?? ''}`.toLowerCase().includes(bq.toLowerCase())) &&
-      (!bBarangay || f.barangay === bBarangay) &&
-      (!bSpecies || f.species.some((s) => s.species === bSpecies)) &&
-      (!monitor || f.monitoring === monitor),
+
+  const t = data?.totals;
+  const farmsOf = (k: FollowTab) =>
+    (data?.farms ?? []).filter((f) => f.role !== 'Ground-zero farm' && (k === 'ALL' || f.followUp === k));
+  const shown = farmsOf(tab).filter(
+    (f) => !bq || `${f.name} ${f.ownerName} ${f.barangay}`.toLowerCase().includes(bq.toLowerCase()),
   );
+  const pz = data?.zone ?? null;
 
   return (
-    <div>
-      {activeZones.length > 0 && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px]">
-          <span className="font-medium text-slate-500">Active zones:</span>
-          {activeZones.map((z) => (
-            <button
-              key={z.id}
-              type="button"
-              onClick={() => z.caseId && setCase(String(z.caseId))}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-medium transition-colors',
-                zone?.id === z.id
-                  ? 'border-red-200 bg-red-50 text-red-800'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-              )}
-            >
-              <span className="h-2 w-2 rounded-full bg-red-500" />
-              {z.code} · {z.disease} · {z.barangay} · {formatRadius(z.radiusM)}
-            </button>
-          ))}
-        </div>
-      )}
+    <div className="space-y-4">
+      {/* The outbreak being followed: one card with the case, its zone and how far the follow-up is. */}
       <Card className="p-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="block w-full lg:w-[440px]">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+          <label className="block min-w-0">
             <span className="mb-1.5 block text-[13px] font-semibold text-slate-600">
-              Disease report (ground zero)
+              Outbreak (disease report)
             </span>
             <FilterSelect
               label="Ground-Zero Case"
@@ -1097,342 +1219,321 @@ export function FarmsAndZones() {
               onChange={setCase}
               options={geocoded.map((c) => ({
                 value: String(c.id),
-                label: `${c.code} · ${c.disease} · ${c.barangay} (${c.closed ? 'closed' : CASE_STATUS_LABELS[c.status]})`,
+                label: `${activeZones.some((z) => z.caseId === c.id) ? '● ' : ''}${c.code} · ${c.disease} · ${c.barangay} (${c.closed ? 'closed' : CASE_STATUS_LABELS[c.status]})`,
               }))}
             />
           </label>
-          <label className="block">
-            <span className="mb-1.5 block text-[13px] font-semibold text-slate-600">Radius</span>
-            <RadiusSelect value={radius} onChange={setRadiusPick} className="h-10 w-36" />
-          </label>
-          <div className="flex flex-wrap items-center gap-2 lg:ml-auto">
-            {theCase && (
-              <Button variant="ghost" asChild>
-                <Link to={`/cases/${theCase.id}`}>Open {theCase.code}</Link>
-              </Button>
-            )}
-            {zone ? (
-              isReviewer && (
-                <>
-                  <Button variant="outline" onClick={() => setZoneDlg('edit')}>
-                    <Pencil /> Change Zone
-                  </Button>
-                  <Button variant="outline" onClick={() => setLifting(true)}>
-                    Lift Zone
-                  </Button>
-                </>
-              )
-            ) : canZone && isReviewer ? (
-              <Button onClick={() => setZoneDlg('new')}>
-                <Radar /> Set as Monitoring Zone
-              </Button>
-            ) : null}
-          </div>
+          {!zone && (
+            <label className="block">
+              <span className="mb-1.5 block text-[13px] font-semibold text-slate-600">Radius</span>
+              <RadiusSelect value={radius} onChange={setRadiusPick} className="h-10 w-full sm:w-36" />
+            </label>
+          )}
         </div>
-        {zone ? (
-          <div className="mt-4 flex flex-wrap items-start gap-x-6 gap-y-2 rounded-lg border border-red-100 bg-red-50/60 px-4 py-3 text-[14px] text-slate-700">
-            <span className="inline-flex items-center gap-2 font-semibold text-red-800">
-              <Radar className="h-4 w-4" /> Monitoring zone {zone.code} · {formatRadius(zone.radiusM)}
-            </span>
-            <span>
-              <b>{zone.farms}</b> farm(s) inside · <b>{zone.notified}</b> alerted · <b>{zone.read}</b> read
-            </span>
-            <span className="text-slate-500">
-              Set {fmtDate(zone.createdAt)}
-              {zone.createdBy ? ` by ${zone.createdBy}` : ''}
-            </span>
-            {radius !== zone.radiusM && (
-              <span className="basis-full text-amber-800">
-                The list shows {formatRadius(radius)}; the zone is {formatRadius(zone.radiusM)}. Select
-                “Change Zone” to alert the owners in a new radius.
-              </span>
-            )}
+
+        {zone && pz && t ? (
+          <div className="mt-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-700">
+                  <Radar className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[15px] font-semibold text-slate-900">
+                    {zone.code} · {formatRadius(zone.radiusM)} monitoring zone
+                  </p>
+                  <p className="text-[13px] text-slate-500">
+                    Set {fmtDate(zone.createdAt)} · {zone.notified} owner(s) alerted, {zone.read} read
+                  </p>
+                </div>
+              </div>
+              {pz.ready ? <Badge tone="green">Ready to lift</Badge> : <Badge tone="red">Active</Badge>}
+            </div>
+            {/* Follow-up progress: one bar instead of four boxes. */}
+            <div>
+              <div className="flex h-2.5 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+                {t.clear > 0 && (
+                  <span
+                    className="bg-emerald-500"
+                    style={{ width: `${(t.clear / Math.max(1, t.nearby)) * 100}%` }}
+                  />
+                )}
+                {t.sick > 0 && (
+                  <span
+                    className="bg-red-500"
+                    style={{ width: `${(t.sick / Math.max(1, t.nearby)) * 100}%` }}
+                  />
+                )}
+                {t.notVisited > 0 && (
+                  <span
+                    className="bg-amber-400"
+                    style={{ width: `${(t.notVisited / Math.max(1, t.nearby)) * 100}%` }}
+                  />
+                )}
+              </div>
+              <p className="mt-1.5 text-[14px] text-slate-700">
+                <b>{t.nearby}</b> farm(s) to follow · <b className="text-amber-700">{t.notVisited}</b> to
+                visit
+                {t.overdue ? (
+                  <span className="font-semibold text-red-700"> ({t.overdue} overdue)</span>
+                ) : null}{' '}
+                · <b className="text-emerald-700">{t.clear}</b> clear ·{' '}
+                <b className="text-red-700">{t.sick}</b> sick
+              </p>
+              <p className="mt-0.5 text-[13px] text-slate-500">
+                {t.notVisited
+                  ? `Visit every farm by ${fmtDate(pz.visitBy)}. `
+                  : 'Every farm has been checked. '}
+                {pz.ready
+                  ? `${pz.liftDays} days with no new sick farm or case: the zone can be lifted.`
+                  : pz.daysLeft > 0
+                    ? `Ready to lift on ${fmtDate(pz.readyOn)} (${pz.daysLeft} day${pz.daysLeft === 1 ? '' : 's'} left${t.notVisited ? ', once every farm is checked' : ''}).`
+                    : `The ${pz.liftDays}-day waiting period ended on ${fmtDate(pz.readyOn)}: the zone can be lifted once every farm is checked.`}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {isReviewer && (
+                <Button variant={pz.ready ? 'default' : 'outline'} size="sm" onClick={() => setLifting(true)}>
+                  {pz.ready ? 'Lift Zone Now' : 'Lift Zone'}
+                </Button>
+              )}
+              {isReviewer && (
+                <Button variant="outline" size="sm" onClick={() => setZoneDlg('edit')}>
+                  <Pencil /> Change Zone
+                </Button>
+              )}
+              {theCase && (
+                <Button variant="ghost" size="sm" asChild>
+                  <Link to={`/cases/${theCase.id}`}>Open {theCase.code}</Link>
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => navigate(`/reports?tab=outbreak&case=${pickedCase}&radius=${radius}`)}
+              >
+                <FileText /> Report
+              </Button>
+            </div>
           </div>
         ) : (
           theCase && (
-            <p className="mt-3 text-[13px] text-slate-500">
-              {canZone
-                ? 'No monitoring zone yet. Set one to alert the owners of the farms inside the radius.'
-                : 'A monitoring zone can be set once the case is confirmed positive by the laboratory.'}
-            </p>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[13px] text-slate-500">
+                {canZone
+                  ? 'Confirmed positive but no monitoring zone yet (it is set by itself once the case has a map location).'
+                  : 'A monitoring zone is set by itself when the laboratory confirms the case positive.'}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {canZone && isReviewer && (
+                  <Button size="sm" onClick={() => setZoneDlg('new')}>
+                    <Radar /> Set Monitoring Zone
+                  </Button>
+                )}
+                <Button variant="ghost" size="sm" asChild>
+                  <Link to={`/cases/${theCase.id}`}>Open {theCase.code}</Link>
+                </Button>
+              </div>
+            </div>
           )
         )}
+        {data && (data.atRisk?.length || data.excluded > 0) ? (
+          <p className="mt-3 border-t border-slate-100 pt-3 text-[13px] text-slate-500">
+            {data.atRisk?.length
+              ? `${data.case.disease} affects ${data.atRisk.join(', ')}: only farms raising them are listed. `
+              : ''}
+            {data.excluded > 0 && (
+              <>
+                {data.excluded} farm(s) have no map location —{' '}
+                <Link to="/farms?location=unmapped" className="font-medium text-brand-dark underline">
+                  set them
+                </Link>
+                .
+              </>
+            )}
+          </p>
+        ) : null}
       </Card>
+
       {error && <ErrorBox error={error} />}
-      {data && data.totals && (
-        <>
-          {/* Four boxes of the same size; each one filters the list below (click again to show all). */}
-          <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCard
-              label="Farms Within Radius"
-              value={data.totals.farms}
-              sub={`Ground-zero farm + ${data.totals.nearby} nearby · ${fmtNumber(data.totals.livestock)} head`}
-              onClick={() => setMonitor('')}
-              active={!monitor}
+      {data && t && (
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+          <div className="relative order-2 xl:order-1">
+            <MapView
+              className="h-[340px] xl:h-[620px]"
+              farms={data.farms
+                .filter((f) => f.role !== 'Ground-zero farm')
+                .map((f) => ({ ...f, inRadius: true, ring: FOLLOW_RING[f.followUp ?? 'TO_VISIT'] }))}
+              groundZero={data.center}
+              circles={data.center ? [{ ...data.center, radius: data.radius }] : []}
+              focusCircle={data.center ? { ...data.center, radius: data.radius } : undefined}
+              fitKey={`${caseId}-${radius}`}
             />
-            <StatCard
-              label="Not Yet Visited"
-              value={data.totals.notVisited}
-              sub="Nearby farms with no visit since the report"
-              tone="orange"
-              onClick={() => setMonitor(monitor === 'NOT_VISITED' ? '' : 'NOT_VISITED')}
-              active={monitor === 'NOT_VISITED'}
-            />
-            <StatCard
-              label="Visited — No Signs"
-              value={Math.max(0, data.totals.nearby - data.totals.notVisited - data.totals.sick)}
-              sub="Nearby farms checked with no signs of disease"
-              onClick={() => setMonitor(monitor === 'NO_SIGNS' ? '' : 'NO_SIGNS')}
-              active={monitor === 'NO_SIGNS'}
-            />
-            <StatCard
-              label="Sick Animals Found"
-              value={data.totals.sick}
-              sub="Visited farms that need a report"
-              tone="red"
-              onClick={() => setMonitor(monitor === 'SICK_ANIMALS' ? '' : 'SICK_ANIMALS')}
-              active={monitor === 'SICK_ANIMALS'}
-            />
-          </div>
-          {!!data.atRisk?.length && (
-            <p className="mt-3 text-[13px] text-slate-600">
-              <b className="font-medium">{data.case.disease}</b> affects {data.atRisk.join(', ')}: only farms
-              raising them are listed
-              {data.otherSpecies
-                ? ` (${data.otherSpecies} farm(s) with other livestock inside the radius are left out)`
-                : ''}
-              .
-            </p>
-          )}
-          {data.totals.species.length > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[13px] text-slate-600">
-              <span className="mr-1 font-medium">Species within radius:</span>
-              {data.totals.species.map((s) => (
-                <SpeciesChip key={s.species} species={s.species} count={s.count} />
-              ))}
-            </div>
-          )}
-          {data.excluded > 0 && (
-            <div className="mt-4 flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[15px] text-slate-700">
-              <Info className="h-4 w-4 text-sky-600" /> {data.excluded} active farm(s) left out — no map
-              location.{' '}
-              <Link to="/farms?location=unmapped" className="underline">
-                Set their locations
-              </Link>
-            </div>
-          )}
-          <div className="mt-4 grid grid-cols-1 gap-4 2xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-            <div>
-              <MapLegend>
-                {(Object.keys(MONITOR_RING) as (keyof typeof MONITOR_RING)[]).map((k) => (
-                  <span key={k} className="inline-flex items-center gap-1.5">
-                    <span
-                      className="h-3 w-3 rounded-full border-[3px] bg-white"
-                      style={{ borderColor: MONITOR_RING[k] }}
-                    />
-                    {MONITOR_LABEL[k]}
-                  </span>
-                ))}
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-3 w-3 rounded-full bg-red-600" /> Ground zero
+            <div className="pointer-events-none absolute bottom-2 left-2 z-[500] flex flex-wrap gap-x-3 gap-y-1 rounded-lg bg-white/95 px-2.5 py-1.5 text-[12px] text-slate-700 shadow">
+              {(Object.keys(FOLLOW_RING) as (keyof typeof FOLLOW_RING)[]).map((k) => (
+                <span key={k} className="inline-flex items-center gap-1">
+                  <span
+                    className="h-2.5 w-2.5 rounded-full border-[3px] bg-white"
+                    style={{ borderColor: FOLLOW_RING[k] }}
+                  />
+                  {FOLLOW_LABEL[k]}
                 </span>
-              </MapLegend>
-              <MapView
-                className="h-[380px] 2xl:h-[600px]"
-                farms={data.farms
-                  .filter((f) => f.role !== 'Ground-zero farm')
-                  .map((f) => ({ ...f, inRadius: true, ring: MONITOR_RING[f.monitoring] }))}
-                groundZero={data.center}
-                circles={data.center ? [{ ...data.center, radius: data.radius }] : []}
-                focusCircle={data.center ? { ...data.center, radius: data.radius } : undefined}
-                fitKey={`${caseId}-${radius}`}
-              />
+              ))}
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2.5 w-2.5 rounded-full bg-red-600" /> Ground zero
+              </span>
             </div>
-            <Card>
-              <CardHeader
-                title={`Farms within ${formatRadius(data.radius)}`}
-                actions={
-                  <>
-                    <ExportButtons report={report} print={false} />
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => navigate(`/reports?tab=outbreak&case=${pickedCase}&radius=${radius}`)}
-                    >
-                      <FileText /> Outbreak-Area Report
-                    </Button>
-                  </>
-                }
-              />
-              {groundZeroFarm && (
-                <p className="border-b border-slate-100 px-4 py-2 text-[13px] text-slate-600">
-                  <Badge tone="violet">Ground Zero</Badge> {groundZeroFarm.name} · {groundZeroFarm.ownerName}{' '}
-                  — the farm with the case, not in the list to monitor.
-                </p>
-              )}
-              <DataTable
-                rows={rows}
-                rowKey={(r) => r.id}
-                onRowClick={(r) => navigate(`/farms/${r.id}`)}
-                pageSize={0}
-                minWidth={canEdit ? 760 : 620}
-                defaultSort={{ key: 'distance', dir: 'asc' }}
-                toolbar={
-                  <>
-                    <Input
-                      value={bq}
-                      onChange={(e) => setBq(e.target.value)}
-                      placeholder="Search farm or owner..."
-                      className="w-full sm:w-48"
-                      aria-label="Search farms within radius"
-                    />
-                    <FilterSelect
-                      label="Monitoring"
-                      value={monitor}
-                      onChange={setMonitor}
-                      all="Any status"
-                      options={(Object.keys(MONITOR_LABEL) as (keyof typeof MONITOR_LABEL)[]).map((k) => ({
-                        value: k,
-                        label: MONITOR_LABEL[k],
-                      }))}
-                      className="w-[calc(50%-4px)] sm:w-44"
-                    />
-                    <MoreFilters
-                      active={[bBarangay, bSpecies].filter(Boolean).length}
-                      onClear={() => (setBBarangay(''), setBSpecies(''))}
-                    >
-                      <FilterSelect
-                        label="Barangay"
-                        value={bBarangay}
-                        onChange={setBBarangay}
-                        all="All barangays"
-                        options={[...new Set(data.farms.map((f) => f.barangay))]}
-                      />
-                      <FilterSelect
-                        label="Species"
-                        value={bSpecies}
-                        onChange={setBSpecies}
-                        all="All species"
-                        options={SPECIES}
-                      />
-                    </MoreFilters>
-                  </>
-                }
-                columns={[
-                  {
-                    key: 'name',
-                    header: 'Farm / Owner',
-                    cell: (r) => (
-                      <div>
-                        <div className="text-brand-dark">{r.name}</div>
-                        <div className="text-[13px] text-slate-500">
-                          {r.ownerName} · {r.ownerContact ?? '—'}
-                        </div>
-                      </div>
-                    ),
-                  },
-                  { key: 'barangay', header: 'Barangay' },
-                  { key: 'total', header: 'No. of Heads' },
-                  {
-                    key: 'distance',
-                    header: 'Distance',
-                    cell: (r) =>
-                      r.role === 'Ground-zero farm' ? (
-                        <Badge tone="violet">Ground Zero</Badge>
-                      ) : (
-                        `${r.distance} m`
-                      ),
-                  },
-                  ...(zone
-                    ? [
-                        {
-                          key: 'alert',
-                          header: 'Zone Alert',
-                          sort: false as const,
-                          cell: (r: (typeof rows)[number]) => {
-                            const a = alerts.get(r.id);
-                            if (!a) return <span className="text-slate-400">—</span>;
-                            return a.hasApp ? (
-                              <Badge tone={a.readAt ? 'green' : a.notifiedAt ? 'blue' : 'slate'}>
-                                <Smartphone className="h-3.5 w-3.5" />
-                                {a.readAt ? 'Read' : a.notifiedAt ? 'Sent' : 'Not alerted'}
-                              </Badge>
-                            ) : (
-                              <Badge tone="amber">
-                                <PhoneCall className="h-3.5 w-3.5" />
-                                Call or visit
-                              </Badge>
-                            );
-                          },
-                        },
-                      ]
-                    : []),
-                  {
-                    key: 'monitoring',
-                    header: 'Monitoring',
-                    sort: (r) => (r.role === 'Ground-zero farm' ? 'z' : r.monitoring),
-                    cell: (r) =>
-                      r.role === 'Ground-zero farm' ? (
-                        <span className="text-slate-400">—</span>
-                      ) : (
-                        <div>
-                          <Badge
-                            tone={
-                              r.monitoring === 'SICK_ANIMALS'
-                                ? 'red'
-                                : r.monitoring === 'NO_SIGNS'
-                                  ? 'green'
-                                  : 'amber'
-                            }
-                          >
-                            {MONITOR_LABEL[r.monitoring]}
-                          </Badge>
-                          {r.monitoredAt && (
-                            <div className="mt-0.5 text-[12px] text-slate-500">{fmtDate(r.monitoredAt)}</div>
-                          )}
-                        </div>
-                      ),
-                  },
-                  ...(canEdit
-                    ? [
-                        {
-                          key: 'action',
-                          header: '',
-                          sort: false as const,
-                          cell: (r: (typeof rows)[number]) =>
-                            r.role === 'Ground-zero farm' ? null : (
-                              <span className="inline-flex flex-wrap gap-1">
-                                <Button
-                                  size="xs"
-                                  onClick={(ev) => {
-                                    ev.stopPropagation();
-                                    setVisitFarm(r.id);
-                                  }}
-                                >
-                                  <ClipboardCheck /> Record Visit
-                                </Button>
-                                {r.monitoring === 'SICK_ANIMALS' && (
-                                  <Button
-                                    variant="outline"
-                                    size="xs"
-                                    onClick={(ev) => {
-                                      ev.stopPropagation();
-                                      navigate(`/cases/new?farm=${r.id}&from=${pickedCase}`);
-                                    }}
-                                  >
-                                    <Plus /> Report
-                                  </Button>
-                                )}
-                              </span>
-                            ),
-                        },
-                      ]
-                    : []),
-                ]}
-              />
-            </Card>
           </div>
-        </>
+
+          <Card className="order-1 overflow-hidden xl:order-2">
+            <div
+              className="flex gap-1 overflow-x-auto border-b border-slate-100 p-2"
+              role="tablist"
+              aria-label="Farms to follow"
+            >
+              {FOLLOW_TABS.map((k) => {
+                const n = farmsOf(k).length;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === k}
+                    onClick={() => setTab(k)}
+                    className={cn(
+                      'inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[14px] font-medium transition-colors',
+                      tab === k ? 'bg-brand-strong text-white' : 'text-slate-600 hover:bg-slate-100',
+                    )}
+                  >
+                    {FOLLOW_TAB_LABEL[k]}
+                    <span
+                      className={cn(
+                        'rounded-full px-1.5 text-[12px] tabular-nums',
+                        tab === k ? 'bg-white/20' : 'bg-slate-100 text-slate-600',
+                      )}
+                    >
+                      {n}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {farmsOf('ALL').length > 8 && (
+              <div className="border-b border-slate-100 p-2">
+                <Input
+                  value={bq}
+                  onChange={(e) => setBq(e.target.value)}
+                  placeholder="Search farm, owner or barangay"
+                  aria-label="Search farms within radius"
+                />
+              </div>
+            )}
+            {groundZeroFarm && (
+              <p className="border-b border-slate-100 bg-slate-50/70 px-4 py-2 text-[13px] text-slate-600">
+                <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-red-600 align-middle" />
+                Ground zero: <b className="font-medium">
+                  {groundZeroFarm.name}
+                </b> · {groundZeroFarm.ownerName}
+              </p>
+            )}
+            {shown.length === 0 ? (
+              <p className="px-4 py-8 text-center text-[14px] text-slate-500">
+                {tab === 'TO_VISIT'
+                  ? 'No farm left to visit.'
+                  : tab === 'SICK'
+                    ? 'No sick animals found.'
+                    : tab === 'CLEAR'
+                      ? 'No farm checked yet.'
+                      : `No farm raising ${data.atRisk?.join(', ') || 'livestock'} within ${formatRadius(data.radius)}.`}
+              </p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {[...shown]
+                  .sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.distance - b.distance)
+                  .map((f) => {
+                    const a = alerts.get(f.id);
+                    const st = f.followUp ?? 'TO_VISIT';
+                    return (
+                      <li key={f.id} className="flex items-start gap-3 px-4 py-3.5">
+                        <span
+                          className="mt-1.5 h-3 w-3 shrink-0 rounded-full border-[3px] bg-white"
+                          style={{ borderColor: FOLLOW_RING[st] }}
+                          aria-hidden
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <Link
+                              to={`/farms/${f.id}`}
+                              className="min-w-0 truncate text-[15px] font-semibold text-slate-900 hover:underline"
+                            >
+                              {f.name}
+                            </Link>
+                            <span className="shrink-0 text-[13px] tabular-nums text-slate-500">
+                              {formatRadius(f.distance)}
+                            </span>
+                          </div>
+                          <p className="truncate text-[13.5px] text-slate-500">
+                            {f.ownerName}
+                            {f.ownerContact && (
+                              <>
+                                {' · '}
+                                <a href={`tel:${f.ownerContact}`} className="text-brand-dark hover:underline">
+                                  {f.ownerContact}
+                                </a>
+                              </>
+                            )}
+                            {' · '}
+                            {f.barangay}
+                          </p>
+                          <p className="mt-1 text-[13px]">
+                            {st === 'TO_VISIT' ? (
+                              <span className={f.overdue ? 'font-semibold text-red-700' : 'text-amber-700'}>
+                                {f.visitBy
+                                  ? `${f.overdue ? 'Overdue — ' : ''}Visit by ${fmtDate(f.visitBy)}`
+                                  : 'Not visited yet'}
+                              </span>
+                            ) : (
+                              <span
+                                className={st === 'SICK' ? 'font-semibold text-red-700' : 'text-emerald-700'}
+                              >
+                                {st === 'SICK' ? 'Sick animals' : 'Clear'} ·{' '}
+                                {f.checkedBy === 'OWNER' ? 'owner answered' : 'visited'}{' '}
+                                {f.checkedAt ? fmtDate(f.checkedAt) : ''}
+                                {st === 'SICK' && ' · a suspected case was opened'}
+                              </span>
+                            )}
+                            <span className="text-slate-400"> · </span>
+                            <span className="text-slate-500">
+                              {f.species.map((x) => `${x.count} ${x.species}`).join(', ')}
+                            </span>
+                            {a && !a.hasApp && (
+                              <>
+                                <span className="text-slate-400"> · </span>
+                                <span className="text-amber-700">no app: call or visit</span>
+                              </>
+                            )}
+                          </p>
+                        </div>
+                        {canEdit && st !== 'SICK' && (
+                          <Button
+                            size="sm"
+                            variant={st === 'TO_VISIT' ? 'default' : 'outline'}
+                            className="shrink-0"
+                            onClick={() => setVisitFarm(f.id)}
+                          >
+                            <ClipboardCheck /> <span className="hidden sm:inline">Record</span> Visit
+                          </Button>
+                        )}
+                      </li>
+                    );
+                  })}
+              </ul>
+            )}
+            <div className="flex items-center justify-end border-t border-slate-100 px-3 py-2">
+              <ExportButtons report={report} print={false} />
+            </div>
+          </Card>
+        </div>
       )}
       {!isLoading && !geocoded.length && (
         <p className="mt-4 text-sm text-slate-500">No disease reports with a map location yet.</p>

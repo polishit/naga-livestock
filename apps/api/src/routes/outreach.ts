@@ -21,6 +21,7 @@ import { displayCode, logActivity, tempCode } from '../lib/activity';
 import { dateOnly, ymd } from '../lib/dates';
 import { ah, badRequest, idParam, notFound, parse } from '../lib/http';
 import { keysOf, requireGeoPhoto } from '../services/geoPhotos';
+import { zoneProgress } from '../services/outbreak';
 import { farmsInCircle, notifyOwners, notifyZone, ownersInBarangay, zoneFarms } from '../services/ownerSide';
 
 /* =====================================================================================
@@ -73,6 +74,8 @@ async function zoneView(
       };
     });
   }
+  // Follow-up: farms to visit, clear and sick, and when the zone can be lifted.
+  const p = z.status === 'ACTIVE' ? await zoneProgress(z) : null;
   return {
     ...z,
     caseCode: c?.code ?? null,
@@ -80,6 +83,16 @@ async function zoneView(
     notified: sent,
     read,
     rows,
+    progress: p
+      ? {
+          ...p.totals,
+          visitBy: p.visitBy,
+          liftDays: p.liftDays,
+          readyOn: p.readyOn,
+          ready: p.ready,
+          daysLeft: p.daysLeft,
+        }
+      : null,
   };
 }
 

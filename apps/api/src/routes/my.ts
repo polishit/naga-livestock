@@ -20,6 +20,7 @@ import {
   ownerVerificationSchema,
   ownerVaccinationSchema,
   monthlyCountSchema,
+  zoneCheckSchema,
   populationRequestSchema,
   reportReplySchema,
   roundDistance,
@@ -143,10 +144,16 @@ async function myAlerts(ownerId: number) {
       })
     ).map((c) => [c.id, c.farmId]),
   );
+  const checks = await prisma.zoneCheck.findMany({
+    where: { ownerId, zoneId: { in: zones.map((z) => z.id) } },
+    orderBy: { createdAt: 'desc' },
+    select: { zoneId: true, farmId: true, status: true, createdAt: true },
+  });
   const out = [];
   for (const z of zones)
     for (const f of farms) {
       if (z.caseId && epicenters.get(z.caseId) === f.id) continue;
+      const last = checks.find((c) => c.zoneId === z.id && c.farmId === f.id);
       const d = roundDistance(distanceMeters(z.lat, z.lng, f.lat!, f.lng!));
       if (d <= z.radiusM)
         out.push({
@@ -161,6 +168,8 @@ async function myAlerts(ownerId: number) {
           farmId: f.id,
           farmName: f.name,
           distance: d,
+          /** The owner's latest answer to "How are your animals?" */
+          lastCheck: last ? { status: last.status, at: last.createdAt } : null,
         });
     }
   return out;
@@ -394,6 +403,11 @@ myRouter.get(
         species: sp,
         count: f.groups.filter((g) => g.species === sp).reduce((a, g) => a + g.count, 0),
       }));
+    // The owner's latest answer to "How are your animals?" for each farm and zone.
+    const checks = await prisma.zoneCheck.findMany({
+      where: { ownerId: me(req), zoneId: { in: zones.map((z) => z.id) } },
+      orderBy: { createdAt: 'desc' },
+    });
     res.json({
       zones: zones.map((z) => {
         const risk = atRiskSpecies(z.disease, z.caseId ? speciesOf.get(z.caseId) : null);
@@ -407,7 +421,14 @@ myRouter.get(
             livestock: livestock(f),
           }))
           .filter((f) => f.distanceM <= z.radiusM)
-          .map((f) => ({ ...f, atRisk: !risk.length || f.livestock.some((l) => risk.includes(l.species)) }))
+          .map((f) => {
+            const last = checks.find((c) => c.zoneId === z.id && c.farmId === f.id);
+            return {
+              ...f,
+              atRisk: !risk.length || f.livestock.some((l) => risk.includes(l.species)),
+              lastCheck: last ? { status: last.status, at: last.createdAt } : null,
+            };
+          })
           .sort((a, b) => a.distanceM - b.distanceM);
         return {
           id: z.id,
@@ -670,6 +691,37 @@ myRouter.post(
     const farm = await myFarm(req, d.farmId);
     if (farm.archived) throw badRequest('This farm is inactive. Contact the City Veterinary Office.');
     res.status(201).json(await ownerChange(req, farm, { ...d, reason: d.reason as PopReason }));
+  }),
+);
+
+/**
+ * "How are your animals?" from a monitoring-zone alert. "All are OK" counts as the farm's check
+ * for the zone (the office does not need to visit only to ask). "Some are sick" is sent with a
+ * sick-animal report instead (POST /reports with zoneId).
+ */
+myRouter.post(
+  '/zones/:id/check',
+  ah(async (req, res) => {
+    const zoneId = idParam(req);
+    const d = parse(zoneCheckSchema, req.body);
+    const zone = await prisma.monitoringZone.findUnique({ where: { id: zoneId } });
+    if (!zone || zone.status !== 'ACTIVE') throw badRequest('This monitoring area has been lifted.');
+    const farm = await prisma.farm.findFirst({ where: { id: d.farmId, ownerId: me(req), archived: false } });
+    if (!farm || farm.lat == null || farm.lng == null) throw notFound('Farm');
+    if (distanceMeters(zone.lat, zone.lng, farm.lat, farm.lng) > zone.radiusM)
+      throw badRequest('This farm is not inside the monitoring area.');
+    if (d.status === 'SICK') throw badRequest('Send a sick-animal report for this farm.');
+    const c = await prisma.zoneCheck.create({
+      data: { zoneId, farmId: farm.id, ownerId: me(req), status: 'OK' },
+    });
+    await logActivity(
+      'farm',
+      farm.id,
+      'zone-check',
+      `Owner answered for ${zone.code}: all animals at ${farm.name} are OK`,
+      req.user?.name,
+    );
+    res.status(201).json({ id: c.id, status: c.status, at: c.createdAt });
   }),
 );
 
@@ -1004,6 +1056,14 @@ myRouter.post(
         where: { id: c.id },
         data: { code: displayCode('RPT', c.id) },
       });
+      // Sent from a monitoring-zone alert ("Some are sick"): it counts as the farm's answer.
+      if (d.zoneId) {
+        const z = await tx.monitoringZone.findUnique({ where: { id: d.zoneId } });
+        if (z?.status === 'ACTIVE')
+          await tx.zoneCheck.create({
+            data: { zoneId: z.id, farmId: farm.id, ownerId: me(req), status: 'SICK', reportId: rr.id },
+          });
+      }
       await logActivity(
         'farm',
         farm.id,

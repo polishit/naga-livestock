@@ -1,7 +1,7 @@
 import { Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { useState } from 'react';
-import { settingsSchema, type SettingsInput } from '@livestock/shared';
+import { MONITORED_DISEASES, liftDaysFor, settingsSchema, type SettingsInput } from '@livestock/shared';
 import { useAuth } from '@/lib/auth';
 import { useApi, useResetOnOpen, useSave } from '@/lib/hooks';
 import { err, useZodForm } from '@/components/forms';
@@ -166,6 +166,64 @@ export function SettingsPage() {
             >
               <Input type="number" min={1} {...form.register('reviewDays')} />
             </Field>
+          </fieldset>
+        </Card>
+        <Card className="lg:col-span-2">
+          <CardHeader title="Outbreak Follow-Up" />
+          <fieldset disabled={!isAdmin} className="space-y-4 p-4">
+            <p className="text-[13px] text-slate-500">
+              The system reminds the office when these are missed. A monitoring zone is marked “Ready to lift”
+              after its waiting period with no new sick farm or case and every farm checked; a staff member
+              then lifts it.
+            </p>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <Field label="First site visit within (hours)" error={err(e, 'siteVisitHours')}>
+                <Input type="number" min={1} {...form.register('siteVisitHours')} />
+              </Field>
+              <Field label="Visit farms in a new zone within (days)" error={err(e, 'zoneVisitDays')}>
+                <Input type="number" min={1} {...form.register('zoneVisitDays')} />
+              </Field>
+              <Field label="Close a negative case after (days)" error={err(e, 'negativeCloseDays')}>
+                <Input type="number" min={1} {...form.register('negativeCloseDays')} />
+              </Field>
+            </div>
+            <div>
+              <p className="mb-2 text-[14px] font-medium text-slate-700">
+                Waiting Period Before a Zone Can Be Lifted (Days Without New Sick Farms or Cases)
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {MONITORED_DISEASES.map((d) => {
+                  const days = (form.watch('liftDays') as Record<string, number> | undefined) ?? {};
+                  return (
+                    <label
+                      key={d}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2"
+                    >
+                      <span className="min-w-0 text-[14px] text-slate-700">{d}</span>
+                      <Input
+                        type="number"
+                        min={1}
+                        max={365}
+                        aria-label={`Waiting days for ${d}`}
+                        className="w-20 shrink-0 text-right"
+                        value={String(
+                          days[d] ??
+                            liftDaysFor(d, { liftDaysDefault: Number(form.watch('liftDaysDefault')) || 28 }),
+                        )}
+                        onChange={(ev) =>
+                          form.setValue('liftDays', { ...days, [d]: Number(ev.target.value) || 1 } as any, {
+                            shouldDirty: true,
+                          })
+                        }
+                      />
+                    </label>
+                  );
+                })}
+                <Field label="Other diseases" error={err(e, 'liftDaysDefault')}>
+                  <Input type="number" min={1} {...form.register('liftDaysDefault')} />
+                </Field>
+              </div>
+            </div>
           </fieldset>
         </Card>
         <Card className="lg:col-span-2">

@@ -1812,6 +1812,40 @@ describe('CVO forms: laboratory submissions, cattle and carabao services, search
     await admin.post(`/api/cases/${c.body.id}/void`).send({ reason: 'Test case' });
   });
 
+  it('a negative case that stays quiet closes by itself', async () => {
+    const c = await admin.post('/api/cases').send({
+      ownerId: 1,
+      farmId: 1,
+      species: 'Pig',
+      disease: 'African Swine Fever (ASF)',
+      affected: 1,
+      deaths: 0,
+    });
+    const b = await batch([pig('INV-QUIET-1')], { purpose: 'DISEASE_INVESTIGATION' });
+    const s = (await admin.get(`/api/lab-submissions/${b.body.id}`)).body;
+    await admin.post(`/api/lab-submissions/${b.body.id}/results`).send({
+      resultDate: today,
+      results: [{ id: s.samples[0].id, result: 'NEGATIVE' }],
+    });
+    expect((await admin.get(`/api/cases/${c.body.id}`)).body.case.status).toBe('NEGATIVE');
+    // The result came 20 days ago and nothing new happened since.
+    await prisma.labRecord.updateMany({
+      where: { caseId: c.body.id },
+      data: { resultDate: new Date(Date.now() - 20 * 86_400_000) },
+    });
+    const { closeQuietNegatives } = await import('../src/services/outbreak');
+    const settings = (await admin.get('/api/settings')).body;
+    await admin.put('/api/settings').send({ ...settings, negativeCloseDays: 30 });
+    await closeQuietNegatives();
+    expect((await admin.get(`/api/cases/${c.body.id}`)).body.case.closed).toBe(false);
+    await admin.put('/api/settings').send({ ...settings, negativeCloseDays: 14 });
+    expect(await closeQuietNegatives()).toBeGreaterThanOrEqual(1);
+    const d = (await admin.get(`/api/cases/${c.body.id}`)).body;
+    expect(d.case.closed).toBe(true);
+    expect(d.history[0].note).toMatch(/closed automatically/);
+    await admin.put('/api/settings').send({ ...settings, negativeCloseDays: 365 });
+  });
+
   it('cases are classified Reported → Suspected → Active / Negative → Closed', async () => {
     const c = await admin.post('/api/cases').send({
       ownerId: 1,
@@ -2686,6 +2720,70 @@ describe('the owner app: registration, head counts, reports, alerts', () => {
         expect.stringMatching(/accepted: under investigation/),
       ]),
     );
+  });
+
+  it('outbreak follow-up: visit-by dates, the owner answers "all OK", ready to lift, and a linked case', async () => {
+    const zone = (await admin.get('/api/zones')).body.find(
+      (x: { caseId: number; status: string }) => x.caseId === caseId && x.status === 'ACTIVE',
+    );
+    expect(zone.progress).toMatchObject({ liftDays: 40, ready: false });
+    let r = (await admin.get(`/api/radius?caseId=${caseId}`)).body;
+    expect(r.zone).toMatchObject({ code: zone.code, liftDays: 40, ready: false });
+    expect(r.farms.find((f: { id: number }) => f.id === benFarmId)).toMatchObject({
+      followUp: 'TO_VISIT',
+      overdue: false,
+      visitBy: expect.any(String),
+    });
+    // Ben answers from the alert: all his animals are OK.
+    expect((await ben.get('/api/my/alerts')).body[0].lastCheck).toBeNull();
+    expect(
+      (await ana.post(`/api/my/zones/${zone.id}/check`).send({ farmId: benFarmId, status: 'OK' })).status,
+    ).toBe(404);
+    expect(
+      (await ben.post(`/api/my/zones/${zone.id}/check`).send({ farmId: benFarmId, status: 'OK' })).status,
+    ).toBe(201);
+    expect((await ben.get('/api/my/alerts')).body[0].lastCheck).toMatchObject({ status: 'OK' });
+    r = (await admin.get(`/api/radius?caseId=${caseId}`)).body;
+    expect(r.farms.find((f: { id: number }) => f.id === benFarmId)).toMatchObject({
+      followUp: 'CLEAR',
+      checkedBy: 'OWNER',
+    });
+    // 41 days later with every farm checked and nothing new: ready to lift (staff are told).
+    const { zoneProgress } = await import('../src/services/outbreak');
+    const zrow = await prisma.monitoringZone.update({
+      where: { id: zone.id },
+      data: { createdAt: new Date(Date.now() - 41 * 86_400_000) },
+    });
+    for (const f of (await zoneProgress(zrow)).farms.filter((x) => x.status === 'TO_VISIT'))
+      await prisma.zoneCheck.create({
+        data: { zoneId: zone.id, farmId: f.farmId, ownerId: 1, status: 'OK' },
+      });
+    expect((await zoneProgress(zrow)).ready).toBe(true);
+    const tasks = (await admin.get('/api/notifications')).body.items.map((i: { title: string }) => i.title);
+    expect(tasks).toEqual(expect.arrayContaining([`${zone.code} is ready to lift`]));
+    // Sick animals found at Ben's farm: a suspected case opens by itself, linked to the first one,
+    // and the zone is no longer ready (the waiting period starts again).
+    const v = await admin.post('/api/farm-visits').send({
+      farmId: benFarmId,
+      caseId,
+      date: isoDate(),
+      purpose: 'MONITORING',
+      findings: 'SICK_ANIMALS',
+    });
+    expect(v.status).toBe(201);
+    expect(v.body.openedCase).toMatchObject({ code: expect.stringMatching(/^CASE-/) });
+    const opened = (await admin.get(`/api/cases/${v.body.openedCase.id}`)).body.case;
+    expect(opened).toMatchObject({
+      relatedCaseId: caseId,
+      status: 'SUSPECTED',
+      disease: 'African Swine Fever (ASF)',
+    });
+    expect((await zoneProgress(zrow)).ready).toBe(false);
+    // Tidy up for the tests below.
+    await admin.post(`/api/cases/${opened.id}/void`).send({ reason: 'Test case' });
+    await prisma.farmVisit.update({ where: { id: v.body.id }, data: { voidedAt: new Date() } });
+    await prisma.zoneCheck.deleteMany({ where: { zoneId: zone.id } });
+    await prisma.monitoringZone.update({ where: { id: zone.id }, data: { createdAt: zone.createdAt } });
   });
 
   it('a monitoring zone alerts the owners inside it, with their distance, and can be widened and lifted', async () => {

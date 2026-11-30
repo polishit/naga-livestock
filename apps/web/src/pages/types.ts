@@ -201,7 +201,25 @@ export interface RadiusResult {
     /** Whether the farm was checked after the case was reported. */
     monitoring: 'NOT_VISITED' | 'NO_SIGNS' | 'SICK_ANIMALS';
     monitoredAt: string | null;
+    /** Follow-up in the zone (null for the ground-zero farm) */
+    followUp: 'TO_VISIT' | 'CLEAR' | 'SICK' | null;
+    checkedBy: 'VISIT' | 'OWNER' | null;
+    checkedAt: string | null;
+    visitBy: string | null;
+    overdue: boolean;
   })[];
+  /** The active monitoring zone of the case, with when it can be lifted */
+  zone: {
+    id: number;
+    code: string;
+    radiusM: number;
+    visitBy: string;
+    liftDays: number;
+    lastEvent: string;
+    readyOn: string;
+    ready: boolean;
+    daysLeft: number;
+  } | null;
   totals: {
     farms: number;
     nearby: number;
@@ -210,7 +228,9 @@ export interface RadiusResult {
     owners: number;
     species: { species: string; count: number }[];
     notVisited: number;
+    clear: number;
     sick: number;
+    overdue: number;
   } | null;
   excluded: number;
   /** The livestock the disease can infect: only farms raising it are listed */

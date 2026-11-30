@@ -46,6 +46,9 @@ import {
   type ResponseType,
   type CaseStage,
   ZONES,
+  responsePlanFor,
+  RESPONSE_TYPE_LABELS,
+  RESPONSE_TYPES_WITH_END,
 } from '@livestock/shared';
 import { isQueued } from '@/lib/api';
 import { printAnalysisRequest, printSampleCollection } from '@/lib/print';
@@ -91,6 +94,7 @@ import {
   CaseLocationDialog,
   InvestigationDialog,
   LabDialog,
+  ResponseDialog,
   VoidDialog,
   type InvestigationEditRecord,
   type LabEditRecord,
@@ -921,6 +925,14 @@ function CaseDetail() {
     success: 'Head count marked as up to date.',
     offline: false,
   });
+  // Ticked on the checklist (shown as done at once, before the page refreshes).
+  const [ticked, setTicked] = useState<string[]>([]);
+  const [respType, setRespType] = useState<ResponseType | undefined>();
+  const tick = useSave<{ type: ResponseType; status: 'ONGOING' | 'COMPLETED'; date: string }>(
+    'POST',
+    `/api/cases/${id}/responses`,
+    { success: 'Response step recorded.', label: () => 'Response step' },
+  );
   if (error) return <ErrorBox error={error} />;
   if (isLoading || !data) return <Loading />;
   const c = data.case;
@@ -950,15 +962,27 @@ function CaseDetail() {
   const removed = c.deaths + c.culled;
   const blockers = caseCloseBlockers({ labs, responses: [], pendingPopulation: pending }, today);
 
+  // A confirmed case gets the standard response steps for its disease as a checklist.
+  const plan = positive ? responsePlanFor(c.disease) : [];
+  const liveResponses = data.responses.filter((r) => !r.voided);
+  const planDone = (t: ResponseType) =>
+    ticked.includes(t) ||
+    liveResponses.some((r) => r.type === t) ||
+    (t === 'OWNER_NOTIFICATION' && data.zone != null);
   const done = {
     visit: visitCount > 0,
     samples: final,
+    response: plan.every(planDone),
     head: pending === 0,
     close: c.closed,
   };
-  const order = ['visit', 'samples', 'head', 'close'] as const;
+  const order = (
+    positive
+      ? (['visit', 'samples', 'response', 'head', 'close'] as const)
+      : (['visit', 'samples', 'head', 'close'] as const)
+  ) as readonly (keyof typeof done)[];
   const current = c.closed ? null : order.find((k) => !done[k]);
-  const stateOf = (k: (typeof order)[number]): StepState =>
+  const stateOf = (k: keyof typeof done): StepState =>
     done[k] ? 'done' : current === k ? 'current' : 'todo';
 
   // The laboratory forms for this case's samples (the ones still waiting, or all of them).
@@ -1370,9 +1394,74 @@ function CaseDetail() {
               )}
             </CaseStep>
 
+            {positive && (
+              <CaseStep
+                id="step-response"
+                n={4}
+                title="Response Checklist"
+                state={stateOf('response')}
+                summary={`${plan.filter(planDone).length} of ${plan.length} standard steps for ${c.disease} done. Tick each one when it is done.`}
+              >
+                <ul className="grid gap-1.5 sm:grid-cols-2">
+                  {plan.map((t) => {
+                    const ok = planDone(t);
+                    const rec = liveResponses.find((r) => r.type === t);
+                    return (
+                      <li key={t}>
+                        <label
+                          className={cn(
+                            'flex items-start gap-2.5 rounded-lg border px-3 py-2 text-[14px]',
+                            ok ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200 bg-white',
+                            canEdit && !ok && 'cursor-pointer hover:bg-slate-50',
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 h-4 w-4 shrink-0 accent-brand-strong"
+                            checked={ok}
+                            disabled={ok || !canEdit || tick.isPending}
+                            onChange={() => {
+                              // Culling needs the number of animals, so it opens the full form.
+                              if (t === 'CULLING_DEPOPULATION') {
+                                setRespType(t);
+                                setDlg('resp');
+                                return;
+                              }
+                              setTicked((x) => [...x, t]);
+                              tick.mutate(
+                                // A quarantine or checkpoint is started now and lifted later.
+                                {
+                                  type: t,
+                                  status: RESPONSE_TYPES_WITH_END.includes(t) ? 'ONGOING' : 'COMPLETED',
+                                  date: today,
+                                },
+                                { onError: () => setTicked((x) => x.filter((y) => y !== t)) },
+                              );
+                            }}
+                          />
+                          <span className="min-w-0">
+                            <span className="block font-medium text-slate-800">
+                              {RESPONSE_TYPE_LABELS[t]}
+                            </span>
+                            <span className="block text-[12.5px] text-slate-500">
+                              {rec
+                                ? `${rec.status === 'ONGOING' ? 'Started' : 'Done'} ${fmtDate(rec.date)}${rec.personnel ? ` · ${rec.personnel}` : ''}`
+                                : ok
+                                  ? 'Done: owners in the zone were alerted'
+                                  : 'Not done yet'}
+                            </span>
+                          </span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </CaseStep>
+            )}
+
             <CaseStep
               id="step-head"
-              n={4}
+              n={positive ? 5 : 4}
               title="Update the Head Count"
               state={stateOf('head')}
               summary={
@@ -1406,7 +1495,7 @@ function CaseDetail() {
 
             <CaseStep
               id="step-close"
-              n={5}
+              n={positive ? 6 : 5}
               title="Close the Case"
               state={stateOf('close')}
               last
@@ -1646,6 +1735,14 @@ function CaseDetail() {
         code={c.code}
         lab={labEdit}
         hideResult={!labEdit}
+        minDate={caseStart}
+      />
+      <ResponseDialog
+        open={dlg === 'resp'}
+        onOpenChange={(o) => setDlg((d) => (o ? 'resp' : d === 'resp' ? null : d))}
+        caseId={c.id}
+        code={c.code}
+        presetType={respType}
         minDate={caseStart}
       />
       <CaseCloseDialog

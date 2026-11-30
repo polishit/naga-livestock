@@ -1,11 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { choose, clickMap, dialog, expectToast, login } from './helpers';
 
-const SHOTS = process.env.SHOTS_DIR;
-const shot = async (page: import('@playwright/test').Page, name: string) => {
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
-};
-
 test.describe.configure({ mode: 'serial' });
 
 test.beforeEach(async ({ page }) => {
@@ -81,8 +76,15 @@ test('report a disease incident and move it through the surveillance stages', as
   await page.goto(`${casePath}?tab=steps`);
   await expect(samples).toContainText('Done');
 
-  // 5. Closing waits for the head count to be updated (Response Activities was removed).
-  const close = step(5, 'Close the case');
+  // 4. A positive case gets the standard response steps of its disease as a checklist.
+  const checklist = step(4, 'Response checklist');
+  await expect(checklist).toContainText('Quarantine');
+  await checklist.getByLabel(/Quarantine/).check();
+  await expectToast(page, 'Response step recorded.');
+  await expect(checklist.getByLabel(/Quarantine/)).toBeChecked();
+
+  // 6. Closing waits for the head count to be updated.
+  const close = step(6, 'Close the case');
   await expect(close).toContainText("not yet taken off the farm's head count");
   await expect(close.getByRole('button', { name: 'Close case' })).toBeDisabled();
 
@@ -112,18 +114,15 @@ test('add a location to a case awaiting geotagging', async ({ page }) => {
   await expect(page.getByText(/without a map location/)).toHaveCount(0);
 });
 
-test('radius analysis matches the outbreak figures', async ({ page }) => {
+test('farms & zones: the follow-up of a confirmed case and its zone', async ({ page }) => {
   await page.goto('/radius?case=1');
-  await expect(page.getByText('Ground-zero farm + 5 nearby')).toBeVisible();
-  await expect(page.getByText(/988 head/)).toBeVisible();
-  // Monitoring: no nearby farm has been visited since the report yet.
-  await expect(
-    page.locator('button').filter({ hasText: 'Not yet visited' }).getByText('5', { exact: true }),
-  ).toBeVisible();
-  await expect(page.getByRole('cell', { name: /^210 m/i })).toBeVisible();
-  await expect(page.getByRole('cell', { name: /^910 m/i })).toBeVisible();
-  await page.getByLabel('Radius', { exact: true }).selectOption('500');
-  await expect(page.getByRole('heading', { name: /Farms within 500 m/i })).toBeVisible();
+  // CASE-0001 is confirmed, so it has its zone; the farms raising pigs inside it are followed up.
+  await expect(page.getByText(/ZONE-\d+ · 1\.00 km monitoring zone/)).toBeVisible();
+  await expect(page.getByText(/5 farm\(s\) to follow/)).toBeVisible();
+  await expect(page.getByRole('tab', { name: /To Visit\s*5/ })).toBeVisible();
+  await expect(page.getByText(/waiting period ended on|Ready to lift on/)).toBeVisible();
+  await expect(page.getByText('210 m')).toBeVisible();
+  await expect(page.getByText('910 m')).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'CSV' }).click();
   expect((await download).suggestedFilename()).toBe('outbreak-area-report-case-0001.csv');
@@ -173,22 +172,15 @@ test('disease reports have one list with a Status filter, and the investigation 
   // The old Case Tracking page and the removed board view open the one Disease Reports list.
   await page.goto('/case-tracking');
   await expect(page).toHaveURL(/\/cases$/);
-  await expect(page.getByRole('button', { name: 'Board' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Board', exact: true })).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Quick views' })).toHaveCount(0);
   await page.getByLabel('Status').selectOption('all');
   await expect(page.getByRole('cell', { name: 'CASE-0001' })).toBeVisible();
 
+  // The old investigation work list now opens the one Laboratory page.
   await page.goto('/investigation');
-  await expect(page.getByText(/Lab samples awaiting results/i)).toBeVisible();
-  await expect(page.getByText(/Field visits due/i)).toBeVisible();
-  await shot(page, 'investigation-worklist');
-  // A visit row opens the case at its Site visit step.
-  const visits = page.locator('.card').filter({ hasText: 'Field visits due' });
-  await expect(visits.getByRole('row').nth(1)).toBeVisible();
-  await visits.getByRole('row').nth(1).click();
-  await expect(page).toHaveURL(/\/cases\/\d+\?tab=investigation/);
-  await expect(page.getByRole('tab', { name: 'Steps' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('listitem', { name: 'Step 2: Site visit' })).toBeInViewport();
+  await expect(page).toHaveURL(/\/laboratory$/);
+  await expect(page.getByRole('button', { name: /Waiting for Result/ })).toBeVisible();
 
   // Response Activities was removed: the old address opens the disease reports.
   await page.goto('/response');
@@ -213,24 +205,24 @@ test('back button returns from a farm to the farm list', async ({ page }) => {
 
 test('report a linked incident from radius analysis, then close and reopen the case', async ({ page }) => {
   await page.goto('/radius?case=1');
-  await expect(page.getByText('Ground-zero farm + 5 nearby')).toBeVisible();
+  await expect(page.getByText(/5 farm\(s\) to follow/)).toBeVisible();
   // Monitor a nearby farm: record the visit; sick animals found → report it as a linked incident.
-  await page.getByRole('button', { name: 'Record visit' }).first().click();
+  await page
+    .getByRole('button', { name: /Record\s*Visit/ })
+    .first()
+    .click();
   const v = dialog(page);
   await expect(v.getByLabel('Purpose')).toHaveValue('MONITORING');
   await expect(v.getByLabel('Related disease case')).toHaveValue('1');
   await v.getByLabel('Findings').selectOption('SICK_ANIMALS');
   await v.getByRole('button', { name: 'Save visit' }).click();
   await expectToast(page, /Field visit VIS-\d+ recorded/);
-  await expect(page.getByRole('cell', { name: /Sick animals found/i })).toBeVisible();
-  await page.getByRole('button', { name: 'Report', exact: true }).first().click();
-  await expect(page).toHaveURL(/\/cases\/new\?farm=\d+&from=1/);
-  await expect(page.getByText('This incident will be linked to')).toBeVisible();
-  await expect(page.getByLabel('Suspected disease')).toHaveValue('African Swine Fever (ASF)');
-  await expect(page.getByLabel('Farm')).not.toHaveValue('');
-  await page.getByLabel('Animals affected').fill('3');
-  await page.getByRole('button', { name: 'Submit report' }).click();
-  await expectToast(page, 'Disease incident reported.');
+  // Sick animals near the case: a suspected case opened by itself, linked to CASE-0001.
+  await expectToast(page, /CASE-\d+ was opened as a suspected case/);
+  await page.getByRole('tab', { name: /Sick\s*1/ }).click();
+  await expect(page.getByText(/a suspected case was opened/)).toBeVisible();
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page).toHaveURL(/\/cases\/\d+/);
   await page.getByRole('tab', { name: 'Details' }).click();
   await expect(page.getByText('Reported as a linked incident of')).toBeVisible();
   await page.getByRole('link', { name: 'CASE-0001' }).click();
@@ -262,11 +254,8 @@ test('report a linked incident from radius analysis, then close and reopen the c
   // It leaves the open list and appears under Closed.
   await page.goto('/cases');
   await expect(page.getByText('CASE-0001', { exact: true })).toHaveCount(0);
-  await page.getByLabel('Case state').selectOption('closed');
+  await page.getByLabel('Status').selectOption({ label: 'Closed' });
   await expect(page.getByRole('cell', { name: 'CASE-0001', exact: true })).toBeVisible();
-  await page.goto('/cases?view=board');
-  await page.getByLabel('Case state').selectOption('closed');
-  await expect(page.getByRole('button', { name: /CASE-0001.*Positive/i })).toBeVisible();
 
   // Admin reopens it.
   await page.goto('/cases/1');
@@ -281,18 +270,18 @@ test('a negative result sets the status by itself; a never-tested case closes as
   // CASE-0003 is at the laboratory.
   await page.goto('/cases/3?tab=laboratory');
   const samples = page.getByRole('listitem', { name: 'Step 3: Samples & laboratory result' });
-  await samples.getByRole('button', { name: 'Enter result' }).click();
-  await dialog(page).getByLabel('Result', { exact: true }).selectOption('NEGATIVE');
-  await dialog(page).getByRole('button', { name: 'Save' }).click();
-  await expect(dialog(page).getByText('Enter the date the result was released')).toBeVisible();
-  await dialog(page).getByLabel('Result date').fill('2026-09-15');
-  await dialog(page).getByRole('button', { name: 'Save' }).click();
-  await expectToast(page, 'Sample updated. The case is now: Negative.');
-  await expect(page.getByText('Negative').first()).toBeVisible();
+  // Results are entered on the Laboratory page; the link opens the sample's form there.
+  await samples.getByRole('link', { name: 'Enter Result in Laboratory' }).click();
+  await expect(page).toHaveURL(/\/laboratory\?sample=\d+/);
+  await dialog(page)
+    .getByRole('combobox', { name: 'Result (required)', exact: true })
+    .selectOption('NEGATIVE');
+  await dialog(page).getByRole('button', { name: 'Save Result' }).click();
+  await expectToast(page, /Result saved for NCV-26-0909\. Case CASE-0003 is now: Negative/);
 
   // CASE-0006 was never tested: it can be closed, but only as not confirmed / recovered / other.
   await page.goto('/cases/6');
-  const close = page.getByRole('listitem', { name: 'Step 6: Close the case' });
+  const close = page.getByRole('listitem', { name: /^Step \d: Close the case$/i });
   await expect(close).toContainText('you can close the case now');
   await close.getByRole('button', { name: 'Close case' }).click();
   const options = dialog(page).getByLabel('Outcome').locator('option');
@@ -311,14 +300,14 @@ test('a negative result sets the status by itself; a never-tested case closes as
   await page.getByRole('button', { name: 'Reopen case' }).click();
   await expectToast(page, 'Case reopened.');
 
-  // CASE-0008: two more deaths → step 5 → pre-filled head count update.
+  // CASE-0008: two more deaths → head count step → pre-filled head count update.
   await page.goto('/cases/8');
   await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('menuitem', { name: /Edit case details/i }).click();
   await dialog(page).getByLabel('Deaths').fill('3');
   await dialog(page).getByRole('button', { name: 'Save changes' }).click();
   await expectToast(page, 'CASE-0008 updated.');
-  const head = page.getByRole('listitem', { name: 'Step 5: Update the head count' });
+  const head = page.getByRole('listitem', { name: /^Step \d: Update the head count$/i });
   await expect(head).toContainText(/animal\(s\) died or were culled/);
   await head.getByRole('button', { name: 'Update head count' }).click();
   await expect(dialog(page).getByText('Suggested counts take 2 head of pig off for CASE-0008')).toBeVisible();

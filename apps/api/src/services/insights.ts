@@ -24,7 +24,6 @@ import { getSettings } from './settings';
 import { siteVisitsDue } from './caseVisits';
 
 const day = (s: string) => new Date(`${s}T00:00:00Z`);
-const endOfDay = (s: string) => new Date(`${s}T23:59:59.999Z`);
 /** 'YYYY-MM-DD' shifted by n days. */
 const shiftDays = (s: string, n: number) => ymd(new Date(day(s).getTime() + n * 86400_000))!;
 /** Last day of a 'YYYY-MM' month. */
@@ -39,8 +38,14 @@ interface Period {
 }
 
 /** The activity numbers for one period (used by the comparison and the accomplishment report). */
+/** Midnight and end of a day in the office's time zone (for times such as "registered at"). */
+const localStart = (s: string) => new Date(`${s}T00:00:00`);
+const localEnd = (s: string) => new Date(`${s}T23:59:59.999`);
+
 async function periodCounts(p: Period, f: Filters = {}) {
-  const range = { gte: day(p.from), lte: endOfDay(p.to) };
+  // Times are compared in Philippine time (a record made at 1 AM belongs to that day, not the
+  // day before in UTC); date-only columns are compared as dates.
+  const range = { gte: localStart(p.from), lte: localEnd(p.to) };
   const dateRange = { gte: day(p.from), lte: day(p.to) };
   const brgy = f.barangay ? { barangay: f.barangay } : {};
   const sp = f.species ? { species: f.species } : {};

@@ -40,7 +40,11 @@ function slotOf<T>(c: Column<T>, i: number, titleKey: string): MobileSlot {
   if (c.mobile) return c.mobile;
   if (c.key === titleKey) return 'title';
   if (c.key === 'actions' || (c.header === '' && c.sort === false)) return 'actions';
-  if (i === 0) return 'meta';
+  // The top-right corner holds a short code or date only; anything longer goes under the title.
+  if (i === 0)
+    return /code|date|at$|month|^no$|^id$/i.test(c.key) || /code|date|no\./i.test(String(c.header))
+      ? 'meta'
+      : 'sub';
   if (SUB_KEYS.includes(c.key)) return 'sub';
   if (BADGE_KEYS.includes(c.key)) return 'badge';
   if (WIDE_KEYS.includes(c.key)) return 'wide';

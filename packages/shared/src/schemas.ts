@@ -766,6 +766,16 @@ export const settingsSchema = z.object({
   requireGeoPhoto: z.boolean().default(true),
   /** Warn when a geotag photo is taken farther than this from the farm's pin */
   geoPhotoWarnMeters: intField(50, 'At least 50 m', 20000).default(300),
+  /** A new disease report needs its first site visit within this many hours */
+  siteVisitHours: intField(1, 'At least 1 hour', 720).default(24),
+  /** Every farm inside a new monitoring zone is visited within this many days */
+  zoneVisitDays: intField(1, 'At least 1 day', 60).default(7),
+  /** Days without new sick farms or cases before a zone is "Ready to lift", per disease */
+  liftDays: z.record(z.string(), z.coerce.number().int().min(1).max(365)).default({}),
+  /** The same for diseases not listed */
+  liftDaysDefault: intField(1, 'At least 1 day', 365).default(28),
+  /** A negative case closes by itself after this many days with no new sick animals */
+  negativeCloseDays: intField(1, 'At least 1 day', 365).default(14),
 });
 export type SettingsInput = z.infer<typeof settingsSchema>;
 

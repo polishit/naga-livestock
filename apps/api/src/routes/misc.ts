@@ -51,6 +51,8 @@ import { storage } from '../storage';
 import { loadCases, loadFarms, overview, summarizeFarm } from '../services/metrics';
 import { buildOutbreakReport, buildReport } from '../services/reports';
 import { geoPhotosFor, readGeoTag, saveGeoPhoto } from '../services/geoPhotos';
+import { activeZoneProgress, outbreakSweep } from '../services/outbreak';
+import { siteVisitsDue } from '../services/caseVisits';
 import { getSettings, saveSettings } from '../services/settings';
 import { liveReminder } from './vaccinations';
 
@@ -875,7 +877,10 @@ metricsRouter.get(
 metricsRouter.get(
   '/notifications',
   ah(async (_req, res) => {
+    // The system's own follow-up (negative cases that stayed quiet close by themselves).
+    await outbreakSweep().catch((e) => console.error('Outbreak follow-up failed', e));
     const settings = await getSettings();
+    const [visitDue, zones] = await Promise.all([siteVisitsDue(), activeZoneProgress()]);
     const farms = (await loadFarms()).map(summarizeFarm);
     // Closed cases no longer need attention.
     const cases = (await loadCases()).filter((c) => c.closedAt == null);
@@ -914,7 +919,38 @@ metricsRouter.get(
       include: { case: true },
       orderBy: { date: 'asc' },
     });
+    const caseById = new Map(cases.map((c) => [c.id, c]));
     const items = [
+      // A new report not visited within the set hours.
+      ...[...visitDue.entries()]
+        .filter(([id, v]) => v?.kind === 'INITIAL' && v.due < start && caseById.has(id))
+        .map(([id, v]) => {
+          const c = caseById.get(id)!;
+          return {
+            kind: 'case',
+            title: `${c.code}: first site visit overdue (due ${fmtDate(v!.due)})`,
+            sub: `${c.disease} · ${c.farm.name} · ${c.barangay}`,
+            href: `/cases/${id}`,
+          };
+        }),
+      // Farms in a monitoring zone not checked by their visit-by date.
+      ...zones
+        .filter((z) => z.totals.overdue > 0)
+        .map((z) => ({
+          kind: 'case',
+          title: `${z.code}: ${z.totals.overdue} farm(s) not visited by ${fmtDate(z.visitBy)}`,
+          sub: `${z.disease} monitoring zone — visit them or ask the owners to answer the alert`,
+          href: `/disease-monitoring?view=zones&zone=${z.zoneId}&tab=TO_VISIT`,
+        })),
+      // Waiting period over with no new sick farm or case: one tap lifts the zone.
+      ...zones
+        .filter((z) => z.ready)
+        .map((z) => ({
+          kind: 'case',
+          title: `${z.code} is ready to lift`,
+          sub: `${z.disease}: ${z.liftDays} days with no new sick farm or case, and every farm checked`,
+          href: `/disease-monitoring?view=zones&zone=${z.zoneId}`,
+        })),
       ...followUps.map((v) => {
         const nd = ymd(v.nextVisit)!;
         return {

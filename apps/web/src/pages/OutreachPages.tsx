@@ -168,6 +168,8 @@ export interface Zone {
   caseCode: string | null;
   disease: string;
   barangay: string;
+  lat: number;
+  lng: number;
   radiusM: number;
   status: 'ACTIVE' | 'LIFTED';
   guidance: string | null;
@@ -179,6 +181,19 @@ export interface Zone {
   farms: number;
   notified: number;
   read: number;
+  /** Follow-up of an active zone */
+  progress?: {
+    farms: number;
+    toVisit: number;
+    overdue: number;
+    clear: number;
+    sick: number;
+    visitBy: string;
+    liftDays: number;
+    readyOn: string;
+    ready: boolean;
+    daysLeft: number;
+  } | null;
   rows?: {
     farmId: number;
     code: string;

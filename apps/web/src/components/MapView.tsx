@@ -40,7 +40,22 @@ export interface FarmMarker {
   ring?: string;
   /** Draw larger (the selected farm). */
   selected?: boolean;
+  /**
+   * Livestock Map style: a solid dot in the colour of the main livestock, sized by the number of
+   * heads (under 20, 20–99, 100 or more).
+   */
+  bySize?: boolean;
+  /** An open disease case on this farm: a red ring around the dot. */
+  alert?: boolean;
 }
+
+/** Dot sizes of the Livestock Map, by number of heads. */
+export const HEAD_SIZES = [
+  { label: 'Under 20 heads', max: 19, px: 12 },
+  { label: '20–99 heads', max: 99, px: 18 },
+  { label: '100 or more heads', max: Infinity, px: 24 },
+] as const;
+export const headSize = (n: number) => (HEAD_SIZES.find((s) => n <= s.max) ?? HEAD_SIZES[2]).px;
 export interface CaseMarker {
   id: number;
   lat: number | null;
@@ -88,6 +103,21 @@ function farmIcon(f: FarmMarker) {
   const dominant = [...(f.species ?? [])].sort((a, b) => b.count - a.count)[0]?.species as
     | Species
     | undefined;
+  if (f.bySize) {
+    const px = headSize(f.total ?? 0) + (f.selected ? 6 : 0);
+    const fill = dominant ? SPECIES_COLORS[dominant] : '#94a3b8';
+    const ringPx = f.alert ? 3 : 0;
+    const box = px + 2 * ringPx + 4;
+    const html = `<div style="width:${box}px;height:${box}px;display:flex;align-items:center;justify-content:center">
+      <div style="width:${px}px;height:${px}px;border-radius:50%;background:${fill};border:2px solid #fff;box-shadow:0 0 0 ${ringPx}px #dc2626, 0 1px 3px rgba(0,0,0,.4)"></div>
+    </div>`;
+    return L.divIcon({
+      html,
+      className: 'leaflet-div-icon-clear',
+      iconSize: [box, box],
+      iconAnchor: [box / 2, box / 2],
+    });
+  }
   const ring = f.ring ?? (f.inRadius ? '#dc2626' : dominant ? SPECIES_COLORS[dominant] : '#94a3b8');
   const n = f.species?.length ?? 0;
   const size = f.selected ? 30 : 22;
@@ -206,7 +236,7 @@ export interface MapViewProps {
   /** Pasture areas (drawn as a dashed green "P"). */
   pastures?: PastureMarker[];
   /** Radius circles drawn around these points (metres). */
-  circles?: { lat: number; lng: number; radius: number }[];
+  circles?: { lat: number; lng: number; radius: number; dashed?: boolean }[];
   groundZero?: LatLng | null;
   /** Fit to this circle instead of all points. */
   focusCircle?: { lat: number; lng: number; radius: number };
@@ -341,7 +371,13 @@ export function MapView({
             key={i}
             center={[c.lat, c.lng]}
             radius={c.radius}
-            pathOptions={{ color: '#dc2626', weight: 2, fillColor: '#dc2626', fillOpacity: 0.14 }}
+            pathOptions={{
+              color: '#dc2626',
+              weight: 2,
+              fillColor: '#dc2626',
+              fillOpacity: c.dashed ? 0.06 : 0.14,
+              dashArray: c.dashed ? '6 6' : undefined,
+            }}
           />
         ))}
         {farms

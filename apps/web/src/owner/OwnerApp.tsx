@@ -42,8 +42,11 @@ import {
   type PopRequestStatus,
   type RegistrationStatus,
   ZONES,
+  isoDate,
 } from '@livestock/shared';
 import { api } from '@/lib/api';
+import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/lib/auth';
 import { useAddressLookup, useApi } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
@@ -134,6 +137,8 @@ export interface OwnerAlert {
   farmId: number;
   farmName: string;
   distance: number;
+  /** The owner's latest answer to "How are your animals?" */
+  lastCheck: { status: 'OK' | 'SICK'; at: string } | null;
 }
 
 /** The home data, refreshed every minute so new notifications show without reloading. */
@@ -442,9 +447,63 @@ export function AlertCard({ a }: { a: OwnerAlert }) {
             <li>Report any sick animal in this app right away.</li>
           </ul>
           <p className="mt-2 text-[13px] text-red-800">Since {fmtDate(a.since)}</p>
+          <ZoneCheckButtons a={a} />
         </div>
       </div>
     </Panel>
+  );
+}
+
+/**
+ * "How are your animals today?" for a farm inside a monitoring area: one tap answers that all are
+ * OK (the office then does not need to visit only to ask), or opens a sick-animal report.
+ */
+function ZoneCheckButtons({ a }: { a: OwnerAlert }) {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const answeredToday = a.lastCheck && isoDate(new Date(a.lastCheck.at)) === isoDate();
+  if (answeredToday)
+    return (
+      <p className="mt-3 flex items-center gap-2 rounded-xl bg-white/80 px-3 py-2.5 text-[15px] font-medium text-emerald-800">
+        <CheckCircle2 className="h-5 w-5 shrink-0" />
+        {a.lastCheck!.status === 'OK'
+          ? `You told the office today: all animals at ${a.farmName} are OK.`
+          : 'You reported sick animals today. The office will contact you.'}
+      </p>
+    );
+  return (
+    <div className="mt-3 rounded-xl bg-white/80 p-3">
+      <p className="text-[15px] font-semibold text-slate-900">How are your animals at {a.farmName} today?</p>
+      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <Button
+          className={cn(big, 'w-full')}
+          loading={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await api.post(`/api/my/zones/${a.zoneId}/check`, { farmId: a.farmId, status: 'OK' });
+              toast.success('Thank you. The office was told your animals are OK.');
+              await qc.invalidateQueries({ queryKey: ['/api/my/home'] });
+            } catch (e) {
+              toast.error(e instanceof Error ? e.message : 'Could not send. Try again.');
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <CheckCircle2 /> All My Animals Are OK
+        </Button>
+        <Button
+          asChild
+          variant="outline"
+          className={cn(big, 'w-full border-red-300 text-red-800 hover:bg-red-50')}
+        >
+          <NavLink to={`/app/reports/new?farm=${a.farmId}&zone=${a.zoneId}`}>
+            <Stethoscope /> Some Are Sick
+          </NavLink>
+        </Button>
+      </div>
+    </div>
   );
 }
 
