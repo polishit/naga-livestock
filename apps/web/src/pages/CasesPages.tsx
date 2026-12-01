@@ -827,8 +827,8 @@ type CaseTab = (typeof CASE_TABS)[number];
 const OLD_TAB_STEP: Record<string, string> = {
   investigation: 'step-visit',
   laboratory: 'step-samples',
-  // Response Activities was removed (panel revision): old links open the head count step.
-  response: 'step-head',
+  // Response measures are step 4 (shown when the case is positive or has measures recorded).
+  response: 'step-response',
 };
 
 /** The case page, started fresh for each case (so stepping to the next case resets its forms). */
@@ -928,6 +928,7 @@ function CaseDetail() {
   // Ticked on the checklist (shown as done at once, before the page refreshes).
   const [ticked, setTicked] = useState<string[]>([]);
   const [respType, setRespType] = useState<ResponseType | undefined>();
+  const [respEdit, setRespEdit] = useState<ResponseEditRecord | null>(null);
   const tick = useSave<{ type: ResponseType; status: 'ONGOING' | 'COMPLETED'; date: string }>(
     'POST',
     `/api/cases/${id}/responses`,
@@ -959,12 +960,14 @@ function CaseDetail() {
   const final = c.status === 'POSITIVE' || c.status === 'NEGATIVE';
   const inconclusive = onlyInconclusive(labs);
   const positive = c.status === 'POSITIVE';
+  const liveResponses = data.responses.filter((r) => !r.voided);
+  // The response step shows for a confirmed case, or when measures were already recorded.
+  const showResp = positive || liveResponses.length > 0;
   const removed = c.deaths + c.culled;
   const blockers = caseCloseBlockers({ labs, responses: [], pendingPopulation: pending }, today);
 
   // A confirmed case gets the standard response steps for its disease as a checklist.
   const plan = positive ? responsePlanFor(c.disease) : [];
-  const liveResponses = data.responses.filter((r) => !r.voided);
   const planDone = (t: ResponseType) =>
     ticked.includes(t) ||
     liveResponses.some((r) => r.type === t) ||
@@ -972,12 +975,14 @@ function CaseDetail() {
   const done = {
     visit: visitCount > 0,
     samples: final,
-    response: plan.every(planDone),
+    // Every standard step ticked, and no quarantine or checkpoint still waiting to be lifted.
+    response:
+      plan.every(planDone) && !liveResponses.some((r) => r.status === 'PLANNED' || r.status === 'ONGOING'),
     head: pending === 0,
     close: c.closed,
   };
   const order = (
-    positive
+    showResp
       ? (['visit', 'samples', 'response', 'head', 'close'] as const)
       : (['visit', 'samples', 'head', 'close'] as const)
   ) as readonly (keyof typeof done)[];
@@ -1023,6 +1028,11 @@ function CaseDetail() {
   const openLab = (l: LabEditRecord | null = null) => {
     setLabEdit(l);
     setDlg('lab');
+  };
+  const openResponse = (r: ResponseEditRecord | null, type?: ResponseType) => {
+    setRespEdit(r);
+    setRespType(type);
+    setDlg('resp');
   };
   const voidIt = (url: string, what: string) => {
     setVoidTarget({ url, what });
@@ -1228,6 +1238,17 @@ function CaseDetail() {
                               .join('')}
                           </span>
                           <div className="text-slate-600">{v.notes}</div>
+                          {[
+                            ['Clinical signs', v.clinicalSigns],
+                            ['Biosecurity', v.biosecurity],
+                            ['Actions taken', v.actionsTaken],
+                          ]
+                            .filter(([, x]) => !!x)
+                            .map(([k, x]) => (
+                              <div key={k} className="text-[13px] text-slate-500">
+                                <span className="font-medium text-slate-600">{k}:</span> {x}
+                              </div>
+                            ))}
                         </VoidAware>
                       </div>
                       {!v.voided && (canEdit || (isReviewer && !c.closed)) && (
@@ -1313,6 +1334,7 @@ function CaseDetail() {
                               l.condition === 'DEAD' ? 'dead animal' : null,
                               l.testMethod,
                               l.laboratory,
+                              l.labReference && `Lab ref. ${l.labReference}`,
                             ]
                               .filter(Boolean)
                               .map((x) => ` · ${x}`)
@@ -1394,74 +1416,95 @@ function CaseDetail() {
               )}
             </CaseStep>
 
-            {positive && (
+            {showResp && (
               <CaseStep
                 id="step-response"
                 n={4}
-                title="Response Checklist"
+                title={positive ? 'Response Checklist' : 'Response Measures'}
                 state={stateOf('response')}
-                summary={`${plan.filter(planDone).length} of ${plan.length} standard steps for ${c.disease} done. Tick each one when it is done.`}
+                summary={
+                  positive
+                    ? `${plan.filter(planDone).length} of ${plan.length} standard steps for ${c.disease} done. Tick each one when it is done.`
+                    : 'Measures taken while waiting for the laboratory result.'
+                }
               >
-                <ul className="grid gap-1.5 sm:grid-cols-2">
-                  {plan.map((t) => {
-                    const ok = planDone(t);
-                    const rec = liveResponses.find((r) => r.type === t);
-                    return (
-                      <li key={t}>
-                        <label
-                          className={cn(
-                            'flex items-start gap-2.5 rounded-lg border px-3 py-2 text-[14px]',
-                            ok ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200 bg-white',
-                            canEdit && !ok && 'cursor-pointer hover:bg-slate-50',
-                          )}
-                        >
-                          <input
-                            type="checkbox"
-                            className="mt-0.5 h-4 w-4 shrink-0 accent-brand-strong"
-                            checked={ok}
-                            disabled={ok || !canEdit || tick.isPending}
-                            onChange={() => {
-                              // Culling needs the number of animals, so it opens the full form.
-                              if (t === 'CULLING_DEPOPULATION') {
-                                setRespType(t);
-                                setDlg('resp');
-                                return;
-                              }
-                              setTicked((x) => [...x, t]);
-                              tick.mutate(
-                                // A quarantine or checkpoint is started now and lifted later.
-                                {
-                                  type: t,
-                                  status: RESPONSE_TYPES_WITH_END.includes(t) ? 'ONGOING' : 'COMPLETED',
-                                  date: today,
-                                },
-                                { onError: () => setTicked((x) => x.filter((y) => y !== t)) },
-                              );
-                            }}
-                          />
-                          <span className="min-w-0">
-                            <span className="block font-medium text-slate-800">
-                              {RESPONSE_TYPE_LABELS[t]}
+                {positive && (
+                  <ul className="grid gap-1.5 sm:grid-cols-2">
+                    {plan.map((t) => {
+                      const ok = planDone(t);
+                      const rec = liveResponses.find((r) => r.type === t);
+                      return (
+                        <li key={t}>
+                          <label
+                            className={cn(
+                              'flex items-start gap-2.5 rounded-lg border px-3 py-2 text-[14px]',
+                              ok ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200 bg-white',
+                              canEdit && !ok && 'cursor-pointer hover:bg-slate-50',
+                            )}
+                          >
+                            <input
+                              type="checkbox"
+                              className="mt-0.5 h-4 w-4 shrink-0 accent-brand-strong"
+                              checked={ok}
+                              disabled={ok || !canEdit || tick.isPending}
+                              onChange={() => {
+                                // Culling needs the number of animals, so it opens the full form.
+                                if (t === 'CULLING_DEPOPULATION') {
+                                  openResponse(null, t);
+                                  return;
+                                }
+                                setTicked((x) => [...x, t]);
+                                tick.mutate(
+                                  // A quarantine or checkpoint is started now and lifted later.
+                                  {
+                                    type: t,
+                                    status: RESPONSE_TYPES_WITH_END.includes(t) ? 'ONGOING' : 'COMPLETED',
+                                    date: today,
+                                  },
+                                  { onError: () => setTicked((x) => x.filter((y) => y !== t)) },
+                                );
+                              }}
+                            />
+                            <span className="min-w-0">
+                              <span className="block font-medium text-slate-800">
+                                {RESPONSE_TYPE_LABELS[t]}
+                              </span>
+                              <span className="block text-[12.5px] text-slate-500">
+                                {rec
+                                  ? `${rec.status === 'ONGOING' ? 'Started' : 'Done'} ${fmtDate(rec.date)}${rec.personnel ? ` · ${rec.personnel}` : ''}`
+                                  : ok
+                                    ? 'Done: owners in the zone were alerted'
+                                    : 'Not done yet'}
+                              </span>
                             </span>
-                            <span className="block text-[12.5px] text-slate-500">
-                              {rec
-                                ? `${rec.status === 'ONGOING' ? 'Started' : 'Done'} ${fmtDate(rec.date)}${rec.personnel ? ` · ${rec.personnel}` : ''}`
-                                : ok
-                                  ? 'Done: owners in the zone were alerted'
-                                  : 'Not done yet'}
-                            </span>
-                          </span>
-                        </label>
-                      </li>
-                    );
-                  })}
-                </ul>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                <ResponseRecords
+                  rows={data.responses}
+                  canEdit={canEdit}
+                  canVoid={isReviewer && !c.closed}
+                  onEdit={(r) => openResponse(r)}
+                  onVoid={(r) =>
+                    voidIt(`/api/responses/${r.id}/void`, `${r.typeLabel} of ${fmtDate(r.date)}`)
+                  }
+                />
+                {canEdit && (
+                  <StepActions>
+                    <Button size="sm" variant="outline" onClick={() => openResponse(null)}>
+                      <Plus className="h-4 w-4" /> Add Measure
+                    </Button>
+                  </StepActions>
+                )}
               </CaseStep>
             )}
 
             <CaseStep
               id="step-head"
-              n={positive ? 5 : 4}
+              n={showResp ? 5 : 4}
               title="Update the Head Count"
               state={stateOf('head')}
               summary={
@@ -1495,7 +1538,7 @@ function CaseDetail() {
 
             <CaseStep
               id="step-close"
-              n={positive ? 6 : 5}
+              n={showResp ? 6 : 5}
               title="Close the Case"
               state={stateOf('close')}
               last
@@ -1579,6 +1622,7 @@ function CaseDetail() {
                         : null,
                     ],
                     ['Other signs / history', c.symptoms],
+                    ['Samples (as reported)', c.sampleInfo],
                     ['Remarks', c.remarks],
                   ]}
                 />
@@ -1743,6 +1787,7 @@ function CaseDetail() {
         caseId={c.id}
         code={c.code}
         presetType={respType}
+        response={respEdit}
         minDate={caseStart}
       />
       <CaseCloseDialog
@@ -1775,6 +1820,74 @@ function popPrefill(groups: GroupRow[], species: string, code: string, pending: 
 }
 
 /* ---------------- Incident timeline, lab tracking and monitoring ---------------- */
+
+/** The response measures recorded on a case, with what is still running and a way to update each. */
+function ResponseRecords({
+  rows,
+  canEdit,
+  canVoid,
+  onEdit,
+  onVoid,
+}: {
+  rows: CaseDetail['responses'];
+  canEdit: boolean;
+  canVoid: boolean;
+  onEdit: (r: CaseDetail['responses'][number]) => void;
+  onVoid: (r: CaseDetail['responses'][number]) => void;
+}) {
+  if (!rows.length) return null;
+  return (
+    <div className="mt-3">
+      <p className="mb-1 text-[13px] font-semibold text-slate-600">Measures recorded</p>
+      <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+        {rows.map((r) => {
+          const running = !r.voided && (r.status === 'ONGOING' || r.status === 'PLANNED');
+          return (
+            <li key={r.id} className="flex flex-wrap items-start justify-between gap-2 px-3 py-2 text-[14px]">
+              <div className="min-w-0">
+                <VoidAware r={r}>
+                  <span className="font-medium text-slate-900">{r.typeLabel}</span>{' '}
+                  <Badge
+                    tone={r.status === 'COMPLETED' ? 'green' : r.status === 'ONGOING' ? 'amber' : 'slate'}
+                  >
+                    {r.status === 'ONGOING' ? 'In force' : r.statusLabel}
+                  </Badge>
+                  <span className="text-slate-500">
+                    {' '}
+                    · {fmtDate(r.date)}
+                    {r.endDate ? ` to ${fmtDate(r.endDate)}` : ''}
+                    {r.heads ? ` · ${r.heads} head culled` : ''}
+                    {r.disposalMethod ? ` · ${r.disposalMethod}` : ''}
+                  </span>
+                  {(r.location || r.personnel) && (
+                    <div className="text-[13px] text-slate-500">
+                      {[r.location, r.personnel].filter(Boolean).join(' · ')}
+                    </div>
+                  )}
+                  {r.remarks && <div className="text-[13px] text-slate-600">{r.remarks}</div>}
+                </VoidAware>
+              </div>
+              {!r.voided && (canEdit || canVoid) && (
+                <span className="flex gap-1">
+                  {canEdit && (
+                    <Button size="xs" variant={running ? 'outline' : 'ghost'} onClick={() => onEdit(r)}>
+                      {running ? (r.status === 'PLANNED' ? 'Update' : 'Mark Lifted / Update') : 'Edit'}
+                    </Button>
+                  )}
+                  {canVoid && (
+                    <Button size="xs" variant="ghost" onClick={() => onVoid(r)}>
+                      Void
+                    </Button>
+                  )}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
 
 /** Every event on a case in date order: report, visits, samples, results, responses, closure. */
 function IncidentTimeline({ d, visits }: { d: CaseDetail; visits: VisitRecord[] }) {

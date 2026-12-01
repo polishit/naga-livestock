@@ -36,6 +36,7 @@ import {
   notifyOwner,
   notifyZone,
   stageOfCase,
+  casesWithActiveZone,
 } from '../services/ownerSide';
 import { getSettings } from '../services/settings';
 
@@ -503,7 +504,10 @@ reviewRouter.get(
         id: linked.id,
         code: linked.code,
         disease: linked.disease,
-        stage: stageOfCase(linked),
+        stage: stageOfCase({
+          ...linked,
+          zoneActive: (await casesWithActiveZone([linked.id])).has(linked.id),
+        }),
       },
     });
   }),

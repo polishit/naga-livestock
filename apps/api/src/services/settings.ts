@@ -18,7 +18,7 @@ export const DEFAULT_SETTINGS: SettingsInput = {
   popFlagPercent: 50,
   popFlagMinHeads: 10,
   reviewDays: 3,
-  requireGeoPhoto: true,
+  requireGeoPhoto: false,
   geoPhotoWarnMeters: 300,
   siteVisitHours: 24,
   zoneVisitDays: 7,

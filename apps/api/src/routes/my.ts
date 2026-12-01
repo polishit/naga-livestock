@@ -39,6 +39,7 @@ import {
   notifyOwner,
   requestedDelta,
   stageOfCase,
+  casesWithActiveZone,
 } from '../services/ownerSide';
 import { ownerThread } from '../services/messages';
 import { getSettings } from '../services/settings';
@@ -864,7 +865,7 @@ async function caseForOwner(caseId: number, ownerId: number) {
     },
   });
   if (!c) return null;
-  const stage = stageOfCase(c);
+  const stage = stageOfCase({ ...c, zoneActive: (await casesWithActiveZone([c.id])).has(c.id) });
   return {
     id: c.id,
     code: c.code,
@@ -911,11 +912,12 @@ myRouter.get(
       prisma.farm.findMany({ where: { ownerId }, select: { id: true, name: true } }),
     ]);
     const linked = new Set(reports.map((r) => r.caseId).filter(Boolean));
+    const zoned = await casesWithActiveZone(cases.map((c) => c.id));
     const stageFor = (r: (typeof reports)[number]): CaseStage => {
       if (r.status === 'REJECTED') return 'REJECTED';
       if (r.status === 'INFO_REQUESTED') return 'INFO_REQUESTED';
       const c = r.caseId ? cases.find((x) => x.id === r.caseId) : null;
-      return c ? stageOfCase(c) : 'REPORTED';
+      return c ? stageOfCase({ ...c, zoneActive: zoned.has(c.id) }) : 'REPORTED';
     };
     res.json([
       ...reports.map((r) => {
@@ -936,7 +938,7 @@ myRouter.get(
       ...cases
         .filter((c) => !linked.has(c.id))
         .map((c) => {
-          const stage = stageOfCase(c);
+          const stage = stageOfCase({ ...c, zoneActive: zoned.has(c.id) });
           return {
             key: `case-${c.id}`,
             code: c.code,

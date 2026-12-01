@@ -2363,6 +2363,10 @@ describe('the owner app: registration, head counts, reports, alerts', () => {
       (await admin.get('/api/farms')).body.some((f: { name: string }) => f.name === 'Reyes Piggery'),
     ).toBe(false);
 
+    // The office's notification bell tells staff there is something to verify.
+    const bell = (await admin.get('/api/notifications')).body.items.map((n: { title: string }) => n.title);
+    expect(bell.some((t: string) => /owner registration.* to verify/.test(t))).toBe(true);
+    expect(bell.some((t: string) => /farm registration.* to verify/.test(t))).toBe(true);
     const queue = (await admin.get('/api/review/registrations')).body;
     const o = queue.owners.find((x: { id: number }) => x.id === anaOwnerId);
     expect(o).toMatchObject({ fullName: 'Ana Reyes', contact: '09175550101' });
@@ -2926,6 +2930,10 @@ describe('the owner app: registration, head counts, reports, alerts', () => {
     const b = await admin
       .post('/api/activities')
       .send({ title: 'Deworming day', species: 'All', barangay: 'ALL', date: tomorrow });
+    // An activity cannot be started or marked completed before its day.
+    const early = await admin.post(`/api/activities/${b.body.id}/status`).send({ status: 'COMPLETED' });
+    expect(early.status).toBe(400);
+    expect(early.body.error).toMatch(/from that day/);
     await ben
       .post(`/api/my/activities/${b.body.id}/signup`)
       .send({ farmId: benFarmId, species: 'Pig', heads: 4 });

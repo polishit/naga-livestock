@@ -60,7 +60,7 @@ import {
 } from '@/lib/hooks';
 import { MapView } from '@/components/MapView';
 import { FormChoice } from '@/components/ChoiceInput';
-import { AddressLookupHint, DocumentPicker, err, useZodForm } from '@/components/forms';
+import { AddressLookupHint, PinBarangayCheck, DocumentPicker, err, useZodForm } from '@/components/forms';
 import { GeoBadge, GeoPhotoField, useGeoRule } from '@/components/GeoPhotoPicker';
 import { FormSection } from '@/components/FormLayout';
 import { Button, Checkbox, Dialog, Field, Input, Select, Textarea } from '@/components/ui';
@@ -918,6 +918,11 @@ export function FarmDialog({
               fitKey={`${open ? 'open' : 'closed'}|${focusArea ? focusBrgy : ''}`}
             />
             <AddressLookupHint state={geo.state} onApplySuggestion={geo.applySuggestion} />
+            <PinBarangayCheck
+              lat={form.watch('lat')}
+              lng={form.watch('lng')}
+              barangay={form.watch('barangay')}
+            />
           </div>
           <Field label="Latitude" error={err(e, 'lat')}>
             <Input inputMode="decimal" placeholder="Set by the map" {...form.register('lat')} />

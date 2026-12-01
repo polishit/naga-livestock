@@ -55,6 +55,7 @@ import { activeZoneProgress, outbreakSweep } from '../services/outbreak';
 import { siteVisitsDue } from '../services/caseVisits';
 import { getSettings, saveSettings } from '../services/settings';
 import { liveReminder } from './vaccinations';
+import { reviewCounts } from './ownerReview';
 
 /* ---------------- auth ---------------- */
 
@@ -62,7 +63,9 @@ export const authRouter = Router();
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60_000,
-  limit: env.NODE_ENV === 'production' ? 20 : 1000,
+  // Only wrong passwords count: a room full of people signing in on one Wi-Fi is not blocked.
+  limit: env.NODE_ENV === 'production' ? 30 : 1000,
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many sign-in attempts. Try again in a few minutes.' },
@@ -194,7 +197,7 @@ authRouter.get(
 
 const registerLimiter = rateLimit({
   windowMs: 60 * 60_000,
-  limit: env.NODE_ENV === 'production' ? 10 : 1000,
+  limit: env.NODE_ENV === 'production' ? 30 : 1000,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many registrations from this connection. Try again later.' },
@@ -920,7 +923,40 @@ metricsRouter.get(
       orderBy: { date: 'asc' },
     });
     const caseById = new Map(cases.map((c) => [c.id, c]));
+    // What owners sent from the owner app and still waits for the office.
+    const rc = await reviewCounts();
+    const sent = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+    const fromOwners = [
+      rc.owners && {
+        title: `${sent(rc.owners, 'new owner registration', 'new owner registrations')} to verify`,
+        sub: 'Sent from the owner app · check the ID and approve',
+        href: '/owners',
+      },
+      rc.farms && {
+        title: `${sent(rc.farms, 'farm registration', 'farm registrations')} to verify`,
+        sub: 'Sent from the owner app · check the map pin and livestock',
+        href: '/farms',
+      },
+      rc.reports && {
+        title: `${sent(rc.reports, 'sick-animal report', 'sick-animal reports')} from owners`,
+        sub: 'Review and open a disease case',
+        href: '/cases',
+      },
+      rc.population && {
+        title: `${sent(rc.population, 'head count change', 'head count changes')} to check`,
+        sub: 'Large changes sent by owners wait for the office',
+        href: '/population',
+      },
+      rc.services && {
+        title: `${sent(rc.services, 'service request', 'service requests')} from owners`,
+        sub: 'Schedule or answer them',
+        href: '/vaccination-schedule',
+      },
+    ]
+      .filter((x): x is { title: string; sub: string; href: string } => !!x)
+      .map((x) => ({ kind: 'review', ...x }));
     const items = [
+      ...fromOwners,
       // A new report not visited within the set hours.
       ...[...visitDue.entries()]
         .filter(([id, v]) => v?.kind === 'INITIAL' && v.due < start && caseById.has(id))
@@ -967,7 +1003,7 @@ metricsRouter.get(
             ? `${m.case.code}: ${RESPONSE_TYPE_LABELS[m.type as ResponseType] ?? m.type} planned ${fmtDate(ymd(m.date))}`
             : `${m.case.code}: ${RESPONSE_TYPE_LABELS[m.type as ResponseType] ?? m.type} ends ${fmtDate(ymd(m.endDate))}`,
         sub: `${m.case.disease} · ${m.case.barangay} — update its status`,
-        href: `/cases/${m.caseId}`,
+        href: `/cases/${m.caseId}?tab=response`,
       })),
       ...cases
         .filter((c) => c.lat == null)

@@ -226,7 +226,7 @@ casesRouter.get(
       }),
       prisma.monitoringZone.findFirst({ where: { caseId: id }, orderBy: { id: 'desc' } }),
     ]);
-    const stage = stageOfCase(c);
+    const stage = stageOfCase({ ...c, zoneActive: zone?.status === 'ACTIVE' });
     res.json({
       case: { ...serializeCase({ ...c, visited }), culled, pendingPopulation: pendingPopulation(c, culled) },
       stage,

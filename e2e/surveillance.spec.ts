@@ -99,9 +99,9 @@ test('report a disease incident and move it through the surveillance stages', as
 });
 
 test('add a location to a case awaiting geotagging', async ({ page }) => {
-  // The dashboard points to the report without a map location.
+  // The dashboard's task list points to the report without a map location.
   await page.goto('/');
-  await expect(page.getByText('1 disease report(s) without a map location')).toBeVisible();
+  await expect(page.getByText('CASE-0009 has no location')).toBeVisible();
   await page.goto('/cases');
   await page.getByRole('cell', { name: 'CASE-0009' }).click();
   await page.getByRole('button', { name: 'More actions' }).click();
@@ -111,7 +111,7 @@ test('add a location to a case awaiting geotagging', async ({ page }) => {
   await d.getByRole('button', { name: 'Save location' }).click();
   await expectToast(page, 'CASE-0009 location saved.');
   await page.goto('/');
-  await expect(page.getByText(/without a map location/)).toHaveCount(0);
+  await expect(page.getByText('CASE-0009 has no location')).toHaveCount(0);
 });
 
 test('farms & zones: the follow-up of a confirmed case and its zone', async ({ page }) => {

@@ -211,7 +211,7 @@ function ActivityLog() {
       barangay: r.barangay,
       species: r.species,
       count: r.count,
-      product: [r.resultLabel, r.vaccine].filter(Boolean).join(' · ') || '—',
+      product: [r.resultLabel, r.vaccine, r.batch && `Lot ${r.batch}`].filter(Boolean).join(' · ') || '—',
       by: r.administeredBy ?? null,
       remarks: r.remarks ?? null,
       photos: r.photoKeys?.length ?? 0,

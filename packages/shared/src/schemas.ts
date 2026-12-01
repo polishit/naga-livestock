@@ -763,7 +763,7 @@ export const settingsSchema = z.object({
   /** Registrations and reports waiting longer than this many days are marked overdue */
   reviewDays: intField(1, 'At least 1', 60),
   /** Field visits, services and finished vaccination activities need a geotag photo */
-  requireGeoPhoto: z.boolean().default(true),
+  requireGeoPhoto: z.boolean().default(false),
   /** Warn when a geotag photo is taken farther than this from the farm's pin */
   geoPhotoWarnMeters: intField(50, 'At least 50 m', 20000).default(300),
   /** A new disease report needs its first site visit within this many hours */

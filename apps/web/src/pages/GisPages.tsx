@@ -335,6 +335,11 @@ export function GisMapPage() {
     [farms, species, raised, q, barangay],
   );
   const head = shownFarms.reduce((a, f) => a + headOf(f), 0);
+  // Head on farms that match but have no map pin (counted in the summary, not drawn on the map).
+  const unpinnedHead = (farms ?? [])
+    .filter((f) => !f.mapped && matches(f))
+    .filter((f) => !barangay || f.barangay === barangay)
+    .reduce((a, f) => a + headOf(f), 0);
   const ranked = [...BARANGAYS].sort(
     (a, b) => (stats.get(b)?.head ?? 0) - (stats.get(a)?.head ?? 0) || a.localeCompare(b),
   );
@@ -350,7 +355,9 @@ export function GisMapPage() {
     <div>
       <PageHeader
         title="Livestock Map"
-        subtitle={`${shownFarms.length} farms on the map · ${fmtNumber(head)} head${barangay ? ` in ${barangay}` : ''}`}
+        subtitle={`${shownFarms.length} farms on the map · ${fmtNumber(head)} head${barangay ? ` in ${barangay}` : ''}${
+          unpinnedHead && !q ? ` (+${fmtNumber(unpinnedHead)} head on farms not yet pinned)` : ''
+        }`}
       />
       <Card className="mb-4 flex flex-wrap items-center gap-2 p-3">
         <Input

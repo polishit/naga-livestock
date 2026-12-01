@@ -2,7 +2,7 @@ import {
   AlertTriangle,
   FlaskConical,
   House,
-  MapPinOff,
+  MapPin,
   PawPrint,
   ShieldAlert,
   Syringe,
@@ -160,12 +160,8 @@ export default function DashboardPage() {
               label="Field Visits This Month"
               to="/services?type=VISIT"
               value={month?.visits.total ?? 0}
-              sub={
-                data.stats.awaitingGeotag
-                  ? `${data.stats.awaitingGeotag} disease report(s) without a map location`
-                  : `${month?.visits.farms ?? 0} farm(s) visited`
-              }
-              icon={MapPinOff}
+              sub={`${month?.visits.farms ?? 0} farm(s) visited`}
+              icon={MapPin}
             />
           </div>
 

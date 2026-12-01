@@ -399,6 +399,11 @@ activitiesRouter.post(
       throw badRequest(
         `An activity that is ${ACTIVITY_STATUS_LABELS[before.status as keyof typeof ACTIVITY_STATUS_LABELS]} cannot be set to ${ACTIVITY_STATUS_LABELS[d.status]}.`,
       );
+    // An activity cannot start or finish before its day.
+    if ((d.status === 'ONGOING' || d.status === 'COMPLETED') && ymd(before.date)! > isoDate())
+      throw badRequest(
+        `This activity is set for ${fmtDate(ymd(before.date))}. It can be started or marked completed from that day. To hold it earlier, use Edit or Reschedule first.`,
+      );
     // A finished activity needs a geotag photo (proof it was held) when the office requires it.
     const photos = [...keysOf(before.photoKeys), ...(d.photoKeys ?? [])];
     if (d.status === 'COMPLETED') await requireGeoPhoto(photos, 'the finished activity');

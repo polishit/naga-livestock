@@ -29,8 +29,9 @@ export function RaisedBadge({ value }: { value: string | null | undefined }) {
   return <Badge tone={RAISED_TONE[value] ?? 'slate'}>{value}</Badge>;
 }
 
+/** Where a record came from; owner-app registrations read "Owner App". */
 export const sourceLabel = (s: string | null | undefined) =>
-  s ? (RECORD_SOURCE_LABELS[s as RecordSource] ?? s) : null;
+  s ? (s === 'OWNER_APP' ? 'Owner App' : (RECORD_SOURCE_LABELS[s as RecordSource] ?? s)) : null;
 
 export const purposeLabel = (p: string | null | undefined) =>
   p ? (VISIT_PURPOSE_LABELS[p as VisitPurpose] ?? p) : null;

@@ -542,14 +542,16 @@ export function ActivitiesPage() {
                     <Button size="sm" variant="outline" onClick={() => setDlg(a)}>
                       <Pencil /> Edit or Reschedule
                     </Button>
-                    {a.status === 'SCHEDULED' && (
+                    {a.status === 'SCHEDULED' && a.date <= isoDate() && (
                       <Button size="sm" variant="outline" onClick={() => setStatus(a, 'ONGOING')}>
                         Start (Ongoing)
                       </Button>
                     )}
-                    <Button size="sm" variant="outline" onClick={() => setCompleting(a)}>
-                      Mark Completed
-                    </Button>
+                    {a.date <= isoDate() && (
+                      <Button size="sm" variant="outline" onClick={() => setCompleting(a)}>
+                        Mark Completed
+                      </Button>
+                    )}
                     <Button size="sm" variant="outline" onClick={() => setCancel(a)}>
                       Cancel Activity
                     </Button>

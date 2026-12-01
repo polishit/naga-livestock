@@ -51,7 +51,7 @@ import { useAuth } from '@/lib/auth';
 import { useAddressLookup, useApi } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { LogoGlyph } from '@/components/Logo';
-import { AddressLookupHint, err, useZodForm } from '@/components/forms';
+import { AddressLookupHint, PinBarangayCheck, err, useZodForm } from '@/components/forms';
 import { ErrorBox, Loading } from '@/components/page';
 import { Badge, Button, Field, Input, RequiredMark, Select, Textarea } from '@/components/ui';
 import { DiseaseMapLegend } from '@/components/DiseaseMapLegend';
@@ -1155,6 +1155,7 @@ function FarmForm() {
           ) : (
             <p className="text-[14px] text-slate-500">No pin yet.</p>
           )}
+          <PinBarangayCheck lat={pin?.lat} lng={pin?.lng} barangay={form.watch('barangay')} />
           {(err(e, 'lat') || err(e, 'lng')) && (
             <p role="alert" className="text-[14px] text-red-600">
               {err(e, 'lat') && err(e, 'lat') !== 'Required' && !/number/i.test(err(e, 'lat')!)

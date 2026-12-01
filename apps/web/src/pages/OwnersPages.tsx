@@ -243,7 +243,10 @@ export function OwnersPage() {
                     label="Source"
                     value={source}
                     onChange={setSource}
-                    options={RECORD_SOURCES.map((x) => ({ value: x, label: RECORD_SOURCE_LABELS[x] }))}
+                    options={[
+                      ...RECORD_SOURCES.map((x) => ({ value: x, label: RECORD_SOURCE_LABELS[x] })),
+                      { value: 'OWNER_APP', label: 'Owner App' },
+                    ]}
                     all="Any source"
                     className="w-[calc(50%-4px)] sm:w-44"
                   />

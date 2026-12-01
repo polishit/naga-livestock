@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import type { ZodTypeAny } from 'zod';
 import { MAX_PHOTOS, MAX_PHOTO_MB } from '@livestock/shared';
 import type { AddressLookupState } from '@/lib/hooks';
+import { barangayAt } from '@/lib/geotag';
 import { Button } from './ui';
 
 /** react-hook-form bound to a shared Zod schema. Values are kept loose (form strings). */
@@ -158,6 +159,37 @@ export function AddressLookupHint({
       {state.status === 'failed' && (
         <>Couldn't look up the address (offline or the service is busy). Type it manually.</>
       )}
+    </p>
+  );
+}
+
+/** Warns when the map pin falls in a different barangay from the one chosen (saving is still allowed). */
+export function PinBarangayCheck({
+  lat,
+  lng,
+  barangay,
+}: {
+  lat: number | string | null | undefined;
+  lng: number | string | null | undefined;
+  barangay: string | null | undefined;
+}) {
+  const [at, setAt] = useState<string | null>(null);
+  const la = lat === '' || lat == null ? NaN : Number(lat);
+  const ln = lng === '' || lng == null ? NaN : Number(lng);
+  useEffect(() => {
+    let live = true;
+    if (Number.isNaN(la) || Number.isNaN(ln)) setAt(null);
+    else void barangayAt(la, ln).then((b) => live && setAt(b));
+    return () => {
+      live = false;
+    };
+  }, [la, ln]);
+  if (!at || !barangay || at === barangay) return null;
+  return (
+    <p role="status" className="mt-1.5 flex items-start gap-1.5 text-[13px] text-amber-700">
+      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      The pin is inside Barangay {at}, but the barangay is set to {barangay}. Check the pin or change the
+      barangay.
     </p>
   );
 }

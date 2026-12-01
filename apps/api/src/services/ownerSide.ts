@@ -313,6 +313,8 @@ export function stageOfCase(c: {
     voidedAt: Date | null;
     heads?: number | null;
   }[];
+  /** A monitoring zone around this case is still active (the outbreak is not over for the area). */
+  zoneActive?: boolean;
 }): CaseStage {
   const today = isoDate();
   const live = c.responses.filter((r) => !r.voidedAt);
@@ -324,8 +326,18 @@ export function stageOfCase(c: {
   return caseStage({
     status: c.status,
     closedAt: c.closedAt,
-    responseDone: live.length > 0 && !open && pending === 0,
+    responseDone: live.length > 0 && !open && pending === 0 && !c.zoneActive,
   });
+}
+
+/** Of these cases, the ones with an active monitoring zone. */
+export async function casesWithActiveZone(ids: number[]) {
+  if (!ids.length) return new Set<number>();
+  const zs = await prisma.monitoringZone.findMany({
+    where: { caseId: { in: ids }, status: 'ACTIVE' },
+    select: { caseId: true },
+  });
+  return new Set(zs.map((z) => z.caseId!));
 }
 
 /** Tell the owner of a case that something changed (never names staff notes or other farms). */

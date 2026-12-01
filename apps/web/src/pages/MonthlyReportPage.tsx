@@ -97,7 +97,7 @@ export default function MonthlyReportPage({ embedded }: { embedded?: boolean } =
             <StatCard
               label="Total Livestock"
               value={fmtNumber(m.population.total)}
-              sub={`${m.population.farms} farms · ${m.population.owners} owners`}
+              sub={`${m.population.farms} farms · ${m.population.owners} owners with livestock`}
             />
             <StatCard
               label={`Disease reports · ${m.label}`}

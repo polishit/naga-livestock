@@ -418,11 +418,14 @@ export function FarmDetailPage() {
           <>
             {[
               s.vaccine,
+              s.batch && `Lot ${s.batch}`,
+              s.doseNumber > 1 && `Dose ${s.doseNumber}`,
               s.administeredBy && `By ${s.administeredBy}`,
               s.nextDate && `Next: ${fmtDate(s.nextDate)}`,
             ]
               .filter(Boolean)
               .join(' · ')}
+            {s.remarks && <div className="text-slate-500">{s.remarks}</div>}
             {(s.photoKeys ?? []).some((k) => !visitPhotos.has(k)) && (
               <GeoPhotoGallery
                 keys={(s.photoKeys ?? []).filter((k) => !visitPhotos.has(k))}
@@ -676,6 +679,7 @@ export function FarmDetailPage() {
                           ? ` · ${ANIMAL_PURPOSE_LABELS[g.purpose as AnimalPurpose] ?? g.purpose}`
                           : ''}
                         {g.tagged ? ` · ${g.tagged} tagged` : ''} · counted {fmtMonth(g.lastVerified)}
+                        {g.remarks && <span className="mt-0.5 block text-slate-600">{g.remarks}</span>}
                       </>
                     }
                     actions={
