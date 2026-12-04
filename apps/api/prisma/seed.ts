@@ -832,6 +832,13 @@ async function wipe() {
   await dropAuditLock(DATABASE_URL);
   await prisma.auditEntry.deleteMany();
   await prisma.activityLog.deleteMany();
+  // RFID chips, supplies and missing livestock.
+  await prisma.chipAssignment.deleteMany();
+  await prisma.rfidChip.deleteMany();
+  await prisma.supplyMovement.deleteMany();
+  await prisma.supplyLot.deleteMany();
+  await prisma.supplyItem.deleteMany();
+  await prisma.missingReport.deleteMany();
   // The owner side (registrations, reports, notifications, zones, activities, announcements).
   await prisma.notification.deleteMany();
   await prisma.ownerMessage.deleteMany();
@@ -866,6 +873,12 @@ async function wipe() {
   await prisma.setting.deleteMany();
   // Reset auto-increment so codes start at 0001.
   for (const t of [
+    'ChipAssignment',
+    'RfidChip',
+    'SupplyMovement',
+    'SupplyLot',
+    'SupplyItem',
+    'MissingReport',
     'ActivityLog',
     'CaseStatusHistory',
     'Investigation',
@@ -1769,6 +1782,103 @@ async function main() {
   await prisma.setting.create({
     data: { key: 'officeAddress', value: JSON.stringify('Naga City, Camarines Sur') },
   });
+
+  /* Logistics: supplies in stock (one is low, one is out, one expires soon) */
+  const dayFromNow = (n: number) => {
+    const d = new Date();
+    d.setUTCHours(0, 0, 0, 0);
+    d.setUTCDate(d.getUTCDate() + n);
+    return d;
+  };
+  const SUPPLIES: [
+    string,
+    string,
+    string,
+    number,
+    string | null,
+    string | null,
+    number,
+    [number, number] | null,
+  ][] = [
+    // name, category, unit, per head, service, product name, reorder level, [quantity, expires in days]
+    [HC, 'VACCINE', 'dose', 1, 'VACCINATION', HC, 50, [120, 200]],
+    [NCD, 'VACCINE', 'dose', 1, 'VACCINATION', NCD, 200, [500, 45]],
+    [HS, 'VACCINE', 'dose', 1, 'VACCINATION', HS, 20, [15, 150]],
+    ['Albendazole 10% oral suspension', 'DEWORMER', 'ml', 2, 'DEWORMING', 'Albendazole', 100, [400, 300]],
+    ['Ivermectin 1% injectable', 'DEWORMER', 'ml', 1, 'DEWORMING', 'Ivermectin', 50, null],
+    ['Disposable syringes 3 ml', 'CONSUMABLE', 'piece', 1, null, null, 100, [300, 0]],
+  ];
+  for (const [
+    i,
+    [name, category, unit, perHead, serviceType, productName, reorderLevel, lot],
+  ] of SUPPLIES.entries()) {
+    const item = await prisma.supplyItem.create({
+      data: {
+        code: `SUP-${String(i + 1).padStart(4, '0')}`,
+        name,
+        category,
+        unit,
+        perHead,
+        serviceType,
+        productName,
+        reorderLevel,
+        createdBy: 'Dr. Liza Admin',
+      },
+    });
+    if (lot) {
+      const l = await prisma.supplyLot.create({
+        data: {
+          itemId: item.id,
+          lotNo: `L-${2026}${String(i + 1).padStart(2, '0')}`,
+          received: lot[0],
+          remaining: lot[0],
+          expiry: lot[1] ? dayFromNow(lot[1]) : null,
+          receivedAt: dayFromNow(-20),
+          source: 'DA–BAI',
+        },
+      });
+      await prisma.supplyMovement.create({
+        data: {
+          itemId: item.id,
+          lotId: l.id,
+          type: 'RECEIVE',
+          quantity: lot[0],
+          date: dayFromNow(-20),
+          note: `Lot ${l.lotNo} · DA–BAI`,
+          createdBy: 'Dr. Liza Admin',
+        },
+      });
+    }
+  }
+
+  /* RFID chips: 20 in stock; the first two are on cattle */
+  for (let i = 1; i <= 20; i++) {
+    await prisma.rfidChip.create({
+      data: {
+        number: `608000000${String(100000 + i)}`,
+        kind: 'EAR_TAG',
+        status: 'AVAILABLE',
+        batch: 'DEMO-2026',
+        receivedAt: dayFromNow(-14),
+        createdBy: 'Dr. Liza Admin',
+      },
+    });
+  }
+  const cattle = animals.filter((a) => a.species === 'Cattle' && a.status === 'ACTIVE').slice(0, 2);
+  for (const [i, a] of cattle.entries()) {
+    const chip = await prisma.rfidChip.update({
+      where: { number: `608000000${String(100001 + i)}` },
+      data: { status: 'IN_USE', animalId: a.id },
+    });
+    await prisma.chipAssignment.create({
+      data: {
+        chipId: chip.id,
+        animalId: a.id,
+        attachedAt: dayFromNow(-10),
+        attachedBy: 'Dr. Mark Inspector',
+      },
+    });
+  }
 
   /* this year's vaccination targets (Reports & Analytics) */
   await prisma.setting.create({

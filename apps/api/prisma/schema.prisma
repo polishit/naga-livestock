@@ -298,8 +298,52 @@ model Animal {
   transfers    OwnershipTransfer[]
   vaccinations Vaccination[]
   pcicPolicies PcicPolicy[]        @relation("PcicInsuredAnimals")
+  /// The RFID chip on this animal now (chips are reused, so the history is in ChipAssignment)
+  chip         RfidChip?
+  chipHistory  ChipAssignment[]
 
   @@index([groupId])
+}
+
+/// An RFID chip (ISO 11784/11785, 15 digits written by the factory). Reused after the animal is gone.
+model RfidChip {
+  id          Int              @id @default(autoincrement())
+  number      String           @unique @db.VarChar(15)
+  /// EAR_TAG | IMPLANT | BOLUS
+  kind        String           @default("EAR_TAG") @db.VarChar(12)
+  /// AVAILABLE | IN_USE | DAMAGED | LOST
+  status      String           @default("AVAILABLE") @db.VarChar(12)
+  animalId    Int?             @unique
+  batch       String?          @db.VarChar(60)
+  receivedAt  DateTime?        @db.Date
+  remarks     String?          @db.VarChar(300)
+  createdBy   String?          @db.VarChar(120)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  animal      Animal?          @relation(fields: [animalId], references: [id])
+  assignments ChipAssignment[]
+
+  @@index([status])
+}
+
+/// Which animal had which chip, and when: a reused chip keeps every past animal.
+model ChipAssignment {
+  id           Int       @id @default(autoincrement())
+  chipId       Int
+  animalId     Int
+  attachedAt   DateTime  @db.Date
+  attachedBy   String?   @db.VarChar(120)
+  removedAt    DateTime? @db.Date
+  removedBy    String?   @db.VarChar(120)
+  /// DIED | SLAUGHTERED | TAG_FELL_OFF | NOT_WORKING | WRONG_ANIMAL | OTHER
+  removeReason String?   @db.VarChar(20)
+  remarks      String?   @db.VarChar(300)
+  createdAt    DateTime  @default(now())
+  chip         RfidChip  @relation(fields: [chipId], references: [id])
+  animal       Animal    @relation(fields: [animalId], references: [id])
+
+  @@index([chipId])
+  @@index([animalId])
 }
 
 model OwnershipTransfer {
@@ -840,6 +884,8 @@ model MonitoringZone {
 model VaccinationActivity {
   id           Int              @id @default(autoincrement())
   code         String           @unique @db.VarChar(20)
+  /// VACCINATION | DEWORMING | CHIPPING | OTHER
+  kind         String           @default("VACCINATION") @db.VarChar(20)
   title        String           @db.VarChar(160)
   vaccine      String?          @db.VarChar(120)
   /// A species, or "All"
@@ -1014,4 +1060,101 @@ model ZoneCheck {
 
   @@index([zoneId])
   @@index([farmId])
+}
+
+/// A supply the office keeps in stock: vaccines, dewormers, medicines, syringes, ear tags…
+model SupplyItem {
+  id           Int              @id @default(autoincrement())
+  code         String           @unique @db.VarChar(20)
+  name         String           @db.VarChar(120)
+  /// VACCINE | DEWORMER | MEDICINE | VITAMIN | SEMEN | CONSUMABLE | OTHER
+  category     String           @db.VarChar(20)
+  /// The unit stock is counted in (dose, ml, vial, bottle, piece, box)
+  unit         String           @db.VarChar(20)
+  /// Units used for each head served (e.g. 2 ml of dewormer per goat)
+  perHead      Float            @default(1)
+  /// The service that uses it, so stock goes down when that service is recorded with this product
+  serviceType  String?          @db.VarChar(20)
+  /// The product name as chosen on service records (matched without regard to letter case)
+  productName  String?          @db.VarChar(120)
+  reorderLevel Int              @default(0)
+  remarks      String?          @db.VarChar(300)
+  archived     Boolean          @default(false)
+  createdBy    String?          @db.VarChar(120)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  lots         SupplyLot[]
+  movements    SupplyMovement[]
+
+  @@index([archived])
+}
+
+/// One delivery of a supply (its lot number and expiry date).
+model SupplyLot {
+  id         Int              @id @default(autoincrement())
+  itemId     Int
+  lotNo      String?          @db.VarChar(60)
+  received   Float
+  remaining  Float
+  expiry     DateTime?        @db.Date
+  receivedAt DateTime         @db.Date
+  /// Where it came from (e.g. DA–BAI, city budget, donation)
+  source     String?          @db.VarChar(120)
+  createdAt  DateTime         @default(now())
+  item       SupplyItem       @relation(fields: [itemId], references: [id])
+  movements  SupplyMovement[]
+
+  @@index([itemId])
+}
+
+/// Every change in stock: received, used on a service, expired, damaged, counted.
+model SupplyMovement {
+  id            Int         @id @default(autoincrement())
+  itemId        Int
+  lotId         Int?
+  /// RECEIVE | USE | RETURN | EXPIRED | DAMAGED | COUNT
+  type          String      @db.VarChar(12)
+  /// Positive adds to stock, negative takes from it
+  quantity      Float
+  date          DateTime    @db.Date
+  vaccinationId Int?
+  note          String?     @db.VarChar(300)
+  createdBy     String?     @db.VarChar(120)
+  createdAt     DateTime    @default(now())
+  item          SupplyItem  @relation(fields: [itemId], references: [id])
+  lot           SupplyLot?  @relation(fields: [lotId], references: [id])
+
+  @@index([itemId])
+  @@index([vaccinationId])
+}
+
+/// An owner's animal that went missing (reported in the owner app or at the office), until it is found.
+model MissingReport {
+  id            Int       @id @default(autoincrement())
+  code          String    @unique @db.VarChar(20)
+  ownerId       Int
+  farmId        Int?
+  /// The tagged or chipped animal, when it has its own record
+  animalId      Int?
+  species       String    @db.VarChar(40)
+  heads         Int       @default(1)
+  description   String?   @db.VarChar(500)
+  lastSeenAt    DateTime  @db.Date
+  lastSeenPlace String    @db.VarChar(200)
+  barangay      String    @db.VarChar(60)
+  photoKeys     Json?
+  /// MISSING | FOUND | CLOSED (not found, or reported in error)
+  status        String    @default("MISSING") @db.VarChar(12)
+  foundAt       DateTime? @db.Date
+  foundNote     String?   @db.VarChar(300)
+  /// The found-animal (stray) record it was matched with
+  strayId       Int?
+  /// OWNER_APP | OFFICE
+  reportedVia   String    @default("OFFICE") @db.VarChar(12)
+  createdBy     String?   @db.VarChar(120)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([status])
+  @@index([ownerId])
 }

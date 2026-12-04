@@ -28,6 +28,7 @@ import {
   userUpdateSchema,
   type ResponseType,
   type ServiceType,
+  fmtChip,
 } from '@livestock/shared';
 import { monthlySummary } from '../services/monthly';
 import {
@@ -56,6 +57,7 @@ import { siteVisitsDue } from '../services/caseVisits';
 import { getSettings, saveSettings } from '../services/settings';
 import { liveReminder } from './vaccinations';
 import { reviewCounts } from './ownerReview';
+import { stockSummary } from '../services/supplies';
 
 /* ---------------- auth ---------------- */
 
@@ -785,10 +787,14 @@ metricsRouter.get(
                 { code: like },
                 { earTag: like },
                 { colcNo: like },
+                // A chip number typed with spaces or dots still matches.
+                ...(q.replace(/\D/g, '').length >= 6
+                  ? [{ chip: { number: { contains: q.replace(/\D/g, '') } } }]
+                  : []),
                 { group: { farm: { owner: { fullName: like } } } },
               ]),
             },
-            include: { group: { include: { farm: { include: { owner: true } } } } },
+            include: { group: { include: { farm: { include: { owner: true } } } }, chip: true },
             take,
           })
         : [],
@@ -845,7 +851,7 @@ metricsRouter.get(
       })),
       ...animals.map((a) => ({
         type: 'Animal',
-        label: a.earTag ? `${a.earTag} · ${a.code}` : a.code,
+        label: [a.earTag, a.code, a.chip && `chip ${fmtChip(a.chip.number)}`].filter(Boolean).join(' · '),
         sub: `${a.species} · ${a.group.farm.owner.fullName} · ${a.group.farm.barangay}${a.status !== 'ACTIVE' ? ` · ${a.status.toLowerCase()}` : ''}`,
         barangay: a.group.farm.barangay,
         species: a.species,
@@ -955,8 +961,65 @@ metricsRouter.get(
     ]
       .filter((x): x is { title: string; sub: string; href: string } => !!x)
       .map((x) => ({ kind: 'review', ...x }));
+    // Animals that died or were slaughtered still wearing a chip: collect it so it can be reused.
+    const chipsToCollect = await prisma.rfidChip.count({
+      where: { status: 'IN_USE', animal: { status: { in: ['DECEASED', 'SLAUGHTERED'] } } },
+    });
+    // Supplies running low, out, expired or expiring within 60 days.
+    const stock = await stockSummary();
+    const supplyAlerts = [
+      ...stock
+        .filter((x) => x.status !== 'OK')
+        .map((x) => ({
+          kind: 'supply',
+          title:
+            x.status === 'OUT'
+              ? `${x.name}: out of stock`
+              : `${x.name}: low stock (${x.onHand} ${x.unit} left)`,
+          sub: `Reorder level ${x.reorderLevel} ${x.unit} · see the Supply Forecast`,
+          href: '/supplies',
+        })),
+      ...stock
+        .filter((x) => x.expiredQty > 0)
+        .map((x) => ({
+          kind: 'supply',
+          title: `${x.name}: ${x.expiredQty} ${x.unit} expired`,
+          sub: 'Record it as expired so the stock count is right',
+          href: '/supplies',
+        })),
+      ...stock
+        .filter((x) => x.expiringSoonQty > 0)
+        .map((x) => ({
+          kind: 'supply',
+          title: `${x.name}: ${x.expiringSoonQty} ${x.unit} expire by ${fmtDate(x.nextExpiry)}`,
+          sub: 'Use it first',
+          href: '/supplies',
+        })),
+    ];
+    const missingOpen = await prisma.missingReport.count({ where: { status: 'MISSING' } });
     const items = [
       ...fromOwners,
+      ...(missingOpen
+        ? [
+            {
+              kind: 'missing',
+              title: `${missingOpen} missing animal${missingOpen === 1 ? '' : 's'} not yet found`,
+              sub: 'Scan found animals to match them with their owners',
+              href: '/missing',
+            },
+          ]
+        : []),
+      ...supplyAlerts,
+      ...(chipsToCollect
+        ? [
+            {
+              kind: 'chip',
+              title: `${chipsToCollect} RFID chip${chipsToCollect === 1 ? '' : 's'} to collect`,
+              sub: 'From animals that died or were slaughtered · remove and return for reuse',
+              href: '/chips?status=COLLECT',
+            },
+          ]
+        : []),
       // A new report not visited within the set hours.
       ...[...visitDue.entries()]
         .filter(([id, v]) => v?.kind === 'INITIAL' && v.due < start && caseById.has(id))

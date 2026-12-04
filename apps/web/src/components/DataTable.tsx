@@ -87,6 +87,8 @@ interface Props<T> {
   mobileTitle?: string;
   /** false: headers are plain text (no click-to-sort); rows keep the defaultSort order. */
   sortable?: boolean;
+  /** Text already in the search box when the list opens (e.g. a scanned chip number). */
+  initialSearch?: string;
 }
 
 /** Table headers are always shown in Title Case so every table looks the same. */
@@ -111,8 +113,9 @@ export function DataTable<T>({
   toolbarDivider,
   mobileTitle,
   sortable = true,
+  initialSearch = '',
 }: Props<T>) {
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(initialSearch);
   const [sort, setSort] = useState(defaultSort ?? null);
   const [page, setPage] = useState(0);
 

@@ -27,6 +27,7 @@ import {
 } from '@livestock/shared';
 import { requireReviewer } from '../auth/auth';
 import { prisma, type Prisma } from '../db';
+import { returnForService } from '../services/supplies';
 import { displayCode, logActivity, tempCode } from '../lib/activity';
 import { assertNotFuture, dateOnly, today, ymd } from '../lib/dates';
 import { ah, badRequest, idParam, notFound, parse, qstr } from '../lib/http';
@@ -1236,6 +1237,8 @@ for (const [path, label] of [
         await prisma.$transaction(async (tx) => {
           await tx.vaccination.update({ where: { id }, data });
           await refreshReminders(tx, r);
+          // What it took from the Inventory goes back.
+          await returnForService(tx, id, `${r.code} voided`, req.user?.name);
         });
         entity = 'farm';
         entityId = r.farmId;

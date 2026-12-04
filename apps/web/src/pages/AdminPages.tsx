@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { useApi, useResetOnOpen, useSave } from '@/lib/hooks';
 import { err, useZodForm } from '@/components/forms';
 import { Loading, PageHeader } from '@/components/page';
-import { Button, Card, CardHeader, Checkbox, Field, Input } from '@/components/ui';
+import { Button, Card, CardHeader, Checkbox, Field, Input, Textarea } from '@/components/ui';
 
 /** Download every record as one JSON file (admin). Retries once after refreshing an expired login. */
 async function downloadBackup() {
@@ -248,6 +248,46 @@ export function SettingsPage() {
             >
               <Input type="number" min={50} {...form.register('geoPhotoWarnMeters')} />
             </Field>
+          </fieldset>
+        </Card>
+        <Card className="lg:col-span-2">
+          <CardHeader title="Scheduling and Manpower" />
+          <fieldset disabled={!isAdmin} className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-3">
+            <Field
+              label="Farm visits per staff a day"
+              error={err(e, 'visitsPerStaffPerDay')}
+              hint="Used for suggested service dates and the Manpower page."
+            >
+              <Input type="number" min={1} {...form.register('visitsPerStaffPerDay')} />
+            </Field>
+            <Field
+              label="Head per staff at a drive"
+              error={err(e, 'headsPerStaffPerDrive')}
+              hint="How many staff a vaccination or deworming drive needs."
+            >
+              <Input type="number" min={10} {...form.register('headsPerStaffPerDrive')} />
+            </Field>
+            <Field
+              label="Other days off"
+              error={err(e, 'extraHolidays')}
+              hint="Holy Week and other holidays, one date (YYYY-MM-DD) per line. Weekends and the regular holidays are already skipped."
+            >
+              <Textarea rows={3} {...form.register('extraHolidays')} placeholder={'2027-03-25\n2027-03-26'} />
+            </Field>
+          </fieldset>
+        </Card>
+        <Card className="lg:col-span-2">
+          <CardHeader title="RFID Chips" />
+          <fieldset disabled={!isAdmin} className="p-4">
+            <Checkbox
+              label="Accept only Philippine chip numbers (starting with 608)"
+              checked={!!form.watch('chipPhOnly')}
+              onChange={(c) => form.setValue('chipPhOnly', c as any, { shouldDirty: true })}
+            />
+            <p className="mt-1.5 text-[13px] text-slate-500">
+              Chips follow ISO 11784/11785: a 15-digit number. The first 3 digits are the country (608 for the
+              Philippines) or the chip maker. Leave this off to accept chips with a maker code too.
+            </p>
           </fieldset>
         </Card>
         {isAdmin ? (

@@ -221,7 +221,7 @@ export default function PopulationPage() {
   return (
     <div>
       <PageHeader
-        title="Population Monitoring"
+        title="Herd Counts"
         subtitle="Current head count from the masterlist, by species, farm and barangay."
         actions={
           canEdit && (

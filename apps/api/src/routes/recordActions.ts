@@ -24,6 +24,7 @@ import { logActivity } from '../lib/activity';
 import { assertNotFuture, dateOnly, ymd } from '../lib/dates';
 import { ah, badRequest, idParam, notFound, parse } from '../lib/http';
 import { refreshReminders } from './vaccinations';
+import { returnForService, useForService } from '../services/supplies';
 import { deathsFromVisit } from './cases';
 
 export const recordActionsRouter = Router();
@@ -230,6 +231,15 @@ recordActionsRouter.patch(
           ...(d.photoKeys !== undefined ? { photoKeys: d.photoKeys } : {}),
         },
       });
+      // A changed product or head count changes what came out of the Inventory.
+      if (
+        updated.vaccine !== v.vaccine ||
+        updated.count !== v.count ||
+        updated.serviceType !== v.serviceType
+      ) {
+        await returnForService(tx, id, `${v.code} edited`, req.user?.name);
+        await useForService(tx, updated, req.user?.name);
+      }
       // A changed date or vaccine changes which reminders are already fulfilled.
       await refreshReminders(tx, v);
       if (updated.vaccine !== v.vaccine || updated.serviceType !== v.serviceType)

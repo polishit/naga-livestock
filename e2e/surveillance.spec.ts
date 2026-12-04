@@ -133,7 +133,7 @@ test('record deworming and a group vaccination; see them in records and coverage
   await page.goto('/vaccinations');
   await expect(page).toHaveURL(/\/services/);
   // The Activity Log (formerly Service Records) is the page's first tab.
-  await expect(page.getByRole('tab', { name: 'Activity Log' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Service Records' })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', { name: 'Record Service' }).click();
   let d = dialog(page);
   // Deworming is the default service and needs no product.

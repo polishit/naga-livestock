@@ -6,9 +6,14 @@ import {
   isLargeRuminant,
   type AnimalPurpose,
   fmtDate,
+  isoDate,
   isoMonth,
   animalCreateSchema,
   animalMoveSchema,
+  chipProblem,
+  fmtChip,
+  normalizeChip,
+  type ChipKind,
   animalUpdateSchema,
   strayCreateSchema,
   strayUpdateSchema,
@@ -23,18 +28,25 @@ import { ah, badRequest, idParam, notFound, parse, qstr, sent } from '../lib/htt
 import { serializePcic } from './owners';
 import { adjustGroupCount } from './population';
 import { serializeCase, serializeTransfer, serializeVaccination } from './serializers';
+import { attachChip, chipHistoryOf, removeChip } from './chips';
+import { settleMissing } from './missing';
+import { getSettings } from '../services/settings';
 
 export const animalsRouter = Router();
 export const transfersRouter = Router();
 export const straysRouter = Router();
 
-const animalInclude = { group: { include: { farm: { include: { owner: true } } } } } as const;
+const animalInclude = { group: { include: { farm: { include: { owner: true } } } }, chip: true } as const;
 
 function serializeAnimal(a: any) {
   return {
     id: a.id,
     code: a.code,
     earTag: a.earTag,
+    chipId: a.chip?.id ?? null,
+    chipNumber: a.chip?.number ?? null,
+    chipDisplay: a.chip ? fmtChip(a.chip.number) : null,
+    chipKind: a.chip?.kind ?? null,
     species: a.species,
     breed: a.breed,
     sex: a.sex,
@@ -80,9 +92,13 @@ animalsRouter.get(
   '/lookup',
   ah(async (req, res) => {
     const q = qstr(req.query.q);
-    if (!q) throw badRequest('Enter an Animal ID or ear tag');
+    if (!q) throw badRequest('Enter an Animal ID, ear tag or chip number');
+    // A scanned RFID chip number (15 digits) finds the animal wearing it.
+    const chipNo = normalizeChip(q);
     const a = await prisma.animal.findFirst({
-      where: { OR: [{ code: q.toUpperCase() }, { earTag: q.toUpperCase() }, { earTag: q }] },
+      where: chipNo
+        ? { chip: { number: chipNo } }
+        : { OR: [{ code: q.toUpperCase() }, { earTag: q.toUpperCase() }, { earTag: q }] },
       include: animalInclude,
     });
     if (!a) throw notFound(`No animal matches "${q}"`.replace(' not found', ''));
@@ -134,6 +150,7 @@ animalsRouter.get(
     });
     res.json({
       animal: serializeAnimal(a),
+      chipHistory: await chipHistoryOf(id),
       insurance: insurance.map((p) => ({
         ...serializePcic(p),
         ownerId: p.ownerId,
@@ -176,6 +193,11 @@ animalsRouter.post(
           fieldErrors: { earTag: [`Ear tag already used by ${dup.code}`] },
         });
     }
+    // An RFID chip can be put on while registering (scanned or typed).
+    if (d.chipNumber) {
+      const problem = chipProblem(d.chipNumber, (await getSettings()).chipPhOnly);
+      if (problem) throw badRequest('Validation failed', { fieldErrors: { chipNumber: [problem] } });
+    }
     const letter = SPECIES_ID_LETTER[group.species as Species] ?? 'X';
     const animal = await prisma.$transaction(async (tx) => {
       const created = await tx.animal.create({
@@ -217,6 +239,21 @@ animalsRouter.post(
         req.user?.name,
         tx,
       );
+      if (d.chipNumber)
+        await attachChip(
+          tx,
+          a.id,
+          {
+            number: normalizeChip(d.chipNumber)!,
+            kind: (d.chipKind as ChipKind | undefined) ?? 'EAR_TAG',
+            date: d.chipDate ?? isoDate(),
+          },
+          req.user?.name,
+        ).catch((e: { message?: string; details?: { fieldErrors?: Record<string, string[]> } }) => {
+          // Shown on the Chip Number field of the form.
+          const msg = e.details?.fieldErrors?.number?.[0] ?? e.message ?? 'Chip problem';
+          throw badRequest('Validation failed', { fieldErrors: { chipNumber: [msg] } });
+        });
       return a;
     });
     res.status(201).json(animal);
@@ -271,6 +308,17 @@ animalsRouter.patch(
           ...(d.status ? { status: d.status } : {}),
         },
       });
+      // An animal registered by mistake gives its chip back to stock.
+      if (d.status === 'VOIDED' && before.status !== 'VOIDED') {
+        const chip = await tx.rfidChip.findUnique({ where: { animalId: id } });
+        if (chip)
+          await removeChip(
+            tx,
+            id,
+            { reason: 'WRONG_ANIMAL', after: 'REUSE', date: isoDate() },
+            req.user?.name,
+          );
+      }
       if (delta !== 0) {
         await adjustGroupCount(
           tx,
@@ -622,8 +670,12 @@ straysRouter.post(
     let animalId: number | null = null;
     let ownerId = d.ownerId ?? null;
     if (d.earTag) {
+      // The ear tag, Animal ID or a scanned RFID chip number identifies the animal.
+      const chipNo = normalizeChip(d.earTag);
       const a = await prisma.animal.findFirst({
-        where: { OR: [{ earTag: d.earTag }, { code: d.earTag.toUpperCase() }] },
+        where: chipNo
+          ? { chip: { number: chipNo } }
+          : { OR: [{ earTag: d.earTag }, { code: d.earTag.toUpperCase() }] },
         include: animalInclude,
       });
       if (a) {
@@ -671,7 +723,26 @@ straysRouter.post(
       );
       if (animalId)
         await logActivity('animal', animalId, 'stray', `Reported stray (${st.code})`, req.user?.name, tx);
-      return st;
+      // A found animal that was reported missing is matched by its tag or chip: the owner is told.
+      let matched: string | null = null;
+      if (animalId) {
+        const open = await tx.missingReport.findFirst({ where: { animalId, status: 'MISSING' } });
+        if (open) {
+          await settleMissing(
+            tx,
+            open.id,
+            {
+              status: 'FOUND',
+              date: ymd(st.discoveredAt)!,
+              note: `Found at ${st.location}, ${st.barangay} (${st.code}).`,
+              strayId: st.id,
+            },
+            req.user?.name,
+          );
+          matched = open.code;
+        }
+      }
+      return { ...st, matchedMissing: matched };
     });
     res.status(201).json(s);
   }),

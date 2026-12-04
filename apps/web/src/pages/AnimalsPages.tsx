@@ -1,6 +1,6 @@
 import { ArrowRightLeft, MoveRight, Pencil, Plus, Printer, Search } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ANIMAL_STATUSES,
   SPECIES_COLORS,
@@ -17,6 +17,7 @@ import { useApi } from '@/lib/hooks';
 import { printReport } from '@/lib/export';
 import { fileUrl, qs } from '@/lib/utils';
 import { DataTable } from '@/components/DataTable';
+import { ChipCard, type ChipHistoryRow } from '@/components/ChipCard';
 import { useLetterhead } from '@/components/ExportButtons';
 import { DocumentLinks, PhotoGallery } from '@/components/forms';
 import { ErrorBox, FilterSelect, KV, Loading, PageHeader, Timeline } from '@/components/page';
@@ -37,13 +38,21 @@ export function AnimalsPage() {
   const navigate = useNavigate();
   const { canEdit } = useAuth();
   const [status, setStatus] = useState('ACTIVE');
-  const [open, setOpen] = useState(false);
+  const [chipped, setChipped] = useState('');
+  // "Register this chip" from Scan Tag opens the form with the chip filled in.
+  const [params, setParams] = useSearchParams();
+  const [open, setOpen] = useState(params.get('register') === '1');
+  const scannedChip = params.get('chip') ?? undefined;
   const { data, isLoading, error } = useApi<AnimalRow[]>(`/api/animals${qs({ status })}`);
+  const rows = data?.filter((r) =>
+    chipped === 'yes' ? !!r.chipNumber : chipped === 'no' ? !r.chipNumber : true,
+  );
+  const withChip = data?.filter((r) => r.chipNumber).length ?? 0;
   return (
     <div>
       <PageHeader
-        title="Animal ID / Ear Tag Registry"
-        subtitle="Individually identified animals — counted within their population group."
+        title="Individual Livestock"
+        subtitle="Each animal with its own ear tag or RFID chip, counted within its herd."
         actions={
           canEdit && (
             <Button onClick={() => setOpen(true)}>
@@ -56,7 +65,7 @@ export function AnimalsPage() {
         <ErrorBox error={error} />
       ) : (
         <Card>
-          <div className="border-b-2 border-slate-700/80 px-3 py-3">
+          <div className="flex flex-wrap items-end gap-3 border-b-2 border-slate-700/80 px-3 py-3">
             <FilterSelect
               label="Status"
               value={status}
@@ -65,18 +74,46 @@ export function AnimalsPage() {
               all="All statuses"
               className="w-full sm:w-48"
             />
+            <FilterSelect
+              label="RFID chip"
+              value={chipped}
+              onChange={setChipped}
+              options={[
+                { value: 'yes', label: 'With chip' },
+                { value: 'no', label: 'No chip yet' },
+              ]}
+              all="With or without chip"
+              className="w-full sm:w-56"
+            />
+            {!!data?.length && (
+              <p className="pb-2 text-[13.5px] text-slate-600">
+                {withChip} of {data.length} chipped ({Math.round((withChip / data.length) * 100)}%)
+              </p>
+            )}
           </div>
           <DataTable
-            rows={data}
-            empty="No tagged animals found. Select “Register animal” to give an animal its ID / ear tag."
+            rows={rows}
+            empty="No animals found. Select “Register Animal” to give an animal its ear tag or RFID chip."
             loading={isLoading}
             rowKey={(r) => r.id}
             onRowClick={(r) => navigate(`/animals/${r.id}`)}
-            searchText={(r) => `${r.code} ${r.earTag ?? ''} ${r.species} ${r.ownerName} ${r.farmName}`}
+            searchText={(r) =>
+              `${r.code} ${r.earTag ?? ''} ${r.chipNumber ?? ''} ${r.chipDisplay ?? ''} ${r.species} ${r.ownerName} ${r.farmName}`
+            }
             pageSize={0}
             columns={[
               { key: 'code', header: 'Animal ID' },
               { key: 'earTag', header: 'Ear tag' },
+              {
+                key: 'chipDisplay',
+                header: 'RFID chip',
+                cell: (r) =>
+                  r.chipDisplay ? (
+                    <span className="font-mono text-[13px]">{r.chipDisplay}</span>
+                  ) : (
+                    <span className="text-slate-400">None yet</span>
+                  ),
+              },
               { key: 'species', header: 'Species' },
               { key: 'sex', header: 'Sex' },
               { key: 'ownerName', header: 'Owner' },
@@ -86,7 +123,15 @@ export function AnimalsPage() {
           />
         </Card>
       )}
-      <AnimalDialog open={open} onOpenChange={setOpen} />
+      <AnimalDialog
+        open={open}
+        onOpenChange={(o) => {
+          setOpen(o);
+          // Close clears the scanned chip from the address.
+          if (!o && params.get('register')) setParams({}, { replace: true });
+        }}
+        chipNumber={scannedChip}
+      />
     </div>
   );
 }
@@ -110,6 +155,7 @@ function AnimalArt({ species, label }: { species: string; label: string }) {
 
 interface AnimalDetail {
   animal: AnimalRow;
+  chipHistory: ChipHistoryRow[];
   vaccinations: VaccinationRow[];
   transfers: TransferRow[];
   cases: CaseRow[];
@@ -184,7 +230,7 @@ export function AnimalDetailPage() {
   const { canEdit } = useAuth();
   const lh = useLetterhead();
   const [tab, setTab] = useState<'activity' | 'vax' | 'own' | 'cases'>('activity');
-  const [dlg, setDlg] = useState<null | 'edit' | 'transfer' | 'move'>(null);
+  const [dlg, setDlg] = useState<null | 'edit' | 'transfer' | 'move' | 'chip-on' | 'chip-off'>(null);
   const { data, isLoading, error } = useApi<AnimalDetail>(`/api/animals/${id}`);
   if (error) return <ErrorBox error={error} />;
   if (isLoading || !data) return <Loading />;
@@ -227,7 +273,8 @@ export function AnimalDetailPage() {
         title={a.code}
         subtitle={
           <span className="inline-flex items-center gap-2">
-            Ear tag {a.earTag ?? '—'} · {a.species} <ActiveBadge status={a.status} />
+            Ear tag {a.earTag ?? '—'}
+            {a.chipDisplay ? ` · Chip ${a.chipDisplay}` : ''} · {a.species} <ActiveBadge status={a.status} />
           </span>
         }
         actions={
@@ -347,6 +394,12 @@ export function AnimalDetailPage() {
           </div>
         </Card>
       </div>
+      <ChipCard
+        animal={a}
+        history={data.chipHistory ?? []}
+        dialog={dlg === 'chip-on' || dlg === 'chip-off' ? dlg : null}
+        setDialog={setDlg}
+      />
       <Tabs
         className="mt-5"
         value={tab}
@@ -485,7 +538,7 @@ export function OwnershipPage() {
   return (
     <div>
       <PageHeader
-        title="Ownership Records"
+        title="Transfers"
         subtitle="Look up an animal by tag, record transfers and print ownership summaries."
       />
       <Card className="p-4">
@@ -501,9 +554,9 @@ export function OwnershipPage() {
             <Input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Enter Animal ID or ear tag (e.g. NC-C-0001 or ET-2401)"
+              placeholder="Scan the chip, or enter the Animal ID or ear tag (e.g. NC-C-0001)"
               className="pl-9"
-              aria-label="Animal ID or ear tag"
+              aria-label="Animal ID, ear tag or chip number"
             />
           </div>
           <Button type="submit" loading={busy}>

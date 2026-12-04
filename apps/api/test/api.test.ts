@@ -3229,3 +3229,478 @@ describe('the owner app: registration, head counts, reports, alerts', () => {
     ).toBe(true);
   });
 });
+
+describe('RFID chips: put on, scan, remove and reuse', () => {
+  const today = isoDate();
+
+  it('registers, scans, refuses duplicates, returns a chip for reuse and keeps the history', async () => {
+    const o = await admin.post('/api/owners').send({ fullName: 'Chip Owner', barangay: 'Pacol' });
+    const f = await admin
+      .post('/api/farms')
+      .send({ ownerId: o.body.id, name: 'Chip Farm', type: 'backyard', barangay: 'Pacol' });
+    const g = await admin
+      .post('/api/population/groups')
+      .send({ farmId: f.body.id, species: 'Pig', count: 3 });
+
+    // Stock: three chips received from a first number.
+    const rec = await admin
+      .post('/api/chips/receive')
+      .send({ first: '608 000000777001', count: 3, kind: 'EAR_TAG', batch: 'LOT-A', receivedAt: today });
+    expect(rec.status).toBe(201);
+    expect(rec.body.added).toBe(3);
+    // Receiving the same numbers again adds nothing.
+    const again = await admin
+      .post('/api/chips/receive')
+      .send({ numbers: ['608000000777001'], receivedAt: today });
+    expect(again.body).toMatchObject({ added: 0, skipped: 1 });
+    // A wrong number is refused with the line it is on.
+    const bad = await admin.post('/api/chips/receive').send({ numbers: ['12345'], receivedAt: today });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toMatch(/Line 1/);
+
+    // Pig A gets a chip while being registered (the reader may type spaces or dots).
+    const a = await admin
+      .post('/api/animals')
+      .send({ groupId: g.body.id, sex: 'Female', chipNumber: '608.000000777001', chipDate: today });
+    expect(a.status).toBe(201);
+    // The same chip cannot go on a second animal.
+    const b = await admin
+      .post('/api/animals')
+      .send({ groupId: g.body.id, sex: 'Male', chipNumber: '608000000777001' });
+    expect(b.status).toBe(400);
+    expect(b.body.fieldErrors.chipNumber[0]).toMatch(/This chip is on NC-/);
+    const b2 = await admin.post('/api/animals').send({ groupId: g.body.id, sex: 'Male' });
+    expect(b2.status).toBe(201);
+    // A short number is refused.
+    const short = await admin
+      .post(`/api/animals/${b2.body.id}/chip`)
+      .send({ number: '6080001', date: today });
+    expect(short.status).toBe(400);
+
+    // Scanning the chip opens Pig A.
+    const scan = await admin.get('/api/chips/scan?q=608 000000777001');
+    expect(scan.body).toMatchObject({ found: 'animal', animal: { id: a.body.id, farmName: 'Chip Farm' } });
+    // A chip in stock is found as a chip; an unknown number as nothing.
+    expect((await admin.get('/api/chips/scan?q=608000000777002')).body.found).toBe('chip');
+    expect((await admin.get('/api/chips/scan?q=608000000999999')).body.found).toBe('none');
+    // Search finds the animal by its chip number too.
+    const search = (await admin.get('/api/search?q=000000777001')).body;
+    expect(
+      search.some((h: { href: string }) => h.href === `/api/animals/${a.body.id}`.replace('/api', '')),
+    ).toBe(true);
+
+    // Pig A dies: the chip waits to be collected.
+    await admin.patch(`/api/animals/${a.body.id}`).send({ status: 'DECEASED' });
+    const sum = (await admin.get('/api/chips/summary')).body;
+    expect(sum.toCollect).toBeGreaterThanOrEqual(1);
+    const collect = (await admin.get('/api/chips?status=COLLECT')).body;
+    expect(collect.some((c: { number: string }) => c.number === '608000000777001')).toBe(true);
+    // Removed and returned for reuse.
+    const rm = await admin
+      .post(`/api/animals/${a.body.id}/chip/remove`)
+      .send({ reason: 'DIED', after: 'REUSE', date: today });
+    expect(rm.status).toBe(200);
+    // Pig B gets the same chip.
+    const reuse = await admin
+      .post(`/api/animals/${b2.body.id}/chip`)
+      .send({ number: '608000000777001', kind: 'EAR_TAG', date: today });
+    expect(reuse.status).toBe(201);
+    const chip = (await admin.get('/api/chips/scan?q=608000000777001')).body;
+    expect(chip.animal.id).toBe(b2.body.id);
+    // The chip's history has both animals; Pig A's page still shows the chip it wore.
+    const detail = (await admin.get(`/api/chips/${chip.chip.id}`)).body;
+    expect(detail.history.map((h: { animalId: number }) => h.animalId)).toEqual([b2.body.id, a.body.id]);
+    expect(detail.history[1]).toMatchObject({ removeReason: 'DIED', removedAt: today });
+    const pigA = (await admin.get(`/api/animals/${a.body.id}`)).body;
+    expect(pigA.animal.chipNumber).toBeNull();
+    expect(pigA.chipHistory[0].chipNumber).toBe('608000000777001');
+    // A second chip on Pig B is refused until the first is removed.
+    const two = await admin
+      .post(`/api/animals/${b2.body.id}/chip`)
+      .send({ number: '608000000777002', date: today });
+    expect(two.status).toBe(400);
+    expect(two.body.error).toMatch(/already has chip/);
+    // A chip in stock can be marked damaged; a chip on an animal cannot.
+    const c3 = (await admin.get('/api/chips/scan?q=608000000777003')).body.chip;
+    expect((await admin.patch(`/api/chips/${c3.id}`).send({ status: 'DAMAGED' })).status).toBe(200);
+    expect((await admin.patch(`/api/chips/${chip.chip.id}`).send({ status: 'LOST' })).status).toBe(400);
+    // A damaged chip cannot be put on.
+    const dmg = await admin
+      .post(`/api/animals/${b2.body.id}/chip/remove`)
+      .send({ reason: 'NOT_WORKING', after: 'DAMAGED', date: today });
+    expect(dmg.status).toBe(200);
+    const onDamaged = await admin
+      .post(`/api/animals/${b2.body.id}/chip`)
+      .send({ number: '608000000777003', date: today });
+    expect(onDamaged.status).toBe(400);
+    // Voiding an animal registered by mistake gives its chip back.
+    const c = await admin
+      .post('/api/animals')
+      .send({ groupId: g.body.id, sex: 'Male', chipNumber: '608000000777002', chipDate: today });
+    expect(c.status).toBe(201);
+    await admin.patch(`/api/animals/${c.body.id}`).send({ status: 'VOIDED' });
+    expect((await admin.get('/api/chips/scan?q=608000000777002')).body.found).toBe('chip');
+  });
+
+  it('can accept Philippine chip numbers only', async () => {
+    const s = (await admin.get('/api/settings')).body;
+    await admin.put('/api/settings').send({ ...s, chipPhOnly: true });
+    const r = await admin
+      .post('/api/chips/receive')
+      .send({ numbers: ['982000000000123'], receivedAt: isoDate() });
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatch(/Philippine/);
+    await admin.put('/api/settings').send({ ...s, chipPhOnly: false });
+  });
+});
+
+describe('Service Availment: Scan & Serve and suggested dates', () => {
+  const today = isoDate();
+
+  it('records one service for every scanned animal, and checks them all first', async () => {
+    const o = await admin.post('/api/owners').send({ fullName: 'Serve Owner', barangay: 'Pacol' });
+    const f = await admin
+      .post('/api/farms')
+      .send({ ownerId: o.body.id, name: 'Serve Farm', type: 'backyard', barangay: 'Pacol' });
+    const g = await admin
+      .post('/api/population/groups')
+      .send({ farmId: f.body.id, species: 'Cattle', count: 3 });
+    const a1 = await admin.post('/api/animals').send({ groupId: g.body.id, sex: 'Female' });
+    const a2 = await admin.post('/api/animals').send({ groupId: g.body.id, sex: 'Male' });
+    const r = await admin.post('/api/serve/batch').send({
+      animalIds: [a1.body.id, a2.body.id],
+      serviceType: 'VACCINATION',
+      vaccine: 'Hemosep',
+      date: today,
+      nextDate: '2027-06-01',
+    });
+    expect(r.status).toBe(201);
+    expect(r.body.saved).toBe(2);
+    // The animal's status shows the record and the next dose due.
+    const st = (await admin.get(`/api/serve/animal/${a1.body.id}`)).body;
+    expect(st.lastVaccination).toMatchObject({ date: today, vaccine: 'Hemosep' });
+    expect(st.due[0]).toMatchObject({ nextDate: '2027-06-01', serviceType: 'VACCINATION' });
+    // A missing vaccine is refused for the whole batch; a dead animal stops the batch.
+    const noVaccine = await admin
+      .post('/api/serve/batch')
+      .send({ animalIds: [a1.body.id], serviceType: 'VACCINATION', date: today });
+    expect(noVaccine.status).toBe(400);
+    await admin.patch(`/api/animals/${a2.body.id}`).send({ status: 'DECEASED' });
+    const before = await prisma.vaccination.count();
+    const dead = await admin
+      .post('/api/serve/batch')
+      .send({ animalIds: [a1.body.id, a2.body.id], serviceType: 'DEWORMING', date: today });
+    expect(dead.status).toBe(400);
+    expect(dead.body.error).toMatch(/is deceased/);
+    expect(await prisma.vaccination.count()).toBe(before);
+  });
+
+  it('suggests working days with room, near the team or when the dose is due', async () => {
+    const farm = await prisma.farm.findFirstOrThrow({ where: { archived: false } });
+    const r = (await admin.get(`/api/serve/suggest?farmId=${farm.id}&serviceType=DEWORMING`)).body;
+    expect(r.suggestions.length).toBeGreaterThan(0);
+    expect(r.suggestions.length).toBeLessThanOrEqual(3);
+    for (const s of r.suggestions) {
+      const wd = new Date(`${s.date}T00:00:00Z`).getUTCDay();
+      expect(wd).not.toBe(0);
+      expect(wd).not.toBe(6);
+      expect(s.date > today).toBe(true);
+      expect(['12-25', '12-30', '12-31', '01-01']).not.toContain(s.date.slice(5));
+    }
+    // A drive in the same barangay makes that day the top reason.
+    const next = r.suggestions[r.suggestions.length - 1].date;
+    const act = await admin.post('/api/activities').send({
+      kind: 'DEWORMING',
+      title: 'Barangay deworming',
+      species: 'All',
+      barangay: farm.barangay,
+      date: next,
+    });
+    expect(act.status).toBe(201);
+    const again = (await admin.get(`/api/serve/suggest?farmId=${farm.id}&serviceType=DEWORMING`)).body;
+    const hit = again.suggestions.find((s: { date: string }) => s.date === next);
+    expect(hit.reasons[0]).toMatch(/already in .* for Deworming Drive/);
+  });
+
+  it('a chipping drive records attendance without a vaccination', async () => {
+    const act = await admin.post('/api/activities').send({
+      kind: 'CHIPPING',
+      title: 'RFID chipping',
+      vaccine: 'should be dropped',
+      species: 'All',
+      barangay: 'ALL',
+      date: today,
+    });
+    expect(act.status).toBe(201);
+    expect(act.body.vaccine).toBeNull();
+    const list = (await admin.get('/api/activities')).body;
+    expect(list.find((a: { id: number }) => a.id === act.body.id).kindLabel).toBe('RFID Chipping Drive');
+  });
+});
+
+describe('Logistics: inventory, stock used by services, forecast and manpower', () => {
+  const today = isoDate();
+  const addDays = (n: number) => {
+    const d = new Date(`${today}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  };
+
+  it('takes the dewormer used out of stock (oldest expiry first) and gives it back when voided', async () => {
+    const item = await admin.post('/api/supplies').send({
+      name: 'Albendazole (inventory test)',
+      category: 'DEWORMER',
+      unit: 'ml',
+      perHead: 2,
+      serviceType: 'DEWORMING',
+      productName: 'albendazole',
+      reorderLevel: 10,
+    });
+    expect(item.status).toBe(201);
+    const id = item.body.id;
+    // Two deliveries: the one expiring first is used first.
+    expect(
+      (
+        await admin
+          .post(`/api/supplies/${id}/receive`)
+          .send({ quantity: 20, lotNo: 'LATE', expiry: addDays(300), receivedAt: today })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await admin
+          .post(`/api/supplies/${id}/receive`)
+          .send({ quantity: 10, lotNo: 'EARLY', expiry: addDays(30), receivedAt: today })
+      ).status,
+    ).toBe(201);
+    // Already-expired stock cannot be received.
+    expect(
+      (
+        await admin
+          .post(`/api/supplies/${id}/receive`)
+          .send({ quantity: 5, expiry: today, receivedAt: today })
+      ).status,
+    ).toBe(400);
+
+    const farm = await prisma.farm.findFirstOrThrow({
+      where: { archived: false, groups: { some: { archived: false, count: { gte: 8 } } } },
+      include: { groups: true },
+    });
+    const g = farm.groups.find((x) => !x.archived && x.count >= 8)!;
+    const v = await admin.post('/api/vaccinations').send({
+      farmId: farm.id,
+      target: 'GROUP',
+      groupId: g.id,
+      serviceType: 'DEWORMING',
+      vaccine: 'Albendazole',
+      count: 8,
+      date: today,
+    });
+    expect(v.status).toBe(201);
+    let s = (await admin.get(`/api/supplies/${id}`)).body;
+    expect(s.onHand).toBe(14); // 30 − 8 head × 2 ml
+    expect(s.lots.find((l: { lotNo: string }) => l.lotNo === 'EARLY').remaining).toBe(0);
+    expect(s.lots.find((l: { lotNo: string }) => l.lotNo === 'LATE').remaining).toBe(14);
+    expect(s.movements[0]).toMatchObject({ type: 'USE' });
+
+    // Editing the head count re-counts the stock used.
+    const e = await admin.patch(`/api/vaccinations/${v.body.id}`).send({
+      serviceType: 'DEWORMING',
+      vaccine: 'Albendazole',
+      count: 5,
+      date: today,
+      doseNumber: 1,
+    });
+    expect(e.status).toBe(200);
+    expect((await admin.get(`/api/supplies/${id}`)).body.onHand).toBe(20);
+
+    // Voiding the service gives the stock back.
+    expect(
+      (await admin.post(`/api/vaccinations/${v.body.id}/void`).send({ reason: 'Entered twice' })).status,
+    ).toBe(200);
+    s = (await admin.get(`/api/supplies/${id}`)).body;
+    expect(s.onHand).toBe(30);
+
+    // More than the stock: the service is still saved, with a warning to count the stock.
+    const big = await admin.post('/api/vaccinations').send({
+      farmId: farm.id,
+      target: 'GROUP',
+      groupId: g.id,
+      serviceType: 'DEWORMING',
+      vaccine: 'ALBENDAZOLE',
+      count: Math.min(g.count, 40),
+      date: today,
+    });
+    expect(big.status).toBe(201);
+    if (g.count * 2 > 30) expect(big.body.supplyWarning).toMatch(/ran out/);
+    // Low or out of stock appears in the bell.
+    const bell = (await admin.get('/api/notifications')).body.items.map((n: { title: string }) => n.title);
+    expect(bell.some((t: string) => /Albendazole \(inventory test\): (out of stock|low stock)/.test(t))).toBe(
+      true,
+    );
+    // An expired lot and a count correction.
+    expect(
+      (await admin.post(`/api/supplies/${id}/adjust`).send({ type: 'DAMAGED', quantity: 9999, date: today }))
+        .status,
+    ).toBe(400);
+    const lot = (await admin.get(`/api/supplies/${id}`)).body.lots[0];
+    const cnt = await admin
+      .post(`/api/supplies/${id}/adjust`)
+      .send({ type: 'COUNT', quantity: 12, lotId: lot.id, date: today, note: 'Physical count' });
+    expect(cnt.status).toBe(200);
+  });
+
+  it('forecasts what scheduled work will use, and plans manpower for drives', async () => {
+    const item = await admin.post('/api/supplies').send({
+      name: 'Hog cholera (forecast test)',
+      category: 'VACCINE',
+      unit: 'dose',
+      perHead: 1,
+      serviceType: 'VACCINATION',
+      productName: 'Hog Cholera Vaccine',
+      reorderLevel: 5,
+    });
+    await admin
+      .post(`/api/supplies/${item.body.id}/receive`)
+      .send({ quantity: 10, receivedAt: today, expiry: addDays(200) });
+    const act = await admin.post('/api/activities').send({
+      kind: 'VACCINATION',
+      title: 'Hog cholera drive',
+      vaccine: 'Hog Cholera Vaccine',
+      species: 'Pig',
+      barangay: 'Pacol',
+      date: addDays(10),
+    });
+    expect(act.status).toBe(201);
+    const f = (await admin.get('/api/supplies/forecast')).body.find(
+      (x: { id: number }) => x.id === item.body.id,
+    );
+    expect(f.expected30).toBeGreaterThan(0);
+    expect(f.sources.join(' ')).toMatch(/Vaccination Drive/);
+    expect(f.reorder).toBe(Math.max(0, Math.ceil(f.expected90 + 5 - 10)));
+    const m = (await admin.get('/api/supplies/manpower')).body;
+    expect(m.staff.length).toBeGreaterThan(0);
+    expect(
+      m.drives.some(
+        (d: { code: string; staffNeeded: number }) => d.code === act.body.code && d.staffNeeded >= 2,
+      ),
+    ).toBe(true);
+    expect(
+      m.calendar.every(
+        (d: { date: string }) => ![0, 6].includes(new Date(`${d.date}T00:00:00Z`).getUTCDay()),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe('Missing livestock and decision support', () => {
+  const today = isoDate();
+
+  it('a missing chipped animal is matched when found and scanned, and the owner is told', async () => {
+    const o = await admin.post('/api/owners').send({ fullName: 'Missing Owner', barangay: 'Pacol' });
+    const f = await admin
+      .post('/api/farms')
+      .send({ ownerId: o.body.id, name: 'Missing Farm', type: 'backyard', barangay: 'Pacol' });
+    const g = await admin
+      .post('/api/population/groups')
+      .send({ farmId: f.body.id, species: 'Goat', count: 4 });
+    const a = await admin
+      .post('/api/animals')
+      .send({ groupId: g.body.id, sex: 'Female', chipNumber: '608000000444001', chipDate: today });
+    expect(a.status).toBe(201);
+    // Reported missing at the office: the goat is marked missing, one head less in the herd.
+    const m = await admin.post('/api/missing').send({
+      ownerId: o.body.id,
+      farmId: f.body.id,
+      animalId: a.body.id,
+      species: 'Goat',
+      lastSeenAt: today,
+      lastSeenPlace: 'Near the creek',
+    });
+    expect(m.status).toBe(201);
+    expect((await prisma.animal.findUnique({ where: { id: a.body.id } }))!.status).toBe('MISSING');
+    expect((await prisma.populationGroup.findUnique({ where: { id: g.body.id } }))!.count).toBe(3);
+    // A second report for the same goat is refused.
+    const twice = await admin.post('/api/missing').send({
+      ownerId: o.body.id,
+      farmId: f.body.id,
+      animalId: a.body.id,
+      species: 'Goat',
+      lastSeenAt: today,
+      lastSeenPlace: 'x',
+    });
+    expect(twice.status).toBe(400);
+    // The bell and decision support list it.
+    const bell = (await admin.get('/api/notifications')).body.items.map((n: { title: string }) => n.title);
+    expect(bell.some((t: string) => /missing animal/.test(t))).toBe(true);
+    // Found in another barangay and scanned: matched to the report, the goat is back in the herd.
+    const st = await admin.post('/api/strays').send({
+      earTag: '608 000000444001',
+      species: 'Goat',
+      barangay: 'Carolina',
+      location: 'Carolina chapel',
+    });
+    expect(st.status).toBe(201);
+    expect(st.body.matchedMissing).toBe(m.body.code);
+    const after = (await admin.get('/api/missing?status=FOUND')).body.find(
+      (x: { id: number }) => x.id === m.body.id,
+    );
+    expect(after).toMatchObject({
+      status: 'FOUND',
+      strayId: st.body.id,
+      owner: { fullName: 'Missing Owner' },
+    });
+    expect((await prisma.animal.findUnique({ where: { id: a.body.id } }))!.status).toBe('ACTIVE');
+    expect((await prisma.populationGroup.findUnique({ where: { id: g.body.id } }))!.count).toBe(4);
+    // Settling it again is refused.
+    expect(
+      (
+        await admin
+          .post(`/api/missing/${m.body.id}/status`)
+          .send({ status: 'CLOSED', date: today, note: 'x' })
+      ).status,
+    ).toBe(400);
+  });
+
+  it('closing a report needs a reason; possible matches list the same kind of livestock nearby', async () => {
+    const farm = await prisma.farm.findFirstOrThrow({ where: { archived: false } });
+    const m = await admin.post('/api/missing').send({
+      ownerId: farm.ownerId,
+      farmId: farm.id,
+      species: 'Carabao',
+      heads: 1,
+      lastSeenAt: today,
+      lastSeenPlace: 'Rice field',
+    });
+    expect(m.status).toBe(201);
+    const matches = (
+      await admin.get(`/api/missing/matches?species=Carabao&barangay=${encodeURIComponent(farm.barangay)}`)
+    ).body;
+    expect(matches.rows[0].id).toBe(m.body.id);
+    expect(
+      (await admin.post(`/api/missing/${m.body.id}/status`).send({ status: 'CLOSED', date: today })).status,
+    ).toBe(400);
+    expect(
+      (
+        await admin
+          .post(`/api/missing/${m.body.id}/status`)
+          .send({ status: 'CLOSED', date: today, note: 'Sold by a relative' })
+      ).status,
+    ).toBe(200);
+  });
+
+  it('decision support lists what needs a decision, most urgent first', async () => {
+    const r = await admin.get('/api/insights/decisions');
+    expect(r.status).toBe(200);
+    expect(Array.isArray(r.body)).toBe(true);
+    const order = { urgent: 0, soon: 1, plan: 2 } as Record<string, number>;
+    for (let i = 1; i < r.body.length; i++)
+      expect(order[r.body[i].level]).toBeGreaterThanOrEqual(order[r.body[i - 1].level]);
+    for (const d of r.body)
+      expect(d).toMatchObject({
+        title: expect.any(String),
+        action: expect.any(String),
+        href: expect.stringMatching(/^\//),
+      });
+  });
+});

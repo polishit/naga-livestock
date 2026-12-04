@@ -8,6 +8,7 @@ import {
   PD_RESULT_LABELS,
   isLargeRuminant,
   type PdResult,
+  type VaccinationCreateInput,
 } from '@livestock/shared';
 import { requireGeoPhoto } from '../services/geoPhotos';
 import { prisma, type Prisma } from '../db';
@@ -16,6 +17,7 @@ import { assertNotFuture, dateOnly, today, ymd } from '../lib/dates';
 import { ah, badRequest, parse, qstr } from '../lib/http';
 import { vaccinationCoverage } from '../services/metrics';
 import { getSettings } from '../services/settings';
+import { useForService } from '../services/supplies';
 import { serializeVaccination } from './serializers';
 
 export const vaccinationsRouter = Router();
@@ -129,102 +131,112 @@ vaccinationsRouter.get(
   }),
 );
 
+/**
+ * Saves one service record (vaccination, deworming, …) with every check the form has. Used by the
+ * Record Service form and by Scan & Serve (one record per scanned animal).
+ */
+export async function createServiceRecord(d: VaccinationCreateInput, by?: string | null) {
+  assertNotFuture({ date: d.date });
+  const farm = await prisma.farm.findUnique({ where: { id: d.farmId } });
+  if (!farm) throw badRequest('Validation failed', { fieldErrors: { farmId: ['Select a farm'] } });
+  if (farm.archived)
+    throw badRequest('Validation failed', { fieldErrors: { farmId: ['This farm is archived'] } });
+  await requireGeoPhoto(d.photoKeys, 'this service');
+  let species: string;
+  let count = d.count;
+  if (d.target === 'GROUP') {
+    const g = await prisma.populationGroup.findUnique({ where: { id: d.groupId! } });
+    if (!g || g.farmId !== farm.id || g.archived)
+      throw badRequest('Validation failed', { fieldErrors: { groupId: ['Group is not on this farm'] } });
+    if (count > g.count)
+      throw badRequest('Validation failed', {
+        fieldErrors: { count: [`Group ${g.code} only has ${g.count} head`] },
+      });
+    species = g.species;
+  } else {
+    const a = await prisma.animal.findUnique({ where: { id: d.animalId! }, include: { group: true } });
+    if (!a || a.group.farmId !== farm.id)
+      throw badRequest('Validation failed', { fieldErrors: { groupId: ['Animal is not on this farm'] } });
+    if (a.status !== 'ACTIVE')
+      throw badRequest('Validation failed', {
+        fieldErrors: { animalId: [`${a.code} is ${a.status.toLowerCase()} and cannot be vaccinated`] },
+      });
+    species = a.species;
+    count = 1;
+  }
+  // Pregnancy diagnosis and insemination are for cattle and carabao.
+  if (LARGE_RUMINANT_SERVICES.includes(d.serviceType) && !isLargeRuminant(species))
+    throw badRequest('Validation failed', {
+      fieldErrors: {
+        [d.target === 'GROUP' ? 'groupId' : 'animalId']: [
+          `${SERVICE_TYPE_LABELS[d.serviceType]} is for cattle and carabao only`,
+        ],
+      },
+    });
+  if (d.nextDate && d.date && d.nextDate <= d.date) {
+    throw badRequest('Validation failed', {
+      fieldErrors: { nextDate: ['Next schedule must be after the service date'] },
+    });
+  }
+  return prisma.$transaction(async (tx) => {
+    const created = await tx.vaccination.create({
+      data: {
+        code: tempCode(),
+        farmId: farm.id,
+        target: d.target,
+        groupId: d.target === 'GROUP' ? d.groupId! : null,
+        animalId: d.target === 'ANIMAL' ? d.animalId! : null,
+        species,
+        count,
+        serviceType: d.serviceType,
+        serviceOther: d.serviceType === 'OTHER' ? (d.serviceOther ?? null) : null,
+        vaccine: d.vaccine ?? null,
+        result: d.serviceType === 'PREGNANCY_DIAGNOSIS' ? (d.result ?? null) : null,
+        date: dateOnly(d.date ?? today())!,
+        nextDate: dateOnly(d.nextDate) ?? null,
+        doseNumber: d.doseNumber,
+        batch: d.batch ?? null,
+        administeredBy: d.administeredBy ?? by ?? null,
+        remarks: d.remarks ?? null,
+        photoKeys: d.photoKeys?.length ? d.photoKeys : undefined,
+      },
+    });
+    const vv = await tx.vaccination.update({
+      where: { id: created.id },
+      data: { code: displayCode('SRV', created.id) },
+    });
+    // This dose fulfils earlier "next dose" reminders for the same group/animal and vaccine
+    // (and if it was back-dated before a dose already given, it needs no reminder itself).
+    await refreshReminders(tx, vv);
+    // The product used comes out of the Inventory (oldest expiry first).
+    const supply = await useForService(tx, vv, by);
+    const what = SERVICE_TYPE_LABELS[vv.serviceType as ServiceType] ?? 'Service';
+    await logActivity(
+      'farm',
+      farm.id,
+      'vaccination',
+      `${what}${vv.vaccine ? ` (${vv.vaccine})` : ''}${vv.result ? ` — ${PD_RESULT_LABELS[vv.result as PdResult]}` : ''}: ${count} ${species} at ${farm.name}`,
+      by,
+      tx,
+    );
+    if (d.target === 'ANIMAL')
+      await logActivity(
+        'animal',
+        d.animalId!,
+        'vaccination',
+        `${what}${vv.vaccine ? `: ${vv.vaccine}` : ''}${vv.result ? ` — ${PD_RESULT_LABELS[vv.result as PdResult]}` : ''}${vv.serviceType === 'VACCINATION' ? ` (dose ${vv.doseNumber})` : ''}`,
+        by,
+        tx,
+      );
+    return { ...vv, supplyWarning: supply?.warning ?? null };
+  });
+}
+
 vaccinationsRouter.post(
   '/',
   ah(async (req, res) => {
     const d = parse(vaccinationCreateSchema, req.body);
-    assertNotFuture({ date: d.date });
-    const farm = await prisma.farm.findUnique({ where: { id: d.farmId } });
-    if (!farm) throw badRequest('Validation failed', { fieldErrors: { farmId: ['Select a farm'] } });
-    if (farm.archived)
-      throw badRequest('Validation failed', { fieldErrors: { farmId: ['This farm is archived'] } });
-    await requireGeoPhoto(d.photoKeys, 'this service');
-    let species: string;
-    let count = d.count;
-    if (d.target === 'GROUP') {
-      const g = await prisma.populationGroup.findUnique({ where: { id: d.groupId! } });
-      if (!g || g.farmId !== farm.id || g.archived)
-        throw badRequest('Validation failed', { fieldErrors: { groupId: ['Group is not on this farm'] } });
-      if (count > g.count)
-        throw badRequest('Validation failed', {
-          fieldErrors: { count: [`Group ${g.code} only has ${g.count} head`] },
-        });
-      species = g.species;
-    } else {
-      const a = await prisma.animal.findUnique({ where: { id: d.animalId! }, include: { group: true } });
-      if (!a || a.group.farmId !== farm.id)
-        throw badRequest('Validation failed', { fieldErrors: { groupId: ['Animal is not on this farm'] } });
-      if (a.status !== 'ACTIVE')
-        throw badRequest('Validation failed', {
-          fieldErrors: { animalId: [`${a.code} is ${a.status.toLowerCase()} and cannot be vaccinated`] },
-        });
-      species = a.species;
-      count = 1;
-    }
-    // Pregnancy diagnosis and insemination are for cattle and carabao.
-    if (LARGE_RUMINANT_SERVICES.includes(d.serviceType) && !isLargeRuminant(species))
-      throw badRequest('Validation failed', {
-        fieldErrors: {
-          [d.target === 'GROUP' ? 'groupId' : 'animalId']: [
-            `${SERVICE_TYPE_LABELS[d.serviceType]} is for cattle and carabao only`,
-          ],
-        },
-      });
-    if (d.nextDate && d.date && d.nextDate <= d.date) {
-      throw badRequest('Validation failed', {
-        fieldErrors: { nextDate: ['Next schedule must be after the service date'] },
-      });
-    }
-    const v = await prisma.$transaction(async (tx) => {
-      const created = await tx.vaccination.create({
-        data: {
-          code: tempCode(),
-          farmId: farm.id,
-          target: d.target,
-          groupId: d.target === 'GROUP' ? d.groupId! : null,
-          animalId: d.target === 'ANIMAL' ? d.animalId! : null,
-          species,
-          count,
-          serviceType: d.serviceType,
-          serviceOther: d.serviceType === 'OTHER' ? (d.serviceOther ?? null) : null,
-          vaccine: d.vaccine ?? null,
-          result: d.serviceType === 'PREGNANCY_DIAGNOSIS' ? (d.result ?? null) : null,
-          date: dateOnly(d.date ?? today())!,
-          nextDate: dateOnly(d.nextDate) ?? null,
-          doseNumber: d.doseNumber,
-          batch: d.batch ?? null,
-          administeredBy: d.administeredBy ?? req.user?.name ?? null,
-          remarks: d.remarks ?? null,
-          photoKeys: d.photoKeys?.length ? d.photoKeys : undefined,
-        },
-      });
-      const vv = await tx.vaccination.update({
-        where: { id: created.id },
-        data: { code: displayCode('SRV', created.id) },
-      });
-      // This dose fulfils earlier "next dose" reminders for the same group/animal and vaccine
-      // (and if it was back-dated before a dose already given, it needs no reminder itself).
-      await refreshReminders(tx, vv);
-      const what = SERVICE_TYPE_LABELS[vv.serviceType as ServiceType] ?? 'Service';
-      await logActivity(
-        'farm',
-        farm.id,
-        'vaccination',
-        `${what}${vv.vaccine ? ` (${vv.vaccine})` : ''}${vv.result ? ` — ${PD_RESULT_LABELS[vv.result as PdResult]}` : ''}: ${count} ${species} at ${farm.name}`,
-        req.user?.name,
-        tx,
-      );
-      if (d.target === 'ANIMAL')
-        await logActivity(
-          'animal',
-          d.animalId!,
-          'vaccination',
-          `${what}${vv.vaccine ? `: ${vv.vaccine}` : ''}${vv.result ? ` — ${PD_RESULT_LABELS[vv.result as PdResult]}` : ''}${vv.serviceType === 'VACCINATION' ? ` (dose ${vv.doseNumber})` : ''}`,
-          req.user?.name,
-          tx,
-        );
-      return vv;
-    });
+    const v = await createServiceRecord(d, req.user?.name);
     res.status(201).json(v);
   }),
 );

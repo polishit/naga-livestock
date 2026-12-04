@@ -374,10 +374,14 @@ export const animalCreateSchema = z.object({
   health: optText(80),
   photoKeys,
   remarks: optText(500),
+  /** RFID chip put on while registering (scanned or typed); 15 digits. */
+  chipNumber: optText(30),
+  chipKind: optEnum(['EAR_TAG', 'IMPLANT', 'BOLUS'] as const),
+  chipDate: pastDate(),
 });
 export type AnimalCreateInput = z.infer<typeof animalCreateSchema>;
 export const animalUpdateSchema = animalCreateSchema
-  .omit({ groupId: true })
+  .omit({ groupId: true, chipNumber: true, chipKind: true, chipDate: true })
   .partial()
   .extend({
     status: z.enum(ANIMAL_STATUSES).optional(),
@@ -764,6 +768,14 @@ export const settingsSchema = z.object({
   reviewDays: intField(1, 'At least 1', 60),
   /** Field visits, services and finished vaccination activities need a geotag photo */
   requireGeoPhoto: z.boolean().default(false),
+  /** Accept only Philippine RFID chip numbers (608…). */
+  chipPhOnly: z.boolean().default(false),
+  /** Farm visits one field staff can do in a day (for suggested service dates). */
+  visitsPerStaffPerDay: intField(1, 'At least 1', 30).default(4),
+  /** Extra days off for suggested dates (Holy Week, local holidays), one YYYY-MM-DD per line. */
+  extraHolidays: z.string().max(2000).default(''),
+  /** Heads one staff member can serve at a vaccination or deworming drive (for manpower planning). */
+  headsPerStaffPerDrive: intField(10, 'At least 10', 2000).default(100),
   /** Warn when a geotag photo is taken farther than this from the farm's pin */
   geoPhotoWarnMeters: intField(50, 'At least 50 m', 20000).default(300),
   /** A new disease report needs its first site visit within this many hours */

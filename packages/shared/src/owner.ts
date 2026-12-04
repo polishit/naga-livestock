@@ -289,6 +289,7 @@ export const NOTIFICATION_TYPES = [
   'VACCINATION',
   'ANNOUNCEMENT',
   'SERVICE',
+  'MISSING',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
@@ -299,6 +300,7 @@ export const NOTIFICATION_TYPE_LABELS: Record<NotificationType, string> = {
   VACCINATION: 'Vaccination',
   ANNOUNCEMENT: 'Announcement',
   SERVICE: 'Service Request',
+  MISSING: 'Missing Animal',
 };
 /** Types an owner may turn off. Disease alerts and updates on their own records always arrive. */
 export const OPTIONAL_NOTIFICATION_TYPES = ['VACCINATION', 'ANNOUNCEMENT'] as const;
@@ -498,7 +500,18 @@ export const zoneUpdateSchema = z.object({
 });
 export const zoneLiftSchema = z.object({ reason });
 
+/** What a scheduled activity (drive) is for. */
+export const ACTIVITY_KINDS = ['VACCINATION', 'DEWORMING', 'CHIPPING', 'OTHER'] as const;
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
+export const ACTIVITY_KIND_LABELS: Record<ActivityKind, string> = {
+  VACCINATION: 'Vaccination Drive',
+  DEWORMING: 'Deworming Drive',
+  CHIPPING: 'RFID Chipping Drive',
+  OTHER: 'Other Activity',
+};
+
 export const activitySchema = z.object({
+  kind: z.enum(ACTIVITY_KINDS).default('VACCINATION'),
   title: reqText(160, 'Enter a title'),
   vaccine: optText(120),
   species: z.union([species, z.literal('All')], { errorMap: () => ({ message: 'Select the livestock' }) }),

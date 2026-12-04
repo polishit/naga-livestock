@@ -321,7 +321,7 @@ function ActivityLog() {
           ? 'Farm Visits — Activity Log'
           : type
             ? `${SERVICE_TYPE_LABELS[type as ServiceType]} — Activity Log`
-            : 'Veterinary Field Services — Activity Log',
+            : 'Service Availment — Service Records',
       subtitle: [
         barangay || 'All barangays',
         species,
@@ -459,7 +459,7 @@ function ActivityLog() {
   return (
     <div>
       <PageHeader
-        title="Activity Log"
+        title="Service Records"
         subtitle="Every deworming, check-up, vaccination, other service and farm visit. Works offline and syncs automatically."
         actions={
           canEdit && (
@@ -479,7 +479,7 @@ function ActivityLog() {
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: 'log', label: 'Activity Log' },
+          { id: 'log', label: 'Service Records' },
           { id: 'coverage', label: 'Vaccination Coverage' },
           { id: 'summary', label: 'Monthly Summary' },
         ]}

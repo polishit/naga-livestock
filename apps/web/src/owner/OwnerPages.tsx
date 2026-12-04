@@ -15,6 +15,7 @@ import {
   Syringe,
   User,
   Map as MapIcon,
+  SearchCheck,
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -49,12 +50,14 @@ import {
   type ServiceRequestStatus,
   type SignupStatus,
   ZONES,
+  missingReportSchema,
 } from '@livestock/shared';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useApi } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { PhotoPicker, err, useZodForm } from '@/components/forms';
+import { SuggestedDates } from '@/components/SuggestedDates';
 import { ErrorBox, Loading } from '@/components/page';
 import { Badge, Button, Checkbox, Field, Input, Select, Tabs, Textarea } from '@/components/ui';
 import { ChangePasswordDialog } from '@/pages/AccountPages';
@@ -1053,6 +1056,16 @@ function ServiceRequestForm({ data, onDone }: { data: VaccData; onDone: () => vo
             ))}
           </Select>
         </Field>
+        <SuggestedDates
+          url={
+            farmId && form.watch('serviceType')
+              ? `/api/my/suggest-dates?farmId=${farmId}&serviceType=${form.watch('serviceType')}`
+              : null
+          }
+          value={form.watch('preferredDate')}
+          onPick={(d) => form.setValue('preferredDate', d, { shouldDirty: true, shouldValidate: true })}
+          note="These are days the office has room. The office confirms the date."
+        />
         <Field label="Preferred Date" error={err(e, 'preferredDate')}>
           <Input className={big} type="date" min={isoDate()} {...form.register('preferredDate')} />
         </Field>
@@ -1116,6 +1129,12 @@ function MoreMenuScreen() {
             sub="Confirmed cases and monitoring areas"
           />
         </div>
+        <RowLink
+          to="/app/missing"
+          icon={<SearchCheck className="h-5 w-5" />}
+          title="Missing Animals"
+          sub="Report a missing animal; you are told when it is found"
+        />
         <RowLink
           to="/app/more/summary"
           icon={<FileText className="h-5 w-5" />}
@@ -1572,5 +1591,184 @@ function MyIdSection() {
         </Panel>
       )}
     </div>
+  );
+}
+
+/* ---------------- Missing animals ---------------- */
+
+interface MyMissing {
+  id: number;
+  code: string;
+  status: 'MISSING' | 'FOUND' | 'CLOSED';
+  statusLabel: string;
+  species: string;
+  heads: number;
+  lastSeenAt: string;
+  lastSeenPlace: string;
+  foundAt: string | null;
+  foundNote: string | null;
+  farm: { id: number; name: string } | null;
+  animal: { id: number; code: string; earTag: string | null; chip: string | null } | null;
+}
+
+/** Report a missing animal; the office is told and matches it when it is found (scanned). */
+export function MissingScreen() {
+  const home = useHome();
+  const list = useApi<MyMissing[]>('/api/my/missing');
+  const [adding, setAdding] = useState(false);
+  const farms = (home.data?.farms ?? []).filter((f) => f.status === 'VERIFIED');
+  const form = useZodForm(missingReportSchema, {
+    farmId: '',
+    animalId: '',
+    species: '',
+    heads: '1',
+    lastSeenAt: isoDate(),
+    lastSeenPlace: '',
+    description: '',
+  });
+  const { busy, run } = useSubmit();
+  const e = form.formState.errors;
+  const farmId = Number(form.watch('farmId')) || 0;
+  useEffect(() => {
+    if (farms.length === 1 && !farmId) form.setValue('farmId', String(farms[0].id) as any);
+  }, [farms, farmId, form]);
+  const farm = useApi<{
+    animals?: { id: number; code: string; species: string; earTag: string | null; chip: string | null }[];
+    livestock: { species: string; count: number }[];
+  }>(farmId ? `/api/my/farms/${farmId}` : null);
+  const animals = farm.data?.animals ?? [];
+  return (
+    <Screen title="Missing Animals" back="/app/more">
+      {!adding ? (
+        <Button className={cn(big, 'w-full')} onClick={() => setAdding(true)} disabled={!farms.length}>
+          <Plus /> Report a Missing Animal
+        </Button>
+      ) : (
+        <Panel tone="amber">
+          <h2 className="text-[17px] font-semibold">Report a Missing Animal</h2>
+          <form
+            noValidate
+            className="mt-3 space-y-3"
+            onSubmit={form.handleSubmit(async (v) => {
+              if (
+                await run(
+                  form,
+                  () => api.post('/api/my/missing', v),
+                  'Reported. The office will tell you when it is found.',
+                )
+              ) {
+                setAdding(false);
+                form.reset({ ...form.getValues(), animalId: '', lastSeenPlace: '', description: '' });
+              }
+            })}
+          >
+            <Field label="Farm *" error={err(e, 'farmId')}>
+              <Select className={big} {...form.register('farmId')}>
+                <option value="">Select…</option>
+                {farms.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {animals.length > 0 && (
+              <Field
+                label="Tagged Animal"
+                error={err(e, 'animalId')}
+                hint="If it has an ear tag or chip from the office."
+              >
+                <Select
+                  className={big}
+                  {...form.register('animalId', {
+                    onChange: (ev) => {
+                      const a = animals.find((x) => String(x.id) === ev.target.value);
+                      if (a) form.setValue('species', a.species, { shouldValidate: true });
+                    },
+                  })}
+                >
+                  <option value="">Not tagged</option>
+                  {animals.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.species} · {a.earTag ?? a.code}
+                      {a.chip ? ` · chip ${a.chip}` : ''}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Animal *" error={err(e, 'species')}>
+                <Select className={big} {...form.register('species')}>
+                  <option value="">Select…</option>
+                  {(farm.data?.livestock.length
+                    ? farm.data.livestock.map((l) => l.species)
+                    : [...SPECIES]
+                  ).map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="How Many *" error={err(e, 'heads')}>
+                <Input
+                  className={big}
+                  type="number"
+                  min={1}
+                  {...form.register('heads')}
+                  disabled={!!form.watch('animalId')}
+                />
+              </Field>
+            </div>
+            <Field label="Last Seen *" error={err(e, 'lastSeenAt')}>
+              <Input className={big} type="date" max={isoDate()} {...form.register('lastSeenAt')} />
+            </Field>
+            <Field label="Where It Was Last Seen *" error={err(e, 'lastSeenPlace')}>
+              <Input
+                className={big}
+                {...form.register('lastSeenPlace')}
+                placeholder="e.g. tied near the creek"
+              />
+            </Field>
+            <Field label="Description" error={err(e, 'description')}>
+              <Textarea rows={2} {...form.register('description')} placeholder="Color, markings, size…" />
+            </Field>
+            <div className="grid grid-cols-2 gap-2">
+              <Button type="button" variant="outline" className={big} onClick={() => setAdding(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" loading={busy} className={big}>
+                Send Report
+              </Button>
+            </div>
+          </form>
+        </Panel>
+      )}
+      <SectionTitle>My Reports</SectionTitle>
+      {list.data?.length === 0 && <p className="text-[15px] text-slate-500">No missing animals reported.</p>}
+      <div className="space-y-2">
+        {list.data?.map((m) => (
+          <Panel key={m.id} tone={m.status === 'MISSING' ? 'amber' : undefined}>
+            <div className="flex items-center justify-between gap-2">
+              <b className="text-[16px]">
+                {m.heads} {m.species}
+                {m.animal ? ` · ${m.animal.earTag ?? m.animal.code}` : ''}
+              </b>
+              <Badge tone={m.status === 'FOUND' ? 'green' : m.status === 'MISSING' ? 'amber' : 'slate'}>
+                {m.statusLabel}
+              </Badge>
+            </div>
+            <p className="text-[14px] text-slate-600">
+              {m.code} · {m.farm?.name} · last seen {fmtDate(m.lastSeenAt)} at {m.lastSeenPlace}
+            </p>
+            {m.foundAt && (
+              <p className="text-[14px] text-slate-700">
+                {m.status === 'FOUND' ? 'Found' : 'Closed'} {fmtDate(m.foundAt)}
+                {m.foundNote ? ` · ${m.foundNote}` : ''}
+              </p>
+            )}
+          </Panel>
+        ))}
+      </div>
+    </Screen>
   );
 }

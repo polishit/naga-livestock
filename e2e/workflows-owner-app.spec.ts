@@ -357,10 +357,10 @@ test('vaccination schedule and announcements reach the owner; the public page sh
 
   // Attendance puts the vaccination on the farm's record.
   await page.goto('/vaccination-activities');
-  await page.getByRole('tab', { name: /Vaccination Activities/ }).click();
+  await page.getByRole('tab', { name: /Activities & Drives/ }).click();
   await page.getByRole('button', { name: /Hog cholera vaccination/i }).click();
   await page.getByRole('button', { name: 'Attended', exact: true }).click();
-  await expectToast(page, /The vaccination is on the farm record/);
+  await expectToast(page, /The service is on the farm record/);
 
   const anon = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const pub = await anon.newPage();

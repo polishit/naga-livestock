@@ -274,6 +274,7 @@ interface FarmDetail {
     id: number;
     code: string;
     earTag: string | null;
+    chipDisplay: string | null;
     species: string;
     sex: string;
     status: string;
@@ -517,7 +518,7 @@ export function FarmDetailPage() {
           { id: 'livestock', label: `Livestock (${live.length})` },
           { id: 'cases', label: `Disease Cases (${data.cases.length})` },
           { id: 'history', label: 'Head Count History' },
-          { id: 'animals', label: `Ear Tags (${data.animals.length})` },
+          { id: 'animals', label: `Ear Tags & Chips (${data.animals.length})` },
         ]}
       />
       <div className="mt-4">
@@ -810,7 +811,7 @@ export function FarmDetailPage() {
         {tab === 'animals' && (
           <Card>
             <CardHeader
-              title="Ear-Tagged Animals"
+              title={`Tagged Animals · ${data.animals.filter((a) => a.status === 'ACTIVE' && a.chipDisplay).length} of ${data.animals.filter((a) => a.status === 'ACTIVE').length} with RFID chip`}
               actions={
                 editable && (
                   <Button
@@ -831,6 +832,16 @@ export function FarmDetailPage() {
               pageSize={0}
               columns={[
                 { key: 'earTag', header: 'Ear Tag' },
+                {
+                  key: 'chipDisplay',
+                  header: 'RFID Chip',
+                  cell: (r) =>
+                    r.chipDisplay ? (
+                      <span className="font-mono text-[13px]">{r.chipDisplay}</span>
+                    ) : (
+                      <span className="text-slate-400">None yet</span>
+                    ),
+                },
                 { key: 'code', header: 'Animal ID' },
                 { key: 'species', header: 'Species' },
                 { key: 'sex', header: 'Sex' },

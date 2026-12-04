@@ -116,19 +116,13 @@ test('dashboard boxes open their records; no shortcut buttons at the top', async
   await expect(page).toHaveURL(/\/owners/);
 });
 
-test('the registry menu holds owners, farms, population, ear tags and ownership (no strays)', async ({
+test('Registration Management holds owners, farms, individual livestock, herd counts and transfers', async ({
   page,
 }) => {
   await page.goto('/');
   const nav = page.getByRole('navigation', { name: 'Main' });
   // Every module of the menu is open; the module name folds it.
-  for (const name of [
-    'Livestock Owners',
-    'Farms',
-    'Population Monitoring',
-    'Animal ID / Ear Tags',
-    'Ownership Records',
-  ])
+  for (const name of ['Livestock Owners', 'Farms', 'Individual Livestock', 'Herd Counts', 'Transfers'])
     await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Stray Livestock' })).toHaveCount(0);
 });
@@ -136,7 +130,7 @@ test('the registry menu holds owners, farms, population, ear tags and ownership 
 test("the vaccination schedule is one calendar under the owners' pending requests", async ({ page }) => {
   await page.goto('/services?tab=upcoming');
   await page.goto('/vaccination-schedule');
-  await expect(page.getByRole('heading', { name: 'Vaccination Schedule' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Service Schedule' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Previous month' })).toBeVisible();
   await expect(page.getByText(/scheduled in/)).toBeVisible();
   await page.getByRole('button', { name: 'Next month' }).click();

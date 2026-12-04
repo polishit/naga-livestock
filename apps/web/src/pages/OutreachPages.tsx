@@ -34,7 +34,12 @@ import {
   type SignupStatus,
   TIME_SLOTS,
   VENUES,
+  ACTIVITY_KINDS,
+  ACTIVITY_KIND_LABELS,
+  type ActivityKind,
+  type ServiceType,
 } from '@livestock/shared';
+import { productsFor } from '@/dialogs/services';
 import { ApiError, api, uploadFile } from '@/lib/api';
 import { GeoPhotoField, GeoPhotoGallery, useGeoRule } from '@/components/GeoPhotoPicker';
 import { FormSection, MultiSelect } from '@/components/FormLayout';
@@ -340,6 +345,8 @@ export function LiftZoneDialog({ zone, onClose }: { zone: Zone | null; onClose: 
 interface Activity {
   id: number;
   code: string;
+  kind: ActivityKind;
+  kindLabel?: string;
   title: string;
   vaccine: string | null;
   species: string;
@@ -404,6 +411,7 @@ export function ActivitiesPage() {
   const { busy, save } = useFormSave(form);
   const editing = dlg && dlg !== 'new' ? dlg : null;
   useResetOnOpen(!!dlg, form, {
+    kind: editing?.kind ?? 'VACCINATION',
     title: editing?.title ?? '',
     vaccine: editing?.vaccine ?? '',
     species: editing?.species ?? '',
@@ -431,7 +439,11 @@ export function ActivitiesPage() {
     try {
       await api.post(`/api/activities/signups/${id}/status`, { status });
       toast.success(
-        status === 'ATTENDED' ? 'Attendance saved. The vaccination is on the farm record.' : 'Saved.',
+        status === 'ATTENDED'
+          ? a?.kind === 'CHIPPING'
+            ? 'Attendance saved. Put on the chips with Scan & Serve or on each animal’s page.'
+            : 'Attendance saved. The service is on the farm record.'
+          : 'Saved.',
       );
       await qc.invalidateQueries();
     } catch (y) {
@@ -441,7 +453,7 @@ export function ActivitiesPage() {
   return (
     <div>
       <PageHeader
-        title="Vaccination Schedule"
+        title="Service Schedule"
         subtitle="Owner requests, vaccination activities and the doses due, in one calendar. Owners are told in the owner app and can sign up their animals."
         actions={
           canEdit && (
@@ -458,7 +470,7 @@ export function ActivitiesPage() {
         onChange={setView}
         tabs={[
           { id: 'calendar', label: 'Calendar' },
-          { id: 'activities', label: `Vaccination Activities (${data.length})` },
+          { id: 'activities', label: `Activities & Drives (${data.length})` },
         ]}
       />
       {view === 'calendar' && (
@@ -483,6 +495,7 @@ export function ActivitiesPage() {
                   <Badge tone={ACT_TONE[x.status]}>{ACTIVITY_STATUS_LABELS[x.status]}</Badge>
                 </div>
                 <p className="text-[14px] text-slate-600">
+                  {x.kindLabel ? `${x.kindLabel} · ` : ''}
                   {fmtDate(x.date)}
                   {x.time ? ` · ${x.time}` : ''} · {x.barangay === 'ALL' ? 'All barangays' : x.barangay} ·{' '}
                   {x.species === 'All' ? 'all livestock' : x.species}
@@ -722,12 +735,45 @@ export function ActivitiesPage() {
           })}
         >
           <FormSection icon={Syringe} title="Activity">
-            <Field label="Title *" error={err(e, 'title')} className="sm:col-span-2">
-              <Input {...form.register('title')} placeholder="Hog cholera vaccination" />
+            <Field label="Type of Activity *" error={err(e, 'kind')}>
+              <Select {...form.register('kind')}>
+                {ACTIVITY_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {ACTIVITY_KIND_LABELS[k]}
+                  </option>
+                ))}
+              </Select>
             </Field>
-            <Field label="Vaccine" error={err(e, 'vaccine')}>
-              <FormChoice form={form} name="vaccine" options={VACCINE_PRODUCTS} />
+            <Field label="Title *" error={err(e, 'title')}>
+              <Input
+                {...form.register('title')}
+                placeholder={
+                  form.watch('kind') === 'CHIPPING' ? 'RFID chipping of cattle' : 'Hog cholera vaccination'
+                }
+              />
             </Field>
+            {form.watch('kind') !== 'CHIPPING' && (
+              <Field
+                label={
+                  form.watch('kind') === 'DEWORMING'
+                    ? 'Dewormer'
+                    : form.watch('kind') === 'OTHER'
+                      ? 'Product'
+                      : 'Vaccine'
+                }
+                error={err(e, 'vaccine')}
+              >
+                <FormChoice
+                  form={form}
+                  name="vaccine"
+                  options={
+                    form.watch('kind') === 'VACCINATION'
+                      ? VACCINE_PRODUCTS
+                      : productsFor((form.watch('kind') ?? 'OTHER') as ServiceType)
+                  }
+                />
+              </Field>
+            )}
             <Field label="For Which Livestock *" error={err(e, 'species')}>
               <Select {...form.register('species')}>
                 <option value="">Select…</option>

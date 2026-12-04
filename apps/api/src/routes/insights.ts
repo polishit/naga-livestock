@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { decisions } from '../services/decisions';
 import { vaccinationTargetsSchema } from '@livestock/shared';
 import { requireRole } from '../auth/auth';
 import { logActivity } from '../lib/activity';
@@ -59,6 +60,12 @@ insightsRouter.put(
     await logActivity('settings', 0, 'updated', `Vaccination targets for ${d.year} updated`, req.user?.name);
     res.json(await targetProgress(d.year));
   }),
+);
+
+/** Decision support: what needs a decision, most urgent first. */
+insightsRouter.get(
+  '/decisions',
+  ah(async (_req, res) => res.json(await decisions())),
 );
 
 insightsRouter.get(

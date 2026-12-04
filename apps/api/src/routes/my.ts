@@ -28,8 +28,12 @@ import {
   signupSchema,
   type CaseStage,
   type PopReason,
+  fmtChip,
+  missingReportSchema,
 } from '@livestock/shared';
 import { audit, prisma } from '../db';
+import { ownerSuggest } from './serve';
+import { createMissing, serializeMissing } from './missing';
 import { displayCode, logActivity, tempCode } from '../lib/activity';
 import { dateOnly, ymd } from '../lib/dates';
 import { HttpError, ah, badRequest, idParam, notFound, parse } from '../lib/http';
@@ -567,11 +571,39 @@ myRouter.patch(
   }),
 );
 
+/** The owner's missing-animal reports. */
+myRouter.get(
+  '/missing',
+  ah(async (req, res) => {
+    const rows = await prisma.missingReport.findMany({
+      where: { ownerId: me(req) },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json(await serializeMissing(rows));
+  }),
+);
+
+/** Report a missing animal from the owner app; the office is told at once. */
+myRouter.post(
+  '/missing',
+  ah(async (req, res) => {
+    const d = parse(missingReportSchema, req.body);
+    const m = await createMissing({ ...d, ownerId: me(req) }, 'OWNER_APP', req.user?.name);
+    res.status(201).json(m);
+  }),
+);
+
+/** Suggested dates for a service the owner wants (the office still confirms the date). */
+myRouter.get(
+  '/suggest-dates',
+  ah(async (req, res) => res.json(await ownerSuggest(req, me(req)))),
+);
+
 myRouter.get(
   '/farms/:id',
   ah(async (req, res) => {
     const farm = await myFarm(req, idParam(req));
-    const [groups, requests, services] = await Promise.all([
+    const [groups, requests, services, animals] = await Promise.all([
       prisma.populationGroup.findMany({
         where: { farmId: farm.id, archived: false },
         orderBy: { id: 'asc' },
@@ -582,11 +614,25 @@ myRouter.get(
         orderBy: [{ date: 'desc' }, { id: 'desc' }],
         take: 30,
       }),
+      // Animals with their own ear tag or RFID chip (owners see the numbers; only the office changes them).
+      prisma.animal.findMany({
+        where: { status: 'ACTIVE', group: { farmId: farm.id } },
+        include: { chip: true },
+        orderBy: { id: 'asc' },
+      }),
     ]);
     res.json({
       id: farm.id,
       code: farm.code,
       name: farm.name,
+      animals: animals.map((a) => ({
+        id: a.id,
+        code: a.code,
+        species: a.species,
+        sex: a.sex,
+        earTag: a.earTag,
+        chip: a.chip ? fmtChip(a.chip.number) : null,
+      })),
       type: farm.type,
       barangay: farm.barangay,
       address: farm.address,

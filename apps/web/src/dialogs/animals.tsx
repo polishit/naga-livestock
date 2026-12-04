@@ -1,8 +1,10 @@
-import { Camera, FileText, HeartPulse, Tag, Users } from 'lucide-react';
+import { Camera, FileText, HeartPulse, ScanLine, Tag, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ANIMAL_STATUSES,
+  CHIP_KINDS,
+  CHIP_KIND_LABELS,
   MAX_PHOTOS,
   MAX_PHOTO_MB,
   MIN_DATE,
@@ -29,6 +31,7 @@ import { DocumentPicker, PhotoPicker, err, useZodForm } from '@/components/forms
 import { Button, Dialog, Field, Input, Select } from '@/components/ui';
 import { FormSection } from '@/components/FormLayout';
 import { FormChoice } from '@/components/ChoiceInput';
+import { ChipInput } from '@/components/ChipInput';
 import {} from './surveillance';
 
 interface DialogProps {
@@ -62,6 +65,11 @@ export interface AnimalRecord {
   farmName: string;
   ownerId: number;
   ownerName: string;
+  /** The RFID chip on the animal now (15 digits), or null. */
+  chipId?: number | null;
+  chipNumber?: string | null;
+  chipDisplay?: string | null;
+  chipKind?: string | null;
 }
 
 /** Species whose cowlicks (hair whorls) are recorded for identification. */
@@ -72,7 +80,12 @@ export function AnimalDialog({
   onOpenChange,
   animal,
   groupId,
-}: DialogProps & { animal?: AnimalRecord; groupId?: number }) {
+  chipNumber,
+}: DialogProps & {
+  animal?: AnimalRecord;
+  groupId?: number;
+  /** A scanned chip to put on. */ chipNumber?: string;
+}) {
   const navigate = useNavigate();
   const editing = !!animal;
   const { data: lookups } = useLookups();
@@ -106,7 +119,9 @@ export function AnimalDialog({
     colcDate: animal?.colcDate ?? '',
     health: animal?.health ?? 'Healthy',
     remarks: animal?.remarks ?? '',
-    ...(editing ? { status: animal!.status } : {}),
+    ...(editing
+      ? { status: animal!.status }
+      : { chipNumber: chipNumber ?? '', chipKind: 'EAR_TAG', chipDate: isoDate() }),
   } as any);
   const save = useSave<any, { id: number }>(
     editing ? 'PATCH' : 'POST',
@@ -135,7 +150,7 @@ export function AnimalDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={editing ? `Edit ${animal!.code}` : 'Register animal (ID / ear tag)'}
+      title={editing ? `Edit ${animal!.code}` : 'Register Animal (Ear Tag / RFID Chip)'}
       size="lg"
       footer={
         <>
@@ -199,6 +214,29 @@ export function AnimalDialog({
                   </option>
                 ))}
               </Select>
+            </Field>
+          </FormSection>
+        )}
+        {!editing && (
+          <FormSection icon={ScanLine} title="RFID Chip (Optional)" cols={3}>
+            <Field
+              label="Chip Number"
+              error={err(e, 'chipNumber')}
+              hint="Scan with the reader, or type the number printed on the tag."
+            >
+              <ChipInput {...form.register('chipNumber')} current={form.watch('chipNumber')} />
+            </Field>
+            <Field label="Chip Type" error={err(e, 'chipKind')}>
+              <Select {...form.register('chipKind')}>
+                {CHIP_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {CHIP_KIND_LABELS[k]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Date Chipped" error={err(e, 'chipDate')}>
+              <Input type="date" min={MIN_DATE} max={isoDate()} {...form.register('chipDate')} />
             </Field>
           </FormSection>
         )}

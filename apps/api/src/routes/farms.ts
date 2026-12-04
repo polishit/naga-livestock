@@ -4,6 +4,7 @@ import {
   farmLocationSchema,
   farmReassignSchema,
   farmUpdateSchema,
+  fmtChip,
 } from '@livestock/shared';
 import { keysOf } from '../services/geoPhotos';
 import { prisma } from '../db';
@@ -122,7 +123,7 @@ farmsRouter.get(
     const summary = summarizeFarm(loaded);
     const animals = await prisma.animal.findMany({
       where: { group: { farmId: id } },
-      include: { group: true },
+      include: { group: true, chip: true },
       orderBy: { id: 'asc' },
     });
     const cases = await prisma.diseaseCase.findMany({
@@ -181,6 +182,7 @@ farmsRouter.get(
         id: a.id,
         code: a.code,
         earTag: a.earTag,
+        chipDisplay: a.chip ? fmtChip(a.chip.number) : null,
         species: a.species,
         sex: a.sex,
         status: a.status,

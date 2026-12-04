@@ -1,8 +1,10 @@
 import {
   AlertTriangle,
+  Boxes,
   FlaskConical,
   House,
   MapPin,
+  Nfc,
   PawPrint,
   ShieldAlert,
   Syringe,
@@ -49,6 +51,11 @@ export default function DashboardPage() {
   // This month's field work (deworming, check-ups, visits) for the cards and the trend graph.
   const { data: month } = useApi<MonthlyReportData>(`/api/monthly-summary${qs({ barangay })}`);
   const dewormed = month?.services.find((s) => s.type === 'DEWORMING');
+  const supplies =
+    useApi<{ status: string; expiringSoonQty: number; expiredQty: number }[]>('/api/supplies').data;
+  const chips = useApi<{ percentChipped: number; chipped: number; animals: number }>(
+    '/api/chips/summary',
+  ).data;
 
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good day' : 'Good evening';
@@ -105,7 +112,7 @@ export default function DashboardPage() {
         <>
           <WelcomeCard />
           <HotspotBanner />
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
             {/* Each box opens the records behind its number (with the barangay chosen above). */}
             <StatCard
               label="Livestock Owners"
@@ -126,6 +133,18 @@ export default function DashboardPage() {
               sub={`${data.stats.verifiedPct}% of farms counted this month`}
               icon={PawPrint}
               to={`/population${qs({ barangay, species })}`}
+            />
+            <StatCard
+              label="Animals with RFID Chip"
+              value={chips ? `${chips.percentChipped}%` : '—'}
+              sub={
+                chips
+                  ? `${fmtNumber(chips.chipped)} of ${fmtNumber(chips.animals)} tagged animals`
+                  : undefined
+              }
+              icon={Nfc}
+              tone="blue"
+              to="/animals"
             />
             <StatCard
               label="Suspected (Open Reports)"
@@ -155,6 +174,18 @@ export default function DashboardPage() {
               icon={Syringe}
               tone="blue"
               to="/services?type=DEWORMING"
+            />
+            <StatCard
+              label="Supplies to Reorder"
+              value={supplies ? supplies.filter((x) => x.status !== 'OK').length : '—'}
+              sub={
+                supplies
+                  ? `${supplies.filter((x) => x.expiringSoonQty > 0 || x.expiredQty > 0).length} item(s) expired or expiring`
+                  : undefined
+              }
+              icon={Boxes}
+              tone="orange"
+              to="/supplies"
             />
             <StatCard
               label="Field Visits This Month"

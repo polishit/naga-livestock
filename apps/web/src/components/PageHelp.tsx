@@ -101,7 +101,7 @@ const HELP: Record<string, Help> = {
     terms: REMOVE_TERMS,
   },
   '/population': {
-    title: 'Population Monitoring',
+    title: 'Herd Counts',
     purpose: 'Head count from the masterlist, by species, farm and barangay.',
     steps: [
       'Unusually large head count changes sent by owners wait in "Pending Head Count Updates" at the top. Accept, or cancel with a reason.',
@@ -113,10 +113,10 @@ const HELP: Record<string, Help> = {
     terms: [['Last counted', 'Month of the latest count (field visit or DA list).']],
   },
   '/animals': {
-    title: 'Animal ID / Ear Tags',
-    purpose: 'Animals registered one by one (usually cattle, carabao and breeders).',
+    title: 'Individual Livestock',
+    purpose: 'Animals registered one by one, with their ear tag and RFID chip.',
     steps: [
-      'Select "Register animal", choose the population group it belongs to and enter the ear tag.',
+      'Select "Register Animal", choose the herd it belongs to, enter the ear tag and scan the RFID chip (or type its 15-digit number).',
       'Add a photo, colour and markings — and for cattle and carabao, the cowlick (hair whorl) pattern.',
       'Select an animal to move it to another group, transfer it to a new owner, or edit it.',
     ],
@@ -128,10 +128,11 @@ const HELP: Record<string, Help> = {
       'Select "Transfer" when it is sold or given to another owner.',
       'Select "Move group" to move it to another group on the same farm.',
       'Select "Ownership summary" to print its identification and ownership history.',
+      'RFID Chip: "Put On Chip" to add one; "Remove Chip" when the animal dies or the tag falls off (a returned chip can be reused).',
     ],
   },
   '/ownership': {
-    title: 'Ownership Records',
+    title: 'Transfers',
     purpose: 'Sales and transfers of tagged animals.',
     steps: [
       'Type the ear tag to find the animal, then select "Transfer".',
@@ -169,7 +170,7 @@ const HELP: Record<string, Help> = {
       'Select "Report Incident" when a raiser reports sick or dead animals.',
       'Use the Status filter (open cases, a lab stage, closed or all) and the search box to find a report.',
       'Select a report to open it. Its Steps tab shows what to do next.',
-      'Trends and graphs are in Dashboard & Reports → Analytics.',
+      'Trends and graphs are in Reports, Assistance & Monitoring → Analytics.',
     ],
     terms: [
       [
@@ -260,7 +261,7 @@ const HELP: Record<string, Help> = {
     ],
   },
   '/vaccination-schedule': {
-    title: 'Vaccination Schedule',
+    title: 'Service Schedule',
     purpose: 'Owner requests, vaccination activities and the doses due, in one calendar.',
     steps: [
       'Pending requests from owners are at the top: open one to schedule it, mark it done, or decline it with a reason.',
@@ -302,14 +303,14 @@ const HELP: Record<string, Help> = {
     ],
   },
   '/services': {
-    title: 'Activity Log',
+    title: 'Service Records',
     purpose: 'Every deworming, check-up, vaccination and other field service given. Works without internet.',
     steps: [
       'Select "Record Service": choose the service (Deworming is first), the farm and species, and the number of heads.',
       'No signal in the field? Keep recording. Entries are saved on this phone, listed as "Waiting to Sync", and sent automatically when the internet returns (or select "Sync Now").',
       'Select "Record Farm Visit" for a visit to a farm: purpose, findings, head count and services in one form. Visits show in the log as "Farm Visit".',
       'Choose the activity type at the top; barangay, species and dates are under "Filters". Select "Print List" for a paper copy.',
-      'What is due next is on the Vaccination Schedule.',
+      'What is due next is on the Service Schedule.',
     ],
     terms: [
       ['Waiting to Sync', 'Saved on this device; it is sent when the connection returns.'],
@@ -318,6 +319,70 @@ const HELP: Record<string, Help> = {
         'The server refused the entry (the reason is shown). Record it again, then discard it.',
       ],
     ],
+  },
+  '/serve': {
+    title: 'Scan & Serve',
+    purpose: 'Record a service for animals by scanning them, one record per animal.',
+    steps: [
+      'Scan each animal (the reader types the number and presses Enter), or type its chip number, ear tag or Animal ID.',
+      'Check what each animal is due for (overdue doses are red).',
+      'Choose the service and product, then "Save for N Animals". The product used comes out of the Inventory.',
+    ],
+  },
+  '/chips': {
+    title: 'RFID Chip Stock',
+    purpose: 'Every chip the office has: in stock, on an animal, to collect, or damaged.',
+    steps: [
+      'Select "Receive Chips" and scan each new chip, or give the first number and how many.',
+      'Chips on animals that died or were slaughtered show under "To Collect": remove them on the animal’s page so they can be reused.',
+      'Select a chip to see every animal that wore it.',
+    ],
+    terms: [
+      [
+        'Chip number',
+        '15 digits (ISO 11784): the first 3 are the country (608 = Philippines) or the chip maker.',
+      ],
+      ['Returned', 'Taken off an animal, cleaned and ready to reuse.'],
+    ],
+  },
+  '/supplies': {
+    title: 'Inventory',
+    purpose: 'Vaccines, dewormers, medicines and consumables in stock.',
+    steps: [
+      'Select "Add Item" once for each supply; link it to the service and product name so stock goes down by itself.',
+      'Open an item and select "Receive Stock" for each delivery (with its lot number and expiry).',
+      'Record expired or damaged stock, or correct the count after a physical count.',
+    ],
+  },
+  '/supplies/:id': {
+    title: 'Supply Forecast',
+    purpose: 'What the next 30, 60 and 90 days will likely use, and how much to reorder.',
+    steps: [
+      'Check "Reorder" for each item before the next purchase request.',
+      'Tap an item to see where the numbers come from (doses due, drives on the calendar, owner requests, usual monthly use).',
+    ],
+  },
+  '/manpower': {
+    title: 'Manpower',
+    purpose: 'Field staff, the next two weeks of work and the staff each drive needs.',
+    steps: [
+      'Days marked "Not enough staff" need a visit moved or more people.',
+      'Change visits per staff and head per staff in System Settings.',
+    ],
+  },
+  '/missing': {
+    title: 'Missing & Found Livestock',
+    purpose: 'Animals reported missing, and animals the office found.',
+    steps: [
+      'Owners report missing animals in the owner app; you can also record one with "Report Missing Animal".',
+      'When an animal is found, select "Record Found Animal" and scan its chip or ear tag. A missing animal is matched and its owner is told.',
+      'An animal with no tag: after saving, choose the missing report it belongs to.',
+    ],
+  },
+  '/decision-support': {
+    title: 'Decision Support',
+    purpose: 'What the records say needs a decision, most urgent first.',
+    steps: ['Start with "Act Now". Each row says why and opens the page where it is done.'],
   },
 };
 
@@ -344,7 +409,7 @@ export function PageHelp() {
         title="How to Use This Page"
       >
         <CircleHelp className="h-5 w-5" />
-        <span className="hidden text-[14px] xl:inline">Help</span>
+        <span className="hidden text-[14px] 2xl:inline">Help</span>
       </button>
       <Dialog
         open={open}

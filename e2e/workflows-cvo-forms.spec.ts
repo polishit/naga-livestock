@@ -82,10 +82,10 @@ test('send a batch of samples, print the DA forms, enter results and open a case
 test('no Search tab: population monitoring has its own search', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'Search', exact: true })).toHaveCount(0);
-  // An old link to the search page opens Population Monitoring.
+  // An old link to the search page opens Herd Counts.
   await page.goto('/search');
   await expect(page).toHaveURL(/\/population$/);
-  await expect(page.getByRole('heading', { name: 'Population Monitoring' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Herd Counts' })).toBeVisible();
   // Typing in the search lists the matching farms ("By Farm").
   await page.getByLabel('Search population').fill('Piggery');
   await expect(page.getByRole('tab', { name: 'By Farm' })).toHaveAttribute('aria-selected', 'true');

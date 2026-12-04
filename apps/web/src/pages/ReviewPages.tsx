@@ -41,6 +41,7 @@ import {
 } from '@livestock/shared';
 import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { SuggestedDates } from '@/components/SuggestedDates';
 import { useApi, useLookups } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { GeoPhotoGallery } from '@/components/GeoPhotoPicker';
@@ -1541,6 +1542,7 @@ interface ServiceRow {
   response: string | null;
   handledBy: string | null;
   createdAt: string;
+  serviceType?: string;
   farm?: { id: number; code: string; name: string; barangay: string };
   owner?: { id: number; fullName: string; contact: string | null };
 }
@@ -1563,6 +1565,17 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
     title: `Schedule ${r.code}`,
     fields: (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <SuggestedDates
+            url={
+              r.farm
+                ? `/api/serve/suggest?farmId=${r.farm.id}&serviceType=${r.serviceType ?? ''}&species=${encodeURIComponent(r.species ?? '')}`
+                : null
+            }
+            value={date}
+            onPick={setDate}
+          />
+        </div>
         <Field label="Visit Date *">
           <Input
             aria-label="Visit date"

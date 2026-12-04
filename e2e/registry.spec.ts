@@ -155,7 +155,7 @@ test('register a tagged animal, then transfer and look it up', async ({ page }) 
   await expect(page.getByRole('link', { name: 'Ramon Mendoza' })).toBeVisible();
 
   await page.goto('/ownership');
-  await page.getByLabel('Animal ID or ear tag').fill('ET-9001');
+  await page.getByLabel('Animal ID, ear tag or chip number').fill('ET-9001');
   await page.getByRole('button', { name: 'Look up' }).click();
   await expect(page.getByText('Current owner:')).toContainText('Ramon Mendoza');
   await expect(page.getByRole('cell', { name: 'Sold at livestock auction' })).toBeVisible();

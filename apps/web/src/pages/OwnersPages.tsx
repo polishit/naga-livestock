@@ -451,7 +451,7 @@ export function OwnerDetailPage() {
                 contact={o.contact}
               />
               <Card>
-                <CardHeader title="Ownership Records" />
+                <CardHeader title="Transfers" />
                 {data.transfers.length ? (
                   <ul className="divide-y divide-slate-100">
                     {data.transfers.map((t) => (

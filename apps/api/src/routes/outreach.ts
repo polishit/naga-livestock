@@ -14,8 +14,11 @@ import {
   zoneLiftSchema,
   zoneUpdateSchema,
   type Barangay,
+  ACTIVITY_KIND_LABELS,
+  type ActivityKind,
 } from '@livestock/shared';
 import { requireReviewer } from '../auth/auth';
+import { useForService } from '../services/supplies';
 import { prisma } from '../db';
 import { displayCode, logActivity, tempCode } from '../lib/activity';
 import { dateOnly, ymd } from '../lib/dates';
@@ -244,6 +247,7 @@ activitiesRouter.get(
       rows.map((a) => ({
         ...a,
         date: ymd(a.date),
+        kindLabel: ACTIVITY_KIND_LABELS[a.kind as ActivityKind] ?? a.kind,
         statusLabel: ACTIVITY_STATUS_LABELS[a.status as keyof typeof ACTIVITY_STATUS_LABELS] ?? a.status,
         signedUp: a.signups.length,
         heads: a.signups.reduce((x, s) => x + s.heads, 0),
@@ -289,6 +293,7 @@ activitiesRouter.get(
     res.json({
       ...a,
       date: ymd(a.date),
+      kindLabel: ACTIVITY_KIND_LABELS[a.kind as ActivityKind] ?? a.kind,
       signups: a.signups.map((s) => ({
         ...s,
         farm: farms.find((f) => f.id === s.farmId),
@@ -309,8 +314,9 @@ activitiesRouter.post(
       const c = await tx.vaccinationActivity.create({
         data: {
           code: tempCode(),
+          kind: d.kind,
           title: d.title,
-          vaccine: d.vaccine ?? null,
+          vaccine: d.kind === 'CHIPPING' ? null : (d.vaccine ?? null),
           species: d.species,
           barangay: d.barangay,
           date: dateOnly(d.date)!,
@@ -332,7 +338,7 @@ activitiesRouter.post(
     const notified = await notifyOwners(await audienceOf(a), {
       type: 'VACCINATION',
       title: `${a.title}: ${fmtDate(a.date)}`,
-      body: `The City Veterinary Office scheduled ${a.title}${a.vaccine ? ` (${a.vaccine})` : ''} for ${a.species === 'All' ? 'livestock' : a.species} on ${when(a)}. Open Vaccination to sign up your animals.${a.notes ? `\n\n${a.notes}` : ''}`,
+      body: `The City Veterinary Office scheduled ${a.title}${a.vaccine ? ` (${a.vaccine})` : ''} for ${a.species === 'All' ? 'livestock' : a.species} on ${when(a)}. Open Services to sign up your animals.${a.notes ? `\n\n${a.notes}` : ''}`,
       link: '/app/vaccination',
       refKey: `act-${a.id}`,
     });
@@ -352,8 +358,9 @@ activitiesRouter.patch(
     const a = await prisma.vaccinationActivity.update({
       where: { id: before.id },
       data: {
+        kind: d.kind,
         title: d.title,
-        vaccine: d.vaccine ?? null,
+        vaccine: d.kind === 'CHIPPING' ? null : (d.vaccine ?? null),
         species: d.species,
         barangay: d.barangay,
         date: dateOnly(d.date)!,
@@ -465,6 +472,15 @@ activitiesRouter.post(
       orderBy: { count: 'desc' },
     });
     if (!group || group.count < 1) throw badRequest(`The farm has no ${s.species} on record.`);
+    // A chipping drive puts a chip on each animal (with Scan & Serve or the animal's page), so
+    // attendance itself adds no service record.
+    if (s.activity.kind === 'CHIPPING') {
+      await prisma.activitySignup.update({ where: { id: s.id }, data: { status: 'ATTENDED' } });
+      await logActivity('farm', s.farmId, 'chipping', `Attended ${s.activity.code}: ${s.activity.title}`, by);
+      return res.json({ ok: true, chipping: true });
+    }
+    const serviceType =
+      s.activity.kind === 'DEWORMING' ? 'DEWORMING' : s.activity.kind === 'OTHER' ? 'OTHER' : 'VACCINATION';
     await prisma.$transaction(async (tx) => {
       const c = await tx.vaccination.create({
         data: {
@@ -474,7 +490,8 @@ activitiesRouter.post(
           groupId: group.id,
           species: s.species,
           count: Math.min(s.heads, group.count),
-          serviceType: 'VACCINATION',
+          serviceType,
+          serviceOther: serviceType === 'OTHER' ? s.activity.title.slice(0, 120) : null,
           vaccine: s.activity.vaccine,
           date: s.activity.date,
           administeredBy: by,
@@ -483,12 +500,13 @@ activitiesRouter.post(
       });
       const v = await tx.vaccination.update({
         where: { id: c.id },
-        data: { code: displayCode('VAC', c.id) },
+        data: { code: displayCode(serviceType === 'VACCINATION' ? 'VAC' : 'SRV', c.id) },
       });
       await tx.activitySignup.update({
         where: { id: s.id },
         data: { status: 'ATTENDED', vaccinationId: v.id },
       });
+      await useForService(tx, v, by);
       await logActivity(
         'farm',
         s.farmId,

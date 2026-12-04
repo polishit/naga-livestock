@@ -576,6 +576,12 @@ async function wipe() {
   await dropAuditLock(DATABASE_URL);
   await prisma.auditEntry.deleteMany();
   await prisma.activityLog.deleteMany();
+  await prisma.chipAssignment.deleteMany();
+  await prisma.rfidChip.deleteMany();
+  await prisma.supplyMovement.deleteMany();
+  await prisma.supplyLot.deleteMany();
+  await prisma.supplyItem.deleteMany();
+  await prisma.missingReport.deleteMany();
   // The owner side (registrations, reports, notifications, zones, activities, announcements).
   await prisma.notification.deleteMany();
   await prisma.ownerMessage.deleteMany();

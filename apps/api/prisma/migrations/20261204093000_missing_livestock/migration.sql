@@ -1,0 +1,27 @@
+-- Missing livestock reported by owners or the office, matched with found animals.
+CREATE TABLE `MissingReport` (
+    `id` INTEGER NOT NULL AUTO_INCREMENT,
+    `code` VARCHAR(20) NOT NULL,
+    `ownerId` INTEGER NOT NULL,
+    `farmId` INTEGER NULL,
+    `animalId` INTEGER NULL,
+    `species` VARCHAR(40) NOT NULL,
+    `heads` INTEGER NOT NULL DEFAULT 1,
+    `description` VARCHAR(500) NULL,
+    `lastSeenAt` DATE NOT NULL,
+    `lastSeenPlace` VARCHAR(200) NOT NULL,
+    `barangay` VARCHAR(60) NOT NULL,
+    `photoKeys` JSON NULL,
+    `status` VARCHAR(12) NOT NULL DEFAULT 'MISSING',
+    `foundAt` DATE NULL,
+    `foundNote` VARCHAR(300) NULL,
+    `strayId` INTEGER NULL,
+    `reportedVia` VARCHAR(12) NOT NULL DEFAULT 'OFFICE',
+    `createdBy` VARCHAR(120) NULL,
+    `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updatedAt` DATETIME(3) NOT NULL,
+    UNIQUE INDEX `MissingReport_code_key`(`code`),
+    INDEX `MissingReport_status_idx`(`status`),
+    INDEX `MissingReport_ownerId_idx`(`ownerId`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

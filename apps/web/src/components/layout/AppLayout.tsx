@@ -1,7 +1,6 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  Menu,
   Bell,
   ChevronDown,
   ChevronRight,
@@ -12,6 +11,7 @@ import {
   LogOut,
   PanelLeft,
   RefreshCw,
+  ScrollText,
   Search,
   Settings,
   Share,
@@ -34,8 +34,9 @@ import { Logo } from '../Logo';
 import { PageHelp } from '../PageHelp';
 import { MessagesFab } from '../MessagesFab';
 import { QuickNew } from '../QuickNew';
+import { ScanTagButton } from '../ScanTag';
 import { Badge, Button, Dialog } from '../ui';
-import { NAV, crumbsFor, sectionFor, type NavSection } from './nav';
+import { EXACT_PATHS, TABS, crumbsFor, sectionFor, type NavSection } from './nav';
 
 function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const { isAdmin, logout } = useAuth();
@@ -84,7 +85,7 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
     <NavLink
       key={item.to}
       to={item.to}
-      end={item.to === '/'}
+      end={EXACT_PATHS.has(item.to)}
       onClick={onNavigate}
       title={collapsed ? item.label : item.hint}
       className={({ isActive }) =>
@@ -116,14 +117,14 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
         </Link>
       </div>
       <nav ref={navRef} className="nav-scroll min-h-0 flex-1 overflow-y-auto px-3 py-3" aria-label="Main">
-        {NAV.map((section, i) => {
+        {TABS.map((section, i) => {
           const items = section.items.filter((x) => !x.hidden && (!x.adminOnly || isAdmin));
           if (!items.length) return null;
           const isFolded = !!folded[section.id];
           const waiting = items.reduce((n, x) => n + (pending[x.to] ?? 0), 0);
           return (
             <div key={section.id} className={cn(i > 0 && 'mt-4')}>
-              {collapsed ? (
+              {collapsed || !section.label ? (
                 i > 0 && <div className="mx-2 mb-2 border-t border-white/15" />
               ) : (
                 <button
@@ -164,12 +165,9 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
   );
 }
 
-/** The three modules used most in the field get their own tab; the rest are under "More". */
-const PHONE_TABS = ['registry', 'gis', 'surveillance'];
-
 /**
- * Phone navigation: one row of five tabs (Home, Registry, Map, Disease, More). Tapping a module
- * lists its pages; "More" lists the other modules (Services, Reports, Administration).
+ * Phone navigation: one row of tabs, the Dashboard and the four modules. Tapping a module lists
+ * its pages.
  */
 function BottomNav() {
   const location = useLocation();
@@ -187,17 +185,11 @@ function BottomNav() {
     '/cases': counts?.reports ?? 0,
     '/vaccination-schedule': counts?.services ?? 0,
   };
-  const modules = NAV.filter((s) => PHONE_TABS.includes(s.id));
-  const rest = NAV.filter((s) => s.label && !PHONE_TABS.includes(s.id));
-  // "More" is one sheet listing every page of the other modules, under their module names.
-  const more: NavSection = {
-    id: 'more',
-    label: 'More',
-    items: rest.flatMap((m) => m.items.map((i) => ({ ...i, group: m.label! }))),
-  };
+  const visible = (m: NavSection) => m.items.filter((i) => !i.hidden && (!i.adminOnly || isAdmin));
+  const modules = TABS.filter((s) => s.id !== 'home' && visible(s).length > 0);
   useEffect(() => setSheet(null), [location.pathname]);
   const tab =
-    'flex flex-col items-center justify-center gap-1 py-2 text-[12px] font-medium transition-colors';
+    'relative flex flex-col items-center justify-center gap-1 py-2 text-[12px] font-medium transition-colors';
   return (
     <>
       <nav
@@ -205,7 +197,10 @@ function BottomNav() {
         className="fixed inset-x-0 bottom-0 z-[950] border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
-        <div className="mx-auto grid max-w-lg grid-cols-5">
+        <div
+          className="mx-auto grid max-w-lg"
+          style={{ gridTemplateColumns: `repeat(${modules.length + 1}, minmax(0, 1fr))` }}
+        >
           <NavLink
             to="/"
             end
@@ -216,6 +211,7 @@ function BottomNav() {
           </NavLink>
           {modules.map((m) => {
             const Icon = m.icon!;
+            const waiting = visible(m).reduce((n, i) => n + (pending[i.to] ?? 0), 0);
             return (
               <button
                 key={m.id}
@@ -225,66 +221,43 @@ function BottomNav() {
               >
                 <Icon className="h-[22px] w-[22px]" strokeWidth={1.9} />
                 {m.short}
+                {waiting > 0 && (
+                  <span
+                    aria-label={`${waiting} waiting for review`}
+                    className="absolute right-[18%] top-1.5 min-w-[18px] rounded-full bg-red-600 px-1 text-[11px] font-semibold leading-[18px] text-white"
+                  >
+                    {waiting > 99 ? '99+' : waiting}
+                  </span>
+                )}
               </button>
             );
           })}
-          <button
-            type="button"
-            onClick={() => setSheet(more)}
-            className={cn(
-              tab,
-              'relative',
-              current && !PHONE_TABS.includes(current) && current !== 'home'
-                ? 'text-brand-strong'
-                : 'text-slate-500',
-            )}
-          >
-            <Menu className="h-[22px] w-[22px]" strokeWidth={1.9} />
-            More
-            {!!pending['/vaccination-schedule'] && (
-              <span
-                aria-label={`${pending['/vaccination-schedule']} requests waiting`}
-                className="absolute right-[22%] top-1.5 min-w-[18px] rounded-full bg-red-600 px-1 text-[11px] font-semibold leading-[18px] text-white"
-              >
-                {pending['/vaccination-schedule']}
-              </span>
-            )}
-          </button>
         </div>
       </nav>
       <Dialog open={!!sheet} onOpenChange={(o) => !o && setSheet(null)} title={sheet?.label ?? ''} size="sm">
         <div className="-mx-2 space-y-1">
-          {sheet?.items
-            .filter((i) => !i.hidden && (!i.adminOnly || isAdmin))
-            .map((i, k, all) => (
-              <div key={i.to}>
-                {'group' in i &&
-                  (k === 0 ||
-                    (all[k - 1] as { group?: string }).group !== (i as { group: string }).group) && (
-                    <div className="px-3 pb-1 pt-3 text-[12px] font-semibold uppercase tracking-wide text-slate-500">
-                      {(i as { group: string }).group}
-                    </div>
-                  )}
-                <NavLink
-                  key={i.to}
-                  to={i.to}
-                  className={({ isActive }) =>
-                    cn(
-                      'flex items-center gap-3 rounded-lg px-3 py-3',
-                      isActive ? 'bg-brand-light' : 'hover:bg-slate-50 active:bg-slate-100',
-                    )
-                  }
-                >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-light text-brand-strong">
-                    <i.icon className="h-5 w-5" strokeWidth={1.9} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[16px] font-medium text-slate-900">{i.label}</span>
-                    <span className="block text-[13px] text-slate-500">{i.hint}</span>
-                  </span>
-                  {!!pending[i.to] && <Badge tone="red">{pending[i.to]}</Badge>}
-                </NavLink>
-              </div>
+          {sheet &&
+            visible(sheet).map((i) => (
+              <NavLink
+                key={i.to}
+                to={i.to}
+                end={EXACT_PATHS.has(i.to)}
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center gap-3 rounded-lg px-3 py-3',
+                    isActive ? 'bg-brand-light' : 'hover:bg-slate-50 active:bg-slate-100',
+                  )
+                }
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-light text-brand-strong">
+                  <i.icon className="h-5 w-5" strokeWidth={1.9} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[16px] font-medium text-slate-900">{i.label}</span>
+                  <span className="block text-[13px] text-slate-500">{i.hint}</span>
+                </span>
+                {!!pending[i.to] && <Badge tone="red">{pending[i.to]}</Badge>}
+              </NavLink>
             ))}
         </div>
       </Dialog>
@@ -592,20 +565,28 @@ function UserMenu() {
               onSelect={() => navigate('/users')}
               className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none data-[highlighted]:bg-slate-50"
             >
-              <UserCog className="h-4 w-4" /> User management
+              <UserCog className="h-4 w-4" /> User Management
+            </DropdownMenu.Item>
+          )}
+          {user.role === 'ADMIN' && (
+            <DropdownMenu.Item
+              onSelect={() => navigate('/audit-log')}
+              className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none data-[highlighted]:bg-slate-50"
+            >
+              <ScrollText className="h-4 w-4" /> Audit Log
             </DropdownMenu.Item>
           )}
           <DropdownMenu.Item
             onSelect={() => setChangingPassword(true)}
             className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none data-[highlighted]:bg-slate-50"
           >
-            <KeyRound className="h-4 w-4" /> Change password
+            <KeyRound className="h-4 w-4" /> Change Password
           </DropdownMenu.Item>
           <DropdownMenu.Item
             onSelect={() => navigate('/settings')}
             className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none data-[highlighted]:bg-slate-50"
           >
-            <Settings className="h-4 w-4" /> System settings
+            <Settings className="h-4 w-4" /> System Settings
           </DropdownMenu.Item>
           {install.available && (
             <DropdownMenu.Item
@@ -713,7 +694,7 @@ export function AppLayout() {
             <div className="truncate text-[15px] font-semibold text-slate-900">{title}</div>
           </div>
           <SyncStatus />
-          <GlobalSearch className="hidden w-64 md:block xl:w-80" />
+          <GlobalSearch className="hidden w-56 md:block 2xl:w-80" />
           <button
             type="button"
             className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden"
@@ -722,6 +703,7 @@ export function AppLayout() {
           >
             <Search className="h-5 w-5" />
           </button>
+          <ScanTagButton />
           <QuickNew />
           <PageHelp />
           <Notifications />

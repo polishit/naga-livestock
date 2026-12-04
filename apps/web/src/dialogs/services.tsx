@@ -44,10 +44,10 @@ interface DialogProps {
 /* ---------------- deworming & veterinary services ---------------- */
 
 /** The usual products of a service (vaccines for vaccination), for its drop-down. */
-const productsFor = (t: ServiceType): readonly string[] =>
+export const productsFor = (t: ServiceType): readonly string[] =>
   t === 'VACCINATION' ? VACCINE_PRODUCTS : (SERVICE_PRODUCTS[t] ?? []);
 
-const PRODUCT_LABEL: Record<ServiceType, string> = {
+export const PRODUCT_LABEL: Record<ServiceType, string> = {
   DEWORMING: 'Dewormer used',
   VACCINATION: 'Vaccine used *',
   CHECKUP: 'Medicine / vitamins given',
@@ -71,7 +71,7 @@ const speciesRank = (s: string) => {
 };
 
 /** The service given, as a drop-down. */
-function ServiceTypePicker({
+export function ServiceTypePicker({
   value,
   onChange,
   allowed = SERVICE_TYPES,
@@ -137,7 +137,12 @@ export function ServiceDialog({
     label: (b) =>
       `${SERVICE_TYPE_LABELS[b.serviceType as ServiceType] ?? 'Service'}${b.vaccine ? `: ${b.vaccine}` : ''}`,
     form,
-    onDone: () => onOpenChange(false),
+    onDone: (res) => {
+      // The Inventory ran short: tell staff so the stock can be counted.
+      const w = (res as { supplyWarning?: string | null }).supplyWarning;
+      if (w) toast.warning(w, { duration: 10000 });
+      onOpenChange(false);
+    },
   });
   const e = form.formState.errors;
   const staff = useStaffNames();

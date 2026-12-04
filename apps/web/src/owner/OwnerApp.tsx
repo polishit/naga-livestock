@@ -21,6 +21,7 @@ import {
   Syringe,
   Tractor,
   Trash2,
+  SearchCheck,
 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -65,6 +66,7 @@ import {
   MoreRoutes,
   ReportRoutes,
   VaccinationScreen,
+  MissingScreen,
 } from './OwnerPages';
 
 const MapView = lazy(() => import('@/components/MapView').then((m) => ({ default: m.MapView })));
@@ -165,6 +167,7 @@ const SIDE = [
   { to: '/app/messages', label: 'Messages', icon: MessageSquare },
   { to: '/app/map', label: 'Disease Map', icon: MapIcon },
   { to: '/app/vaccination', label: 'Vaccination and Services', icon: Syringe },
+  { to: '/app/missing', label: 'Missing Animals', icon: SearchCheck },
   { to: '/app/more', label: 'Account and Settings', icon: Menu, end: true },
 ];
 
@@ -278,6 +281,7 @@ export function OwnerApp() {
                 <Route path="alerts" element={<Navigate to="/app/map" replace />} />
                 <Route path="map" element={<OwnerMapScreen />} />
                 <Route path="vaccination" element={<VaccinationScreen />} />
+                <Route path="missing" element={<MissingScreen />} />
                 <Route path="more/*" element={<MoreRoutes />} />
                 <Route path="*" element={<Navigate to="/app" replace />} />
               </Routes>
@@ -1304,6 +1308,15 @@ interface FarmDetail {
     heads: number;
     nextDate: string | null;
   }[];
+  /** Animals with their own ear tag or RFID chip (set by the office). */
+  animals?: {
+    id: number;
+    code: string;
+    species: string;
+    sex: string;
+    earTag: string | null;
+    chip: string | null;
+  }[];
 }
 
 function FarmScreen() {
@@ -1366,6 +1379,35 @@ function FarmScreen() {
           </div>
         )}
       </Panel>
+
+      {!!data.animals?.length && (
+        <div>
+          <h2 className="mb-1 text-[17px] font-semibold">Tagged Animals</h2>
+          <p className="mb-2 text-[14px] text-slate-500">
+            Ear tags and RFID chips are put on by the City Veterinary Office. Tell the office if a tag falls
+            off.
+          </p>
+          <Panel>
+            <ul className="divide-y divide-slate-100">
+              {data.animals.map((a) => (
+                <li key={a.id} className="py-2 text-[15px]">
+                  <div className="flex justify-between gap-2">
+                    <b>
+                      {a.species} ({a.sex})
+                    </b>
+                    <span className="text-slate-500">{a.code}</span>
+                  </div>
+                  <div className="text-[14px] text-slate-600">
+                    {a.earTag ? `Ear tag ${a.earTag}` : 'No ear tag'}
+                    {' · '}
+                    {a.chip ? <span className="font-mono">Chip {a.chip}</span> : 'No chip yet'}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </div>
+      )}
 
       <div>
         <h2 className="mb-2 text-[17px] font-semibold">My Updates</h2>

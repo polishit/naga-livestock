@@ -14,6 +14,13 @@ const FarmsPage = lazy(() => import('@/pages/FarmsPages').then((m) => ({ default
 const FarmDetailPage = lazy(() => import('@/pages/FarmsPages').then((m) => ({ default: m.FarmDetailPage })));
 const PopulationPage = lazy(() => import('@/pages/PopulationPage'));
 const AnimalsPage = lazy(() => import('@/pages/AnimalsPages').then((m) => ({ default: m.AnimalsPage })));
+const ServePage = lazy(() => import('@/pages/ServePage').then((m) => ({ default: m.ServePage })));
+const InventoryPage = lazy(() => import('@/pages/SuppliesPages').then((m) => ({ default: m.InventoryPage })));
+const ForecastPage = lazy(() => import('@/pages/SuppliesPages').then((m) => ({ default: m.ForecastPage })));
+const ManpowerPage = lazy(() => import('@/pages/SuppliesPages').then((m) => ({ default: m.ManpowerPage })));
+const MissingPage = lazy(() => import('@/pages/MissingPage').then((m) => ({ default: m.MissingPage })));
+const DecisionPage = lazy(() => import('@/pages/DecisionPage').then((m) => ({ default: m.DecisionPage })));
+const ChipStockPage = lazy(() => import('@/pages/ChipStockPage').then((m) => ({ default: m.ChipStockPage })));
 const AnimalDetailPage = lazy(() =>
   import('@/pages/AnimalsPages').then((m) => ({ default: m.AnimalDetailPage })),
 );
@@ -134,6 +141,13 @@ export default function App() {
           <Route path="farms/:id" element={<FarmDetailPage />} />
           <Route path="population" element={<PopulationPage />} />
           <Route path="animals" element={<AnimalsPage />} />
+          <Route path="chips" element={<ChipStockPage />} />
+          <Route path="serve" element={<ServePage />} />
+          <Route path="supplies" element={<InventoryPage />} />
+          <Route path="supplies/forecast" element={<ForecastPage />} />
+          <Route path="manpower" element={<ManpowerPage />} />
+          <Route path="missing" element={<MissingPage />} />
+          <Route path="decision-support" element={<DecisionPage />} />
           <Route path="animals/:id" element={<AnimalDetailPage />} />
           <Route path="ownership" element={<OwnershipPage />} />
           {/* Stray livestock was removed from the system (the records stay in the database). */}
