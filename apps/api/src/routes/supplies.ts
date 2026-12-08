@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import {
+  BARANGAYS,
   SUPPLY_MOVEMENT_LABELS,
+  activityPlanSchema,
+  supplyIssueSchema,
+  supplyReturnSchema,
   supplyAdjustSchema,
   supplyItemSchema,
   supplyReceiveSchema,
@@ -9,7 +13,8 @@ import { prisma } from '../db';
 import { displayCode, logActivity, tempCode } from '../lib/activity';
 import { assertNotFuture, dateOnly, ymd } from '../lib/dates';
 import { ah, badRequest, idParam, notFound, parse } from '../lib/http';
-import { manpower, stockSummary, supplyForecast } from '../services/supplies';
+import { itemForService, manpower, stockSummary, supplyForecast } from '../services/supplies';
+import { getSettings } from '../services/settings';
 
 /** Logistics: supplies in stock, deliveries, stock changes, the forecast and manpower. */
 export const suppliesRouter = Router();
@@ -62,6 +67,7 @@ suppliesRouter.get(
         date: ymd(m.date),
         lotNo: m.lot?.lotNo ?? null,
         vaccinationId: m.vaccinationId,
+        issuedTo: m.issuedTo,
         note: m.note,
         by: m.createdBy,
       })),
@@ -265,5 +271,254 @@ suppliesRouter.post(
       req.user?.name,
     );
     res.json({ ok: true });
+  }),
+);
+
+/* ---------------- issuing to an activity, a barangay or a team ---------------- */
+
+/** How much is still out (issued and not returned) for each place the item was issued to. */
+async function outstanding(itemId: number) {
+  const rows = await prisma.supplyMovement.groupBy({
+    by: ['issuedTo', 'activityId'],
+    where: { itemId, type: { in: ['ISSUE', 'UNUSED_BACK'] }, issuedTo: { not: null } },
+    _sum: { quantity: true },
+  });
+  return rows
+    .map((r) => ({ issuedTo: r.issuedTo!, activityId: r.activityId, out: round(-(r._sum.quantity ?? 0)) }))
+    .filter((r) => r.out > 0);
+}
+
+suppliesRouter.get(
+  '/:id/issued',
+  ah(async (req, res) => res.json(await outstanding(idParam(req)))),
+);
+
+/** Release stock from the storeroom (oldest expiry first, expired lots skipped). */
+suppliesRouter.post(
+  '/:id/issue',
+  ah(async (req, res) => {
+    const id = idParam(req);
+    const d = parse(supplyIssueSchema, req.body);
+    assertNotFuture({ date: d.date });
+    const item = await prisma.supplyItem.findUnique({ where: { id } });
+    if (!item || item.archived) throw notFound('Supply');
+    let issuedTo: string;
+    let activityId: number | null = null;
+    if (d.toKind === 'ACTIVITY') {
+      const act = await prisma.vaccinationActivity.findUnique({ where: { id: d.activityId! } });
+      if (!act || act.status === 'CANCELLED')
+        throw badRequest('Validation failed', {
+          fieldErrors: { activityId: ['Choose an activity that is not cancelled'] },
+        });
+      issuedTo = `${act.code}: ${act.title}`.slice(0, 160);
+      activityId = act.id;
+    } else if (d.toKind === 'BARANGAY') {
+      if (!(BARANGAYS as readonly string[]).includes(d.barangay!))
+        throw badRequest('Validation failed', { fieldErrors: { barangay: ['Choose the barangay'] } });
+      issuedTo = `Barangay ${d.barangay}`;
+    } else issuedTo = `Team: ${d.team}`.slice(0, 160);
+    const day = dateOnly(d.date)!;
+    const lots = await prisma.supplyLot.findMany({
+      where: { itemId: id, remaining: { gt: 0 }, OR: [{ expiry: null }, { expiry: { gte: day } }] },
+      orderBy: [{ expiry: { sort: 'asc', nulls: 'last' } }, { receivedAt: 'asc' }, { id: 'asc' }],
+    });
+    const available = round(lots.reduce((a, l) => a + l.remaining, 0));
+    if (d.quantity > available)
+      throw badRequest('Validation failed', {
+        fieldErrors: {
+          quantity: [`Only ${available} ${item.unit} usable in stock (expired lots are not issued)`],
+        },
+      });
+    await prisma.$transaction(async (tx) => {
+      let left = d.quantity;
+      for (const lot of lots) {
+        if (left <= 0) break;
+        const take = round(Math.min(lot.remaining, left));
+        await tx.supplyLot.update({
+          where: { id: lot.id },
+          data: { remaining: round(lot.remaining - take) },
+        });
+        await tx.supplyMovement.create({
+          data: {
+            itemId: id,
+            lotId: lot.id,
+            type: 'ISSUE',
+            quantity: -take,
+            date: day,
+            activityId,
+            issuedTo,
+            note: d.note ?? null,
+            createdBy: req.user?.name,
+          },
+        });
+        left = round(left - take);
+      }
+    });
+    await logActivity(
+      'supply',
+      id,
+      'issued',
+      `${item.code}: ${d.quantity} ${item.unit} issued to ${issuedTo}`,
+      req.user?.name,
+    );
+    res.status(201).json({ ok: true, issuedTo });
+  }),
+);
+
+/** Unused stock brought back: it goes back into the lot it was last issued from. */
+suppliesRouter.post(
+  '/:id/return-issued',
+  ah(async (req, res) => {
+    const id = idParam(req);
+    const d = parse(supplyReturnSchema, req.body);
+    assertNotFuture({ date: d.date });
+    const item = await prisma.supplyItem.findUnique({ where: { id } });
+    if (!item) throw notFound('Supply');
+    const out = (await outstanding(id)).find((r) => r.issuedTo === d.issuedTo);
+    if (!out)
+      throw badRequest('Validation failed', {
+        fieldErrors: { issuedTo: ['Nothing of this item is out there'] },
+      });
+    if (d.quantity > out.out)
+      throw badRequest('Validation failed', {
+        fieldErrors: { quantity: [`Only ${out.out} ${item.unit} was issued there and not returned`] },
+      });
+    const last = await prisma.supplyMovement.findFirst({
+      where: { itemId: id, type: 'ISSUE', issuedTo: d.issuedTo },
+      orderBy: { id: 'desc' },
+    });
+    await prisma.$transaction(async (tx) => {
+      if (last?.lotId) {
+        const lot = await tx.supplyLot.findUniqueOrThrow({ where: { id: last.lotId } });
+        await tx.supplyLot.update({
+          where: { id: lot.id },
+          data: { remaining: round(lot.remaining + d.quantity) },
+        });
+      }
+      await tx.supplyMovement.create({
+        data: {
+          itemId: id,
+          lotId: last?.lotId ?? null,
+          type: 'UNUSED_BACK',
+          quantity: d.quantity,
+          date: dateOnly(d.date)!,
+          activityId: out.activityId,
+          issuedTo: d.issuedTo,
+          note: d.note ?? null,
+          createdBy: req.user?.name,
+        },
+      });
+    });
+    await logActivity(
+      'supply',
+      id,
+      'returned',
+      `${item.code}: ${d.quantity} ${item.unit} returned from ${d.issuedTo}`,
+      req.user?.name,
+    );
+    res.status(201).json({ ok: true });
+  }),
+);
+
+/* ---------------- resources of an activity: planned vs. issued vs. used ---------------- */
+
+async function activityResources(activityId: number) {
+  const act = await prisma.vaccinationActivity.findUnique({
+    where: { id: activityId },
+    include: { signups: true },
+  });
+  if (!act) throw notFound('Activity');
+  const s = await getSettings();
+  const stock = await stockSummary(true);
+  const planSupplies = ((act.planSupplies as { itemId: number; quantity: number }[] | null) ?? []).filter(
+    (p) => stock.some((x) => x.id === p.itemId),
+  );
+  const moves = await prisma.supplyMovement.groupBy({
+    by: ['itemId', 'type'],
+    where: { activityId, type: { in: ['ISSUE', 'UNUSED_BACK'] } },
+    _sum: { quantity: true },
+  });
+  // Used: the heads served at the activity times what each head takes.
+  const records = await prisma.vaccination.findMany({
+    where: {
+      id: { in: act.signups.map((x) => x.vaccinationId).filter((x): x is number => !!x) },
+      voidedAt: null,
+    },
+    select: { serviceType: true, vaccine: true, count: true },
+  });
+  const used = new Map<number, number>();
+  for (const r of records) {
+    const it = await itemForService(prisma, r);
+    if (it) used.set(it.id, round((used.get(it.id) ?? 0) + r.count * it.perHead));
+  }
+  const itemIds = [
+    ...new Set([...planSupplies.map((p) => p.itemId), ...moves.map((m) => m.itemId), ...used.keys()]),
+  ];
+  const expectedHeads = act.signups.filter((x) => x.status !== 'CANCELLED').reduce((a, x) => a + x.heads, 0);
+  const servedHeads = records.reduce((a, r) => a + r.count, 0);
+  return {
+    activityId,
+    status: act.status,
+    expectedHeads,
+    servedHeads,
+    staffNeeded: expectedHeads ? Math.max(1, Math.ceil(expectedHeads / (s.headsPerStaffPerDrive ?? 100))) : 0,
+    staff: (act.planStaff as string[] | null) ?? [],
+    equipment: act.equipment,
+    supplies: itemIds.map((itemId) => {
+      const it = stock.find((x) => x.id === itemId);
+      const sum = (t: string) => moves.find((m) => m.itemId === itemId && m.type === t)?._sum.quantity ?? 0;
+      const issued = round(-sum('ISSUE'));
+      const returned = round(sum('UNUSED_BACK'));
+      const u = used.get(itemId) ?? 0;
+      return {
+        itemId,
+        name: it?.name ?? `Item #${itemId}`,
+        unit: it?.unit ?? '',
+        onHand: it?.onHand ?? 0,
+        planned: planSupplies.find((p) => p.itemId === itemId)?.quantity ?? 0,
+        issued,
+        returned,
+        used: u,
+        // Still with the team: issued, not used and not returned.
+        withTeam: round(Math.max(0, issued - returned - u)),
+      };
+    }),
+  };
+}
+
+suppliesRouter.get(
+  '/activity/:id/resources',
+  ah(async (req, res) => res.json(await activityResources(idParam(req)))),
+);
+
+suppliesRouter.put(
+  '/activity/:id/plan',
+  ah(async (req, res) => {
+    const d = parse(activityPlanSchema, req.body);
+    const act = await prisma.vaccinationActivity.findUnique({ where: { id: idParam(req) } });
+    if (!act) throw notFound('Activity');
+    if (act.status === 'CANCELLED') throw badRequest('This activity was cancelled.');
+    const ids = [...new Set(d.supplies.map((x) => x.itemId))];
+    if (ids.length !== d.supplies.length)
+      throw badRequest('Validation failed', { fieldErrors: { supplies: ['Each supply only once'] } });
+    if (
+      ids.length &&
+      (await prisma.supplyItem.count({ where: { id: { in: ids }, archived: false } })) !== ids.length
+    )
+      throw badRequest('Validation failed', {
+        fieldErrors: { supplies: ['Pick supplies from the Inventory'] },
+      });
+    await prisma.vaccinationActivity.update({
+      where: { id: act.id },
+      data: { planStaff: [...new Set(d.staff)], planSupplies: d.supplies, equipment: d.equipment ?? null },
+    });
+    await logActivity(
+      'activity',
+      act.id,
+      'resources planned',
+      `${d.staff.length} staff, ${d.supplies.length} supplies`,
+      req.user?.name,
+    );
+    res.json(await activityResources(act.id));
   }),
 );

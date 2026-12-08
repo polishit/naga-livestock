@@ -603,6 +603,70 @@ myRouter.post(
   }),
 );
 
+/** Everything the office has on record for the owner, to print or save as PDF. */
+myRouter.get(
+  '/records',
+  ah(async (req, res) => {
+    const ownerId = me(req);
+    const o = await prisma.owner.findUniqueOrThrow({ where: { id: ownerId } });
+    const farms = await prisma.farm.findMany({
+      where: { ownerId, archived: false },
+      include: { groups: { where: { archived: false } } },
+      orderBy: { id: 'asc' },
+    });
+    const animals = await prisma.animal.findMany({
+      where: { status: { in: ['ACTIVE', 'MISSING'] }, group: { farm: { ownerId } } },
+      include: { chip: true, group: { select: { farm: { select: { name: true } } } } },
+      orderBy: { id: 'asc' },
+    });
+    const since = new Date(Date.now() - 3 * 365 * 86400000);
+    const services = await prisma.vaccination.findMany({
+      where: { voidedAt: null, farm: { ownerId }, date: { gte: since } },
+      include: { farm: { select: { name: true } }, animal: { select: { code: true } } },
+      orderBy: [{ date: 'desc' }, { id: 'desc' }],
+      take: 500,
+    });
+    res.json({
+      printedAt: new Date(),
+      owner: {
+        code: o.code,
+        fullName: o.fullName,
+        barangay: o.barangay,
+        contact: o.contact,
+        registeredAt: ymd(o.registeredAt),
+      },
+      farms: farms.map((f) => ({
+        code: f.code,
+        name: f.name,
+        barangay: f.barangay,
+        livestock: f.groups.filter((g) => g.count > 0).map((g) => ({ species: g.species, count: g.count })),
+      })),
+      animals: animals.map((a) => ({
+        code: a.code,
+        earTag: a.earTag,
+        chip: a.chip ? fmtChip(a.chip.number) : null,
+        species: a.species,
+        sex: a.sex,
+        breed: a.breed,
+        status: a.status,
+        farmName: a.group.farm.name,
+      })),
+      services: services.map((v) => ({
+        code: v.code,
+        date: ymd(v.date),
+        type: SERVICE_TYPE_LABELS[v.serviceType as keyof typeof SERVICE_TYPE_LABELS] ?? v.serviceType,
+        product: v.vaccine ?? v.serviceOther,
+        species: v.species,
+        count: v.count,
+        animal: v.animal?.code ?? null,
+        farmName: v.farm.name,
+        nextDate: ymd(v.nextDate),
+        by: v.administeredBy,
+      })),
+    });
+  }),
+);
+
 /* ---------------- my livestock and QR tags ---------------- */
 
 /** Every animal with its own tag on the owner's farms, with the code its QR holds. */

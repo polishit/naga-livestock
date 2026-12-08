@@ -903,6 +903,10 @@ model VaccinationActivity {
   /// SCHEDULED, ONGOING, COMPLETED, CANCELLED
   status       String           @default("SCHEDULED") @db.VarChar(20)
   cancelReason String?          @db.VarChar(300)
+  /// Resources planned: staff names, supplies [{itemId, quantity}], equipment
+  planStaff    Json?
+  planSupplies Json?
+  equipment    String?          @db.VarChar(500)
   createdBy    String?          @db.VarChar(120)
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
@@ -1130,6 +1134,9 @@ model SupplyMovement {
   quantity      Float
   date          DateTime    @db.Date
   vaccinationId Int?
+  /// ISSUE / RETURN_ISSUED: the activity it was issued to, and where it went (shown in reports)
+  activityId    Int?
+  issuedTo      String?     @db.VarChar(160)
   note          String?     @db.VarChar(300)
   createdBy     String?     @db.VarChar(120)
   createdAt     DateTime    @default(now())
@@ -1138,6 +1145,7 @@ model SupplyMovement {
 
   @@index([itemId])
   @@index([vaccinationId])
+  @@index([activityId])
 }
 
 /// An owner's animal that went missing (reported in the owner app or at the office), until it is found.

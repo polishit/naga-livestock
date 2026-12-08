@@ -41,9 +41,17 @@ export async function useForService(
   tx: Tx,
   v: { id: number; code: string; serviceType: string; vaccine: string | null; count: number; date: Date },
   by?: string | null,
+  activityId?: number,
 ) {
   const item = await itemForService(tx, v);
   if (!item) return null;
+  // At an activity the team was issued this supply: it already left the storeroom, so the
+  // storeroom stock is not taken again (unused stock is returned after the activity).
+  if (
+    activityId &&
+    (await tx.supplyMovement.count({ where: { activityId, itemId: item.id, type: 'ISSUE' } }))
+  )
+    return null;
   const need = round(v.count * item.perHead);
   if (need <= 0) return null;
   const day = ymd(v.date)!;
@@ -186,7 +194,7 @@ export async function supplyForecast() {
   const [uses, due, activities, requests, groups] = await Promise.all([
     prisma.supplyMovement.groupBy({
       by: ['itemId'],
-      where: { type: { in: ['USE', 'RETURN'] }, date: { gte: since } },
+      where: { type: { in: ['USE', 'RETURN', 'ISSUE', 'UNUSED_BACK'] }, date: { gte: since } },
       _sum: { quantity: true },
     }),
     prisma.vaccination.findMany({

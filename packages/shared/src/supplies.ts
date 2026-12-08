@@ -44,6 +44,8 @@ export const SUPPLY_MOVEMENT_LABELS: Record<string, string> = {
   EXPIRED: 'Expired, thrown away',
   DAMAGED: 'Damaged or spoiled',
   COUNT: 'Stock count correction',
+  ISSUE: 'Issued (released from the storeroom)',
+  UNUSED_BACK: 'Returned unused',
 };
 
 const positive = (msg: string) =>
@@ -88,6 +90,69 @@ export const supplyAdjustSchema = z
   .refine((d) => d.type === 'COUNT' || d.quantity > 0, { path: ['quantity'], message: 'Enter the quantity' })
   .refine((d) => d.type !== 'COUNT' || d.lotId, { path: ['lotId'], message: 'Choose the lot you counted' });
 export type SupplyAdjustInput = z.infer<typeof supplyAdjustSchema>;
+
+/* ---------------- issuing supplies to an activity, a barangay or a team ---------------- */
+
+export const ISSUE_TO = ['ACTIVITY', 'BARANGAY', 'TEAM'] as const;
+export type IssueTo = (typeof ISSUE_TO)[number];
+export const ISSUE_TO_LABELS: Record<IssueTo, string> = {
+  ACTIVITY: 'A vaccination or deworming activity',
+  BARANGAY: 'A barangay (e.g. barangay health worker)',
+  TEAM: 'A field team or staff member',
+};
+const optId = z.preprocess(
+  (v) => (v === '' || v == null ? undefined : Number(v)),
+  z.number().int().positive().optional(),
+);
+
+/** Release stock from the storeroom (oldest expiry first) to an activity, a barangay or a team. */
+export const supplyIssueSchema = z
+  .object({
+    quantity: positive('Enter the quantity'),
+    date: reqPastDate(),
+    toKind: z.enum(ISSUE_TO, { errorMap: () => ({ message: 'Choose who receives it' }) }),
+    activityId: optId,
+    barangay: optText(60),
+    team: optText(120),
+    note: optText(300),
+  })
+  .refine((d) => d.toKind !== 'ACTIVITY' || !!d.activityId, {
+    path: ['activityId'],
+    message: 'Choose the activity',
+  })
+  .refine((d) => d.toKind !== 'BARANGAY' || !!d.barangay, {
+    path: ['barangay'],
+    message: 'Choose the barangay',
+  })
+  .refine((d) => d.toKind !== 'TEAM' || !!d.team, {
+    path: ['team'],
+    message: 'Enter the team or staff name',
+  });
+export type SupplyIssueInput = z.infer<typeof supplyIssueSchema>;
+
+/** Unused stock brought back from where it was issued. */
+export const supplyReturnSchema = z.object({
+  issuedTo: reqText(160, 'Choose where it was issued'),
+  quantity: positive('Enter the quantity'),
+  date: reqPastDate(),
+  note: optText(300),
+});
+
+/** The resources planned for an activity: staff, supplies and equipment. */
+export const activityPlanSchema = z.object({
+  staff: z.array(z.string().trim().min(1).max(120)).max(30, 'At most 30 staff').default([]),
+  supplies: z
+    .array(
+      z.object({
+        itemId: z.coerce.number().int().positive('Choose the supply'),
+        quantity: positive('Enter the quantity'),
+      }),
+    )
+    .max(20)
+    .default([]),
+  equipment: optText(500),
+});
+export type ActivityPlanInput = z.infer<typeof activityPlanSchema>;
 
 /* ---------------- Missing and found livestock ---------------- */
 

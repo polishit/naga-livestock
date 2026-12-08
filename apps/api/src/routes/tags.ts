@@ -210,7 +210,26 @@ tagsRouter.get(
     const batch = qstr(req.query.batch);
     const farmId = Number(req.query.farmId) || 0;
     const ownerId = Number(req.query.ownerId) || 0;
-    const labels: { kind: 'tag' | 'animal' | 'owner'; code: string; title: string; lines: string[] }[] = [];
+    const supplyIds = list('supplyIds');
+    const labels: {
+      kind: 'tag' | 'animal' | 'owner' | 'supply';
+      code: string;
+      title: string;
+      lines: string[];
+    }[] = [];
+    if (supplyIds.length) {
+      const items = await prisma.supplyItem.findMany({
+        where: { id: { in: supplyIds } },
+        orderBy: { code: 'asc' },
+      });
+      for (const it of items)
+        labels.push({
+          kind: 'supply',
+          code: it.code,
+          title: it.name,
+          lines: [`Counted in ${it.unit}`, 'Scan to receive or issue'],
+        });
+    }
 
     if (tagIds.length || batch) {
       const tags = await prisma.qrTag.findMany({

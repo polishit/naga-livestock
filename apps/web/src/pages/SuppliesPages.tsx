@@ -8,9 +8,12 @@ import {
   Plus,
   TrendingUp,
   Users,
+  Printer,
+  Send,
+  Undo2,
 } from 'lucide-react';
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -30,12 +33,17 @@ import {
   supplyReceiveSchema,
   type ServiceType,
   type SupplyCategory,
+  BARANGAYS,
+  ISSUE_TO,
+  ISSUE_TO_LABELS,
+  supplyIssueSchema,
+  supplyReturnSchema,
 } from '@livestock/shared';
 import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useApi, useResetOnOpen, useSave } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
-import { FormChoice } from '@/components/ChoiceInput';
+import { FormChoice, useStaffNames } from '@/components/ChoiceInput';
 import { DataTable } from '@/components/DataTable';
 import { err, useZodForm } from '@/components/forms';
 import { ErrorBox, Loading, PageHeader, StatCard } from '@/components/page';
@@ -52,6 +60,7 @@ import {
   type Tone,
 } from '@/components/ui';
 import { productsFor } from '@/dialogs/services';
+import { openPrint } from '@/components/Qr';
 
 interface StockRow {
   id: number;
@@ -89,6 +98,7 @@ interface StockDetail extends StockRow {
     quantity: number;
     date: string;
     lotNo: string | null;
+    issuedTo?: string | null;
     note: string | null;
     by: string | null;
   }[];
@@ -104,7 +114,18 @@ const qty = (n: number, unit: string) => `${fmtNumber(Math.round(n * 100) / 100)
 export function InventoryPage() {
   const { canEdit } = useAuth();
   const [adding, setAdding] = useState(false);
-  const [openId, setOpenId] = useState<number | null>(null);
+  // ?item=ID opens an item (from scanning its QR label); &do=receive|issue opens that step.
+  const [params, setParams] = useSearchParams();
+  const [openId, setOpenIdState] = useState<number | null>(Number(params.get('item')) || null);
+  const startWith = (params.get('do') as 'receive' | 'issue' | null) ?? null;
+  const itemParam = Number(params.get('item')) || null;
+  useEffect(() => {
+    if (itemParam) setOpenIdState(itemParam);
+  }, [itemParam, startWith]);
+  const setOpenId = (id: number | null) => {
+    setOpenIdState(id);
+    if (!id && params.get('item')) setParams({}, { replace: true });
+  };
   const [filter, setFilter] = useState<'' | 'LOW' | 'EXPIRING'>('');
   const { data, isLoading, error } = useApi<StockRow[]>('/api/supplies');
   const rows = (data ?? []).filter((r) =>
@@ -122,11 +143,21 @@ export function InventoryPage() {
         title="Inventory"
         subtitle="Supplies in stock. Stock goes down by itself when a service is recorded with the product, oldest expiry first."
         actions={
-          canEdit && (
-            <Button onClick={() => setAdding(true)}>
-              <Plus /> Add Item
-            </Button>
-          )
+          <>
+            {!!data?.length && (
+              <Button
+                variant="outline"
+                onClick={() => openPrint({ supplyIds: data.filter((r) => !r.archived).map((r) => r.id) })}
+              >
+                <Printer /> Print QR Labels
+              </Button>
+            )}
+            {canEdit && (
+              <Button onClick={() => setAdding(true)}>
+                <Plus /> Add Item
+              </Button>
+            )}
+          </>
         }
       />
       <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
@@ -228,7 +259,7 @@ export function InventoryPage() {
         </Card>
       )}
       <ItemDialog open={adding} onOpenChange={setAdding} />
-      <ItemDetailDialog id={openId} onClose={() => setOpenId(null)} />
+      <ItemDetailDialog id={openId} onClose={() => setOpenId(null)} startWith={startWith} />
     </div>
   );
 }
@@ -338,11 +369,32 @@ function ItemDialog({
   );
 }
 
-function ItemDetailDialog({ id, onClose }: { id: number | null; onClose: () => void }) {
+function ItemDetailDialog({
+  id,
+  onClose,
+  startWith,
+}: {
+  id: number | null;
+  onClose: () => void;
+  startWith?: 'receive' | 'issue' | null;
+}) {
   const { canEdit } = useAuth();
   const qc = useQueryClient();
   const { data } = useApi<StockDetail>(id ? `/api/supplies/${id}` : null);
-  const [dlg, setDlg] = useState<null | 'receive' | 'adjust' | 'edit'>(null);
+  const issued = useApi<{ issuedTo: string; activityId: number | null; out: number }[]>(
+    id ? `/api/supplies/${id}/issued` : null,
+  );
+  const [dlg, setDlg] = useState<null | 'receive' | 'adjust' | 'edit' | 'issue' | 'return'>(null);
+  const started = useRef(false);
+  useEffect(() => {
+    started.current = false;
+  }, [id, startWith]);
+  useEffect(() => {
+    if (data && startWith && canEdit && !started.current) {
+      started.current = true;
+      setDlg(startWith);
+    }
+  }, [data, startWith, canEdit]);
   const archive = async () => {
     if (!data || !confirm(`${data.archived ? 'Bring back' : 'Archive'} ${data.name}? Its history is kept.`))
       return;
@@ -391,12 +443,41 @@ function ItemDetailDialog({ id, onClose }: { id: number | null; onClose: () => v
                 >
                   <PackageMinus /> Expired, Damaged or Count
                 </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setDlg('issue')}
+                  disabled={data.onHand <= 0}
+                >
+                  <Send /> Issue
+                </Button>
+                {!!issued.data?.length && (
+                  <Button size="sm" variant="outline" onClick={() => setDlg('return')}>
+                    <Undo2 /> Return Unused
+                  </Button>
+                )}
                 <Button size="sm" variant="outline" onClick={() => setDlg('edit')}>
                   <Pencil /> Edit
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => openPrint({ supplyIds: data.id })}>
+                  <Printer /> QR Label
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => void archive()}>
                   {data.archived ? 'Bring Back' : 'Archive'}
                 </Button>
+              </div>
+            )}
+            {!!issued.data?.length && (
+              <div>
+                <p className="mb-1 text-[13px] font-semibold text-slate-600">Issued and Not Yet Returned</p>
+                <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-[13.5px]">
+                  {issued.data.map((r) => (
+                    <li key={r.issuedTo} className="flex justify-between gap-2 px-3 py-2">
+                      <span>{r.issuedTo}</span>
+                      <b>{qty(r.out, data.unit)}</b>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
             <div>
@@ -431,6 +512,7 @@ function ItemDetailDialog({ id, onClose }: { id: number | null; onClose: () => v
                   <li key={m.id} className="flex flex-wrap justify-between gap-2 px-3 py-2">
                     <span>
                       {fmtDate(m.date)} · {m.typeLabel}
+                      {m.issuedTo ? <span className="font-medium"> · {m.issuedTo}</span> : null}
                       {m.note ? <span className="text-slate-500"> · {m.note}</span> : null}
                     </span>
                     <b className={m.quantity < 0 ? 'text-red-700' : 'text-emerald-700'}>
@@ -458,6 +540,13 @@ function ItemDetailDialog({ id, onClose }: { id: number | null; onClose: () => v
             item={data}
           />
           <ItemDialog open={dlg === 'edit'} onOpenChange={(o) => setDlg(o ? 'edit' : null)} item={data} />
+          <IssueDialog open={dlg === 'issue'} onOpenChange={(o) => setDlg(o ? 'issue' : null)} item={data} />
+          <ReturnDialog
+            open={dlg === 'return'}
+            onOpenChange={(o) => setDlg(o ? 'return' : null)}
+            item={data}
+            places={issued.data ?? []}
+          />
         </>
       )}
     </>
@@ -610,6 +699,193 @@ function AdjustDialog({
         <Field label="Date *" error={err(e, 'date')}>
           <Input type="date" min={MIN_DATE} max={isoDate()} {...form.register('date')} />
         </Field>
+        <Field label="Note" error={err(e, 'note')}>
+          <Input {...form.register('note')} />
+        </Field>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Release stock to an activity, a barangay or a team (oldest expiry first). */
+function IssueDialog({
+  open,
+  onOpenChange,
+  item,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  item: StockDetail;
+}) {
+  const acts = useApi<
+    { id: number; code: string; title: string; date: string; status: string; barangay: string }[]
+  >(open ? '/api/activities' : null);
+  const staff = useStaffNames();
+  const form = useZodForm(supplyIssueSchema, {});
+  useResetOnOpen(open, form, {
+    quantity: '',
+    date: isoDate(),
+    toKind: '',
+    activityId: '',
+    barangay: '',
+    team: '',
+    note: '',
+  } as any);
+  const save = useSave<any>('POST', `/api/supplies/${item.id}/issue`, {
+    success: 'Stock issued.',
+    form,
+    offline: false,
+    onDone: () => onOpenChange(false),
+  });
+  const e = form.formState.errors;
+  const kind = form.watch('toKind');
+  const open_ = (acts.data ?? []).filter((a) => a.status !== 'CANCELLED' && a.status !== 'COMPLETED');
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Issue · ${item.name}`}
+      size="sm"
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button form="issue-stock" type="submit" loading={save.isPending}>
+            Issue
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="issue-stock"
+        noValidate
+        className="space-y-3"
+        onSubmit={form.handleSubmit((v) => save.mutate(v))}
+      >
+        <p className="text-[14px] text-slate-600">
+          {qty(item.onHand, item.unit)} in the storeroom. Stock with the earliest expiry goes out first.
+        </p>
+        <Field label="Issued To *" error={err(e, 'toKind')}>
+          <Select {...form.register('toKind')}>
+            <option value="">Select…</option>
+            {ISSUE_TO.map((k) => (
+              <option key={k} value={k}>
+                {ISSUE_TO_LABELS[k]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {kind === 'ACTIVITY' && (
+          <Field label="Activity *" error={err(e, 'activityId')}>
+            <Select {...form.register('activityId')}>
+              <option value="">Select…</option>
+              {open_.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.code} · {a.title} · {fmtDate(a.date)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        {kind === 'BARANGAY' && (
+          <Field label="Barangay *" error={err(e, 'barangay')}>
+            <Select {...form.register('barangay')}>
+              <option value="">Select…</option>
+              {BARANGAYS.map((b) => (
+                <option key={b}>{b}</option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        {kind === 'TEAM' && (
+          <Field label="Team or Staff *" error={err(e, 'team')}>
+            <FormChoice form={form} name="team" options={staff} placeholder="Select staff…" />
+          </Field>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={`Quantity (${item.unit}) *`} error={err(e, 'quantity')}>
+            <Input type="number" step="any" min={0} {...form.register('quantity')} />
+          </Field>
+          <Field label="Date *" error={err(e, 'date')}>
+            <Input type="date" min={MIN_DATE} max={isoDate()} {...form.register('date')} />
+          </Field>
+        </div>
+        <Field label="Note" error={err(e, 'note')}>
+          <Input {...form.register('note')} />
+        </Field>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Unused stock brought back from where it was issued. */
+function ReturnDialog({
+  open,
+  onOpenChange,
+  item,
+  places,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  item: StockDetail;
+  places: { issuedTo: string; out: number }[];
+}) {
+  const form = useZodForm(supplyReturnSchema, {});
+  useResetOnOpen(open, form, {
+    issuedTo: places.length === 1 ? places[0].issuedTo : '',
+    quantity: '',
+    date: isoDate(),
+    note: '',
+  } as any);
+  const save = useSave<any>('POST', `/api/supplies/${item.id}/return-issued`, {
+    success: 'Returned to the storeroom.',
+    form,
+    offline: false,
+    onDone: () => onOpenChange(false),
+  });
+  const e = form.formState.errors;
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Return Unused · ${item.name}`}
+      size="sm"
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button form="return-stock" type="submit" loading={save.isPending}>
+            Return
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="return-stock"
+        noValidate
+        className="space-y-3"
+        onSubmit={form.handleSubmit((v) => save.mutate(v))}
+      >
+        <Field label="Returned From *" error={err(e, 'issuedTo')}>
+          <Select {...form.register('issuedTo')}>
+            <option value="">Select…</option>
+            {places.map((p) => (
+              <option key={p.issuedTo} value={p.issuedTo}>
+                {p.issuedTo} ({qty(p.out, item.unit)} out)
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={`Quantity (${item.unit}) *`} error={err(e, 'quantity')}>
+            <Input type="number" step="any" min={0} {...form.register('quantity')} />
+          </Field>
+          <Field label="Date *" error={err(e, 'date')}>
+            <Input type="date" min={MIN_DATE} max={isoDate()} {...form.register('date')} />
+          </Field>
+        </div>
         <Field label="Note" error={err(e, 'note')}>
           <Input {...form.register('note')} />
         </Field>

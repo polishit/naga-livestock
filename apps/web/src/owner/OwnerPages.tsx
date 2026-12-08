@@ -2,6 +2,7 @@ import {
   Bell,
   Building2,
   Phone,
+  FileDown,
   QrCode,
   CalendarDays,
   FileText,
@@ -1028,6 +1029,12 @@ function MoreMenuScreen() {
             sub="Confirmed cases and monitoring areas"
           />
         </div>
+        <RowLink
+          to="/my-records"
+          icon={<FileDown className="h-5 w-5" />}
+          title="Download My Records"
+          sub="Farms, tagged animals and services, to print or save as PDF"
+        />
         <RowLink
           to="/app/livestock"
           icon={<QrCode className="h-5 w-5" />}

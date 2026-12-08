@@ -517,3 +517,16 @@ test('the owner requests a service from the catalog; it goes through every step'
   await expect(own.getByText('Cancelled').first()).toBeVisible();
   await ctx.close();
 });
+
+test('the owner downloads their records to print or save as PDF', async ({ browser }) => {
+  const { ctx, page: own } = await phone(browser);
+  await ownerLogin(own);
+  await own.goto('/app/more');
+  await own.getByRole('link', { name: /Download My Records/ }).click();
+  await expect(own.getByRole('heading', { name: 'Livestock Owner Record' })).toBeVisible();
+  await expect(own.getByText('Belen Piggery').first()).toBeVisible();
+  await expect(own.getByRole('heading', { name: /Services Received/ })).toBeVisible();
+  await expect(own.getByRole('button', { name: 'Print or Save as PDF' })).toBeVisible();
+  await shot(own, 'owner-records');
+  await ctx.close();
+});

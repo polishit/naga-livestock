@@ -6,7 +6,7 @@ import { Button } from '@/components/ui';
 import { QrImage } from '@/components/Qr';
 
 interface Label {
-  kind: 'tag' | 'animal' | 'owner';
+  kind: 'tag' | 'animal' | 'owner' | 'supply';
   code: string;
   title: string;
   lines: string[];
@@ -19,7 +19,7 @@ interface Label {
 export function PrintPage() {
   const [params] = useSearchParams();
   const q = new URLSearchParams();
-  for (const k of ['tagIds', 'batch', 'animalIds', 'farmId', 'ownerId']) {
+  for (const k of ['tagIds', 'batch', 'animalIds', 'farmId', 'ownerId', 'supplyIds']) {
     const v = params.get(k);
     if (v) q.set(k, v);
   }
@@ -29,7 +29,7 @@ export function PrintPage() {
     <div className="min-h-screen bg-slate-100 print:bg-white">
       <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-3 print:hidden">
         <div>
-          <p className="text-[16px] font-semibold">Print QR {card ? 'Card' : 'Tags'}</p>
+          <p className="text-[16px] font-semibold">Print QR {card ? 'Card' : 'Labels'}</p>
           <p className="text-[13px] text-slate-500">
             {isLoading ? 'Loading…' : `${data?.length ?? 0} label${data?.length === 1 ? '' : 's'}`} · Use
             waterproof sticker paper or laminate the tags. Choose “Save as PDF” to keep a copy.
@@ -87,9 +87,9 @@ export function PrintPage() {
               >
                 <QrImage code={l.code} size={118} />
                 <p className="mt-1 font-mono text-[13px] font-bold text-slate-900">
-                  {l.kind === 'animal' ? l.code : l.title}
+                  {l.kind === 'animal' || l.kind === 'supply' ? l.code : l.title}
                 </p>
-                {l.kind === 'animal' && l.code !== l.title && (
+                {(l.kind === 'supply' || (l.kind === 'animal' && l.code !== l.title)) && (
                   <p className="text-[10.5px] font-semibold text-slate-700">{l.title}</p>
                 )}
                 {l.lines.map((x) => (

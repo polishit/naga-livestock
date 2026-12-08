@@ -4169,16 +4169,14 @@ describe('Monitoring: scan log, checkpoint alerts, unaccounted animals, field au
     expect(s2.body.alerts.map((a: { kind: string }) => a.kind)).toContain('QUARANTINE');
     await prisma.monitoringZone.update({ where: { id: z.id }, data: { status: 'LIFTED' } });
     // Reported missing, then scanned at the abattoir: red alert, logged, owner told.
-    await admin
-      .post('/api/missing')
-      .send({
-        ownerId: o.body.id,
-        farmId: f.body.id,
-        animalId: pig2.body.id,
-        species: 'Pig',
-        lastSeenAt: '2026-12-01',
-        lastSeenPlace: 'Farm',
-      });
+    await admin.post('/api/missing').send({
+      ownerId: o.body.id,
+      farmId: f.body.id,
+      animalId: pig2.body.id,
+      species: 'Pig',
+      lastSeenAt: '2026-12-01',
+      lastSeenPlace: 'Farm',
+    });
     const bcrypt = (await import('bcryptjs')).default;
     await prisma.user.create({
       data: {
@@ -4246,17 +4244,15 @@ describe('Monitoring: scan log, checkpoint alerts, unaccounted animals, field au
     ).toBe(true);
     // Scanned: seen today. Served: seen today.
     await admin.get(`/api/chips/scan?q=${cow.body.code}`);
-    const sv = await admin
-      .post('/api/vaccinations')
-      .send({
-        farmId: f.body.id,
-        target: 'ANIMAL',
-        animalId: cow2.body.id,
-        count: 1,
-        serviceType: 'DEWORMING',
-        vaccine: 'Albendazole',
-        date: new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10),
-      });
+    const sv = await admin.post('/api/vaccinations').send({
+      farmId: f.body.id,
+      target: 'ANIMAL',
+      animalId: cow2.body.id,
+      count: 1,
+      serviceType: 'DEWORMING',
+      vaccine: 'Albendazole',
+      date: new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10),
+    });
     expect(sv.body).toMatchObject({ id: expect.any(Number) });
     list = (await admin.get('/api/monitoring/unaccounted')).body;
     expect(list.animals.some((a: { id: number }) => a.id === cow.body.id || a.id === cow2.body.id)).toBe(
@@ -4335,5 +4331,173 @@ describe('Monitoring: scan log, checkpoint alerts, unaccounted animals, field au
       400,
     );
     expect((await admin.post(`/api/monitoring/audits/${id}/finish`).send({})).status).toBe(400);
+  });
+});
+
+describe('Supplies: QR labels, issuing to activities, planned vs used; owner records', () => {
+  it('issues supplies to an activity, counts what was used, and takes back the rest', async () => {
+    const today = isoDate();
+    const item = await admin.post('/api/supplies').send({
+      name: 'Fenbendazole drench (activity test)',
+      category: 'DEWORMER',
+      unit: 'ml',
+      perHead: 2,
+      serviceType: 'DEWORMING',
+      productName: 'Fenbendazole',
+      reorderLevel: 10,
+    });
+    expect(item.status).toBe(201);
+    await admin.post(`/api/supplies/${item.body.id}/receive`).send({ quantity: 100, receivedAt: today });
+    // Its QR label scans to the item.
+    const sc = await admin.get(
+      `/api/chips/scan?q=${encodeURIComponent(`https://x.example/s/${item.body.code}`)}`,
+    );
+    expect(sc.body).toMatchObject({ found: 'supply', supply: { id: item.body.id, onHand: 100, unit: 'ml' } });
+    expect((await admin.get(`/api/tags/labels?supplyIds=${item.body.id}`)).body[0]).toMatchObject({
+      kind: 'supply',
+      code: item.body.code,
+    });
+
+    const o = await admin.post('/api/owners').send({ fullName: 'Drive Owner', barangay: 'Pacol' });
+    const f = await admin
+      .post('/api/farms')
+      .send({ ownerId: o.body.id, name: 'Drive Farm', type: 'backyard', barangay: 'Pacol' });
+    await admin.post('/api/population/groups').send({ farmId: f.body.id, species: 'Goat', count: 10 });
+    const act = await admin.post('/api/activities').send({
+      kind: 'DEWORMING',
+      title: 'Goat deworming drive',
+      vaccine: 'Fenbendazole',
+      species: 'Goat',
+      barangay: 'Pacol',
+      date: today,
+    });
+    expect(act.status).toBe(201);
+    // The owner signed up 5 goats (in the app).
+    const su = {
+      body: await prisma.activitySignup.create({
+        data: { activityId: act.body.id, ownerId: o.body.id, farmId: f.body.id, species: 'Goat', heads: 5 },
+      }),
+    };
+
+    // Plan: staff, supplies, equipment.
+    const badPlan = await admin.put(`/api/supplies/activity/${act.body.id}/plan`).send({
+      supplies: [
+        { itemId: item.body.id, quantity: 1 },
+        { itemId: item.body.id, quantity: 2 },
+      ],
+    });
+    expect(badPlan.body.fieldErrors.supplies[0]).toMatch(/only once/);
+    const plan = await admin.put(`/api/supplies/activity/${act.body.id}/plan`).send({
+      staff: ['Dr. Liza Admin', 'Ramon Tech'],
+      supplies: [{ itemId: item.body.id, quantity: 20 }],
+      equipment: '1 drench gun',
+    });
+    expect(plan.status).toBe(200);
+    expect(plan.body).toMatchObject({
+      expectedHeads: 5,
+      staffNeeded: 1,
+      staff: ['Dr. Liza Admin', 'Ramon Tech'],
+      equipment: '1 drench gun',
+    });
+
+    // Issue: checked, then released from the storeroom.
+    const iss = (body: object) => admin.post(`/api/supplies/${item.body.id}/issue`).send(body);
+    expect(
+      (await iss({ quantity: 5, date: today, toKind: 'ACTIVITY' })).body.fieldErrors.activityId,
+    ).toBeTruthy();
+    expect(
+      (await iss({ quantity: 500, date: today, toKind: 'ACTIVITY', activityId: act.body.id })).body
+        .fieldErrors.quantity[0],
+    ).toMatch(/Only 100 ml/);
+    expect(
+      (await iss({ quantity: 5, date: today, toKind: 'BARANGAY', barangay: 'Nowhere' })).body.fieldErrors
+        .barangay,
+    ).toBeTruthy();
+    expect(
+      (await iss({ quantity: 15, date: today, toKind: 'ACTIVITY', activityId: act.body.id })).status,
+    ).toBe(201);
+    expect((await iss({ quantity: 5, date: today, toKind: 'TEAM', team: 'Ramon Tech' })).status).toBe(201);
+    const onHand = async () => (await admin.get(`/api/supplies/${item.body.id}`)).body.onHand;
+    expect(await onHand()).toBe(80);
+
+    // Attendance: the goats are dewormed; the storeroom is not charged again (already issued).
+    expect(
+      (await admin.post(`/api/activities/signups/${su.body.id}/status`).send({ status: 'ATTENDED' })).status,
+    ).toBe(200);
+    expect(await onHand()).toBe(80);
+    let r = (await admin.get(`/api/supplies/activity/${act.body.id}/resources`)).body;
+    expect(r.servedHeads).toBe(5);
+    expect(r.supplies[0]).toMatchObject({ planned: 20, issued: 15, used: 10, returned: 0, withTeam: 5 });
+
+    // The unused 5 ml come back; nothing more can be returned.
+    const out = (await admin.get(`/api/supplies/${item.body.id}/issued`)).body as {
+      issuedTo: string;
+      out: number;
+    }[];
+    const toAct = out.find((x) => x.issuedTo.startsWith(act.body.code))!;
+    expect(toAct.out).toBe(15);
+    const ret = (body: object) => admin.post(`/api/supplies/${item.body.id}/return-issued`).send(body);
+    expect(
+      (await ret({ issuedTo: toAct.issuedTo, quantity: 20, date: today })).body.fieldErrors.quantity[0],
+    ).toMatch(/Only 15 ml/);
+    expect((await ret({ issuedTo: toAct.issuedTo, quantity: 5, date: today })).status).toBe(201);
+    expect(await onHand()).toBe(85);
+    r = (await admin.get(`/api/supplies/activity/${act.body.id}/resources`)).body;
+    expect(r.supplies[0]).toMatchObject({ returned: 5, withTeam: 0 });
+    // The stock history names where it went.
+    const mv = (await admin.get(`/api/supplies/${item.body.id}`)).body.movements.map(
+      (m: { type: string; issuedTo: string | null }) => `${m.type}:${m.issuedTo ?? ''}`,
+    );
+    expect(mv).toEqual(expect.arrayContaining(['ISSUE:Team: Ramon Tech', `UNUSED_BACK:${toAct.issuedTo}`]));
+  });
+
+  it("the owner downloads their records; another owner's are not included", async () => {
+    const o = await admin
+      .post('/api/owners')
+      .send({ fullName: 'Records Owner', barangay: 'Pacol', contact: '09170001234' });
+    const f = await admin
+      .post('/api/farms')
+      .send({ ownerId: o.body.id, name: 'Records Farm', type: 'backyard', barangay: 'Pacol' });
+    const g = await admin
+      .post('/api/population/groups')
+      .send({ farmId: f.body.id, species: 'Cattle', count: 3 });
+    const cow = await admin.post('/api/animals').send({ groupId: g.body.id, sex: 'Female', earTag: 'REC-1' });
+    await admin
+      .post('/api/vaccinations')
+      .send({
+        farmId: f.body.id,
+        target: 'GROUP',
+        groupId: g.body.id,
+        count: 3,
+        serviceType: 'DEWORMING',
+        vaccine: 'Albendazole',
+        date: isoDate(),
+      });
+    const bcrypt = (await import('bcryptjs')).default;
+    await prisma.user.create({
+      data: {
+        name: 'Records Owner',
+        email: 'records@owner.local',
+        role: 'OWNER',
+        ownerId: o.body.id,
+        passwordHash: await bcrypt.hash('Owner#2026x', 10),
+        mustChangePassword: false,
+      },
+    });
+    const owner = request.agent(app);
+    await owner.post('/api/auth/login').send({ email: 'records@owner.local', password: 'Owner#2026x' });
+    const rec = (await owner.get('/api/my/records')).body;
+    expect(rec.owner).toMatchObject({ fullName: 'Records Owner', code: o.body.code });
+    expect(rec.farms).toEqual([
+      expect.objectContaining({ name: 'Records Farm', livestock: [{ species: 'Cattle', count: 3 }] }),
+    ]);
+    expect(rec.animals).toEqual([expect.objectContaining({ code: cow.body.code, earTag: 'REC-1' })]);
+    expect(rec.services[0]).toMatchObject({
+      type: 'Deworming',
+      product: 'Albendazole',
+      count: 3,
+      farmName: 'Records Farm',
+    });
+    expect((await admin.get('/api/my/records')).status).toBe(403);
   });
 });

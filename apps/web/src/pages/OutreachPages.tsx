@@ -1,3 +1,4 @@
+import { ActivityResources } from '@/components/ActivityResources';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   CalendarDays,
@@ -571,6 +572,7 @@ export function ActivitiesPage() {
                   </div>
                 )}
               </div>
+              <ActivityResources activityId={a.id} canEdit={canEdit} />
               {(a.signups ?? []).length === 0 && <EmptyState>No owner has signed up yet.</EmptyState>}
               {(a.signups ?? []).map((s) => (
                 <div

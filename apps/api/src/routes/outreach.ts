@@ -506,7 +506,7 @@ activitiesRouter.post(
         where: { id: s.id },
         data: { status: 'ATTENDED', vaccinationId: v.id },
       });
-      await useForService(tx, v, by);
+      await useForService(tx, v, by, s.activity.id);
       await logActivity(
         'farm',
         s.farmId,

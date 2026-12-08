@@ -18,6 +18,7 @@ import {
   type ChipStatus,
 } from '@livestock/shared';
 import { logScan, scanAlerts } from '../services/monitoring';
+import { stockSummary } from '../services/supplies';
 import { prisma, type Prisma } from '../db';
 import { logActivity } from '../lib/activity';
 import { assertNotFuture, dateOnly, ymd } from '../lib/dates';
@@ -358,6 +359,27 @@ export async function scanLookupAll(input: string) {
         farms: owner.farms.map((f) => ({ id: f.id, code: f.code, name: f.name, barangay: f.barangay })),
       },
     };
+  // A supply label (SUP-0001): open it in the Inventory to receive or issue stock.
+  if (/^SUP-\d+$/.test(up)) {
+    const item = await prisma.supplyItem.findUnique({ where: { code: up } });
+    if (item) {
+      const st = (await stockSummary(true)).find((x) => x.id === item.id);
+      return {
+        found: 'supply',
+        number: null,
+        animal: null,
+        supply: {
+          id: item.id,
+          code: item.code,
+          name: item.name,
+          unit: item.unit,
+          onHand: st?.onHand ?? 0,
+          status: st?.status ?? null,
+          archived: item.archived,
+        },
+      };
+    }
+  }
   if (isQrTagCode(up)) {
     const tag = await prisma.qrTag.findUnique({ where: { code: up } });
     if (!tag)

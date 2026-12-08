@@ -26,6 +26,7 @@ const AuditPage = lazy(() => import('@/pages/ChecksPage').then((m) => ({ default
 const CatalogPage = lazy(() => import('@/pages/CatalogPage').then((m) => ({ default: m.CatalogPage })));
 const QrTagsPage = lazy(() => import('@/pages/QrTagsPage').then((m) => ({ default: m.QrTagsPage })));
 const ScanPage = lazy(() => import('@/pages/QrTagsPage').then((m) => ({ default: m.ScanPage })));
+const RecordsPage = lazy(() => import('@/owner/RecordsPage').then((m) => ({ default: m.RecordsPage })));
 const PrintPage = lazy(() => import('@/pages/PrintPage').then((m) => ({ default: m.PrintPage })));
 const AnimalDetailPage = lazy(() =>
   import('@/pages/AnimalsPages').then((m) => ({ default: m.AnimalDetailPage })),
@@ -138,6 +139,14 @@ export default function App() {
         <Route path="/public" element={<PublicPage />} />
         {/* A printed QR code opens this link: it goes to the right screen for whoever signs in. */}
         <Route path="/s/:code" element={<ScanLink />} />
+        <Route
+          path="/my-records"
+          element={
+            <RequireOwner>
+              <RecordsPage />
+            </RequireOwner>
+          }
+        />
         <Route
           path="/print"
           element={

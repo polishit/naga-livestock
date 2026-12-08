@@ -43,7 +43,7 @@ export interface ScanOwner {
   farms: { id: number; code: string; name: string; barangay: string }[];
 }
 export interface ScanResult {
-  found: 'animal' | 'chip' | 'owner' | 'tag' | 'none';
+  found: 'animal' | 'chip' | 'owner' | 'tag' | 'supply' | 'none';
   /** Warnings: reported missing, inside a quarantine area, dead or sold. */
   alerts?: { level: 'danger' | 'warning'; kind: string; text: string }[];
   number: string | null;
@@ -51,6 +51,15 @@ export interface ScanResult {
   chip?: { id: number; display: string; statusLabel: string; status: string; kindLabel: string } | null;
   animal: ScanAnimal | null;
   owner?: ScanOwner;
+  supply?: {
+    id: number;
+    code: string;
+    name: string;
+    unit: string;
+    onHand: number;
+    status: string | null;
+    archived: boolean;
+  };
   tag?: {
     id: number;
     code: string;
@@ -282,6 +291,41 @@ export function ScanAnswer({ r, onAction }: { r: ScanResult; onAction?: () => vo
               Register an Animal for This Owner
             </Button>
           )}
+        </div>
+      </div>
+    );
+  }
+  if (r.found === 'supply' && r.supply) {
+    const x = r.supply;
+    return (
+      <div className="rounded-xl border border-sky-200 bg-sky-50 p-4">
+        <p className="flex items-center gap-1.5 text-[13px] font-semibold text-sky-900">
+          <PackageOpen className="h-4 w-4" /> Supply
+        </p>
+        <p className="mt-1 text-[18px] font-semibold text-slate-900">{x.name}</p>
+        <p className="text-[14px] text-slate-700">
+          {x.code} · {x.onHand} {x.unit} in the storeroom
+          {x.status && x.status !== 'OK' ? ' · low on stock' : ''}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {canEdit && !x.archived && (
+            <>
+              <Button size="sm" onClick={() => go(`/supplies?item=${x.id}&do=receive`)}>
+                Receive Stock
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => go(`/supplies?item=${x.id}&do=issue`)}
+                disabled={x.onHand <= 0}
+              >
+                Issue
+              </Button>
+            </>
+          )}
+          <Button size="sm" variant="outline" onClick={() => go(`/supplies?item=${x.id}`)}>
+            Open in Inventory
+          </Button>
         </div>
       </div>
     );
