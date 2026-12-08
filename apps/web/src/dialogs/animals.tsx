@@ -1,5 +1,5 @@
 import { Camera, FileText, HeartPulse, ScanLine, Tag, Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ANIMAL_STATUSES,
@@ -21,6 +21,7 @@ import {
   HEALTH_STATUSES,
   breedsFor,
   lifeStagesFor,
+  scanCode,
 } from '@livestock/shared';
 import { toast } from 'sonner';
 import { isQueued, uploadFile } from '@/lib/api';
@@ -32,6 +33,7 @@ import { Button, Dialog, Field, Input, Select } from '@/components/ui';
 import { FormSection } from '@/components/FormLayout';
 import { FormChoice } from '@/components/ChoiceInput';
 import { ChipInput } from '@/components/ChipInput';
+import { CameraButton } from '@/components/Qr';
 import {} from './surveillance';
 
 interface DialogProps {
@@ -81,14 +83,27 @@ export function AnimalDialog({
   animal,
   groupId,
   chipNumber,
+  earTag,
+  ownerId,
 }: DialogProps & {
   animal?: AnimalRecord;
   groupId?: number;
   /** A scanned chip to put on. */ chipNumber?: string;
+  /** A scanned blank QR tag to put on. */ earTag?: string;
+  /** A scanned owner card: only that owner's herds are listed. */ ownerId?: number;
 }) {
   const navigate = useNavigate();
   const editing = !!animal;
   const { data: lookups } = useLookups();
+  // "Register Next Animal": the form stays open with the herd and details kept (batch tagging).
+  const again = useRef(false);
+  const keepOpen = useRef(false);
+  const [registered, setRegistered] = useState(0);
+  const ownerFarms = ownerId
+    ? new Set((lookups?.farms ?? []).filter((f) => f.ownerId === ownerId).map((f) => f.id))
+    : null;
+  const groupChoices = (lookups?.groups ?? []).filter((g) => !ownerFarms || ownerFarms.has(g.farmId));
+  const ownerName = ownerId ? lookups?.owners.find((o) => o.id === ownerId)?.fullName : null;
   const [photos, setPhotos] = useState<File[]>([]);
   const [kept, setKept] = useState<string[]>([]);
   // The scanned Certificate of Ownership of Large Cattle.
@@ -101,12 +116,13 @@ export function AnimalDialog({
       setKept(animal?.photoKeys ?? []);
       setColcFiles([]);
       setColcKept(animal?.colcFileKeys ?? []);
+      setRegistered(0);
     }
   }, [open, animal]);
   const form = useZodForm(editing ? animalUpdateSchema : animalCreateSchema, {});
   useResetOnOpen(open, form, {
     groupId: groupId ? String(groupId) : '',
-    earTag: animal?.earTag ?? '',
+    earTag: animal?.earTag ?? earTag ?? '',
     breed: animal?.breed ?? '',
     sex: animal?.sex ?? 'Female',
     dob: animal?.dob ?? '',
@@ -134,6 +150,28 @@ export function AnimalDialog({
       photoField: 'photoKeys',
       onDone: (res) => {
         setPhotos([]);
+        if (!editing && keepOpen.current) {
+          // Keep the herd and the details shared by the batch; clear what is unique to each animal.
+          keepOpen.current = false;
+          setRegistered((n) => n + 1);
+          setKept([]);
+          const v = form.getValues() as Record<string, unknown>;
+          form.reset({
+            ...v,
+            earTag: '',
+            chipNumber: '',
+            markings: '',
+            cowlick: '',
+            colcNo: '',
+            colcDate: '',
+            remarks: '',
+            photoKeys: [],
+          } as any);
+          setColcFiles([]);
+          setColcKept([]);
+          setTimeout(() => form.setFocus('earTag' as any), 50);
+          return;
+        }
         onOpenChange(false);
         if (!editing && !isQueued(res)) navigate(`/animals/${(res as { id: number }).id}`);
       },
@@ -157,6 +195,19 @@ export function AnimalDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
+          {!editing && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                again.current = true;
+                (document.getElementById('animal-form') as HTMLFormElement | null)?.requestSubmit();
+              }}
+              disabled={save.isPending || uploading}
+            >
+              Register Next Animal
+            </Button>
+          )}
           <Button form="animal-form" type="submit" loading={save.isPending || uploading}>
             Save
           </Button>
@@ -166,32 +217,50 @@ export function AnimalDialog({
       <form
         id="animal-form"
         noValidate
-        onSubmit={form.handleSubmit(async (v) => {
-          // The certificate scans are uploaded first (they need a connection).
-          let colcKeys = colcKept;
-          if (largeRuminant && colcFiles.length) {
-            setUploading(true);
-            try {
-              colcKeys = [...colcKept];
-              for (const f of colcFiles) colcKeys.push(await uploadFile(f, f.name, 'documents'));
-            } catch {
-              toast.error('Could not upload the certificate scan. Check the connection and try again.');
-              return;
-            } finally {
-              setUploading(false);
+        onSubmit={form.handleSubmit(
+          async (v) => {
+            keepOpen.current = again.current;
+            again.current = false;
+            // The certificate scans are uploaded first (they need a connection).
+            let colcKeys = colcKept;
+            if (largeRuminant && colcFiles.length) {
+              setUploading(true);
+              try {
+                colcKeys = [...colcKept];
+                for (const f of colcFiles) colcKeys.push(await uploadFile(f, f.name, 'documents'));
+              } catch {
+                toast.error('Could not upload the certificate scan. Check the connection and try again.');
+                return;
+              } finally {
+                setUploading(false);
+              }
             }
-          }
-          save.mutate({
-            ...v,
-            ...(showCowlick ? {} : { cowlick: editing ? null : undefined }),
-            ...(largeRuminant
-              ? { colcFileKeys: colcKeys }
-              : { purpose: undefined, colcNo: undefined, colcDate: undefined }),
-            photoKeys: kept,
-          });
-        })}
+            save.mutate({
+              ...v,
+              ...(showCowlick ? {} : { cowlick: editing ? null : undefined }),
+              ...(largeRuminant
+                ? { colcFileKeys: colcKeys }
+                : { purpose: undefined, colcNo: undefined, colcDate: undefined }),
+              photoKeys: kept,
+            });
+          },
+          () => {
+            again.current = false;
+          },
+        )}
         className="space-y-4"
       >
+        {!editing && registered > 0 && (
+          <p className="rounded-lg bg-emerald-50 px-3 py-2 text-[14px] text-emerald-800">
+            {registered} animal{registered === 1 ? '' : 's'} registered. The herd and details are kept: scan
+            the next tag.
+          </p>
+        )}
+        {!editing && ownerName && (
+          <p className="rounded-lg bg-sky-50 px-3 py-2 text-[14px] text-sky-900">
+            Owner scanned: <b>{ownerName}</b>. Only this owner&apos;s herds are listed.
+          </p>
+        )}
         {!editing && (
           <FormSection icon={Users} title="Population Group" cols={1}>
             <Field
@@ -205,7 +274,7 @@ export function AnimalDialog({
             >
               <Select {...form.register('groupId')} aria-invalid={!!e.groupId}>
                 <option value="">Select group...</option>
-                {lookups?.groups.map((g) => (
+                {groupChoices.map((g) => (
                   // A group is full when every head is already tagged: update its count first.
                   <option key={g.id} value={g.id} disabled={g.tagged >= g.count}>
                     {g.code} · {g.farmName} · {g.species}
@@ -241,8 +310,26 @@ export function AnimalDialog({
           </FormSection>
         )}
         <FormSection icon={Tag} title="Identification" cols={3}>
-          <Field label="Ear Tag (Optional, Unique)" error={err(e, 'earTag')}>
-            <Input {...form.register('earTag')} placeholder="ET-0000" />
+          <Field
+            label="Ear Tag / QR Tag (Optional, Unique)"
+            error={err(e, 'earTag')}
+            htmlFor="animal-ear-tag"
+            hint="Scan the blank QR tag with the camera, or type the tag number."
+          >
+            <div className="flex gap-2">
+              <Input
+                id="animal-ear-tag"
+                {...form.register('earTag')}
+                placeholder="QT-000001"
+                className="flex-1"
+              />
+              <CameraButton
+                label="Scan the QR tag"
+                onCode={(text) =>
+                  form.setValue('earTag' as any, scanCode(text), { shouldDirty: true, shouldValidate: true })
+                }
+              />
+            </div>
           </Field>
           <Field label="Breed" error={err(e, 'breed')}>
             <FormChoice

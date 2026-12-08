@@ -9,7 +9,9 @@ import {
   chipRemoveSchema,
   chipUpdateSchema,
   fmtChip,
+  isQrTagCode,
   normalizeChip,
+  scanCode,
   type ChipKind,
   type ChipRemoveReason,
   type ChipStatus,
@@ -283,46 +285,97 @@ chipsRouter.get(
 chipsRouter.get(
   '/scan',
   ah(async (req, res) => {
-    const raw = (qstr(req.query.q) ?? '').trim();
-    if (!raw) throw badRequest('Scan or type a chip number, ear tag or Animal ID');
-    const number = normalizeChip(raw);
-    if (number) {
-      const chip = await prisma.rfidChip.findUnique({
-        where: { number },
-        include: { animal: { include: animalWith }, _count: { select: { assignments: true } } },
-      });
-      if (chip?.animal)
-        return res.json({
-          found: 'animal',
-          number,
-          chip: serializeChip(chip),
-          animal: animalBrief(chip.animal),
-        });
-      if (chip) return res.json({ found: 'chip', number, chip: serializeChip(chip), animal: null });
-      const s = await getSettings();
-      return res.json({ found: 'none', number, problem: chipProblem(number, s.chipPhOnly), animal: null });
-    }
-    const a = await prisma.animal.findFirst({
-      where: { OR: [{ code: raw.toUpperCase() }, { earTag: raw }, { earTag: raw.toUpperCase() }] },
-      include: { ...animalWith, chip: true },
-    });
-    if (a)
-      return res.json({
-        found: 'animal',
-        number: a.chip?.number ?? null,
-        chip: a.chip ? serializeChip(a.chip) : null,
-        animal: animalBrief(a),
-      });
-    res.json({
-      found: 'none',
-      number: null,
-      problem: /^\d+$/.test(raw.replace(/\D/g, ''))
-        ? 'A chip number has 15 digits. Check the number and scan again.'
-        : `No animal has the ear tag or Animal ID "${raw}".`,
-      animal: null,
-    });
+    res.json(await scanLookupAll(qstr(req.query.q) ?? ''));
   }),
 );
+
+/**
+ * What a scan or typed code points to: an RFID chip number, a QR link or code, an ear tag, an
+ * Animal ID, an owner number, or a blank QR tag. Used by the CVO system (and the owner app, which
+ * only shows what belongs to the owner).
+ */
+export async function scanLookupAll(input: string) {
+  const raw = scanCode(input);
+  if (!raw) throw badRequest('Scan or type a chip number, QR code, ear tag or Animal ID');
+  const number = normalizeChip(raw);
+  // Chip numbers are 15 digits (a QR code or ear tag with letters is not a chip).
+  if (number && !/[a-z]/i.test(raw)) {
+    const chip = await prisma.rfidChip.findUnique({
+      where: { number },
+      include: { animal: { include: animalWith }, _count: { select: { assignments: true } } },
+    });
+    if (chip?.animal)
+      return { found: 'animal', number, chip: serializeChip(chip), animal: animalBrief(chip.animal) };
+    if (chip) return { found: 'chip', number, chip: serializeChip(chip), animal: null };
+    const s = await getSettings();
+    return { found: 'none', number, problem: chipProblem(number, s.chipPhOnly), animal: null };
+  }
+  const up = raw.toUpperCase();
+  const a = await prisma.animal.findFirst({
+    where: { OR: [{ code: up }, { earTag: raw }, { earTag: up }] },
+    include: { ...animalWith, chip: true },
+  });
+  if (a)
+    return {
+      found: 'animal',
+      number: a.chip?.number ?? null,
+      chip: a.chip ? serializeChip(a.chip) : null,
+      animal: animalBrief(a),
+    };
+  const owner = await prisma.owner.findUnique({
+    where: { code: up },
+    include: { farms: { where: { archived: false }, orderBy: { id: 'asc' } } },
+  });
+  if (owner)
+    return {
+      found: 'owner',
+      number: null,
+      animal: null,
+      owner: {
+        id: owner.id,
+        code: owner.code,
+        fullName: owner.fullName,
+        barangay: owner.barangay,
+        contact: owner.contact,
+        status: owner.status,
+        farms: owner.farms.map((f) => ({ id: f.id, code: f.code, name: f.name, barangay: f.barangay })),
+      },
+    };
+  if (isQrTagCode(up)) {
+    const tag = await prisma.qrTag.findUnique({ where: { code: up } });
+    if (!tag)
+      return {
+        found: 'none',
+        number: null,
+        animal: null,
+        problem: `${up} is not a QR tag printed by the office.`,
+      };
+    const claim =
+      tag.status === 'AVAILABLE'
+        ? await prisma.animalClaim.findFirst({ where: { tagCode: up, status: 'PENDING' } })
+        : null;
+    return {
+      found: 'tag',
+      number: null,
+      animal: null,
+      tag: {
+        id: tag.id,
+        code: tag.code,
+        status: tag.status,
+        voidReason: tag.voidReason,
+        pendingClaim: claim ? { id: claim.id, code: claim.code, species: claim.species } : null,
+      },
+    };
+  }
+  return {
+    found: 'none',
+    number: null,
+    problem: /^\d+$/.test(raw.replace(/\D/g, ''))
+      ? 'A chip number has 15 digits. Check the number and scan again.'
+      : `Nothing is registered under "${raw}" (not an ear tag, Animal ID, owner number or QR tag).`,
+    animal: null,
+  };
+}
 
 /** One chip with every animal it was on. */
 chipsRouter.get(

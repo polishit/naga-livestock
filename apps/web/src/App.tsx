@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '@/lib/auth';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Loading } from '@/components/page';
@@ -21,6 +21,9 @@ const ManpowerPage = lazy(() => import('@/pages/SuppliesPages').then((m) => ({ d
 const MissingPage = lazy(() => import('@/pages/MissingPage').then((m) => ({ default: m.MissingPage })));
 const DecisionPage = lazy(() => import('@/pages/DecisionPage').then((m) => ({ default: m.DecisionPage })));
 const ChipStockPage = lazy(() => import('@/pages/ChipStockPage').then((m) => ({ default: m.ChipStockPage })));
+const QrTagsPage = lazy(() => import('@/pages/QrTagsPage').then((m) => ({ default: m.QrTagsPage })));
+const ScanPage = lazy(() => import('@/pages/QrTagsPage').then((m) => ({ default: m.ScanPage })));
+const PrintPage = lazy(() => import('@/pages/PrintPage').then((m) => ({ default: m.PrintPage })));
 const AnimalDetailPage = lazy(() =>
   import('@/pages/AnimalsPages').then((m) => ({ default: m.AnimalDetailPage })),
 );
@@ -82,6 +85,17 @@ function RequireOwner({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/** /s/<code> from a printed QR: staff see what it is, owners see it in the owner app. */
+function ScanLink() {
+  const { user, loading } = useAuth();
+  const { code = '' } = useParams();
+  const location = useLocation();
+  if (loading) return <Loading />;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  const q = encodeURIComponent(code);
+  return <Navigate to={user.role === 'OWNER' ? `/app/scan?q=${q}` : `/scan?q=${q}`} replace />;
+}
+
 /** Send an old address to the page that replaced it, keeping its ?parameters. */
 function KeepQuery({ to, add }: { to: string; add?: Record<string, string> }) {
   const { search } = useLocation();
@@ -119,6 +133,16 @@ export default function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/public" element={<PublicPage />} />
+        {/* A printed QR code opens this link: it goes to the right screen for whoever signs in. */}
+        <Route path="/s/:code" element={<ScanLink />} />
+        <Route
+          path="/print"
+          element={
+            <RequireAuth>
+              <PrintPage />
+            </RequireAuth>
+          }
+        />
         <Route
           path="/app/*"
           element={
@@ -142,6 +166,8 @@ export default function App() {
           <Route path="population" element={<PopulationPage />} />
           <Route path="animals" element={<AnimalsPage />} />
           <Route path="chips" element={<ChipStockPage />} />
+          <Route path="tags" element={<QrTagsPage />} />
+          <Route path="scan" element={<ScanPage />} />
           <Route path="serve" element={<ServePage />} />
           <Route path="supplies" element={<InventoryPage />} />
           <Route path="supplies/forecast" element={<ForecastPage />} />

@@ -13,6 +13,7 @@ import {
   Menu,
   CalendarCheck,
   PawPrint,
+  QrCode,
   Phone,
   Plus,
   ShieldCheck,
@@ -24,7 +25,16 @@ import {
   SearchCheck,
 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import {
+  Link,
+  NavLink,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+} from 'react-router-dom';
 import {
   BARANGAYS,
   FARM_TYPES,
@@ -68,6 +78,7 @@ import {
   VaccinationScreen,
   MissingScreen,
 } from './OwnerPages';
+import { LivestockRoutes, OwnerScanScreen } from './LivestockScreens';
 
 const MapView = lazy(() => import('@/components/MapView').then((m) => ({ default: m.MapView })));
 const DiseaseMap = lazy(() => import('@/components/DiseaseMap'));
@@ -163,6 +174,7 @@ const TABS = [
 const SIDE = [
   { to: '/app', label: 'Home', icon: Home, end: true },
   { to: '/app/farms', label: 'My Farms', icon: Tractor },
+  { to: '/app/livestock', label: 'My Livestock', icon: QrCode },
   { to: '/app/reports', label: 'Disease Reports', icon: Stethoscope },
   { to: '/app/messages', label: 'Messages', icon: MessageSquare },
   { to: '/app/map', label: 'Disease Map', icon: MapIcon },
@@ -172,7 +184,7 @@ const SIDE = [
 ];
 
 /** Pages that need a verified owner and farm. */
-const VERIFIED_ONLY = ['/app/reports', '/app/vaccination'];
+const VERIFIED_ONLY = ['/app/reports', '/app/vaccination', '/app/livestock/register'];
 
 export function OwnerApp() {
   const { user, logout } = useAuth();
@@ -282,6 +294,8 @@ export function OwnerApp() {
                 <Route path="map" element={<OwnerMapScreen />} />
                 <Route path="vaccination" element={<VaccinationScreen />} />
                 <Route path="missing" element={<MissingScreen />} />
+                <Route path="livestock/*" element={<LivestockRoutes />} />
+                <Route path="scan" element={<OwnerScanScreen />} />
                 <Route path="more/*" element={<MoreRoutes />} />
                 <Route path="*" element={<Navigate to="/app" replace />} />
               </Routes>
@@ -737,6 +751,8 @@ function HomeScreen() {
                 <QuickTile to="/app/farms" icon={PawPrint} label="Update Head Count" />
                 <QuickTile to="/app/vaccination" icon={Syringe} label="Vaccination" />
                 <QuickTile to="/app/farms/new" icon={Plus} label="Register a Farm" />
+                <QuickTile to="/app/livestock" icon={QrCode} label="Scan a Tag" />
+                <QuickTile to="/app/livestock" icon={PawPrint} label="My Livestock" />
               </>
             ) : (
               <>
@@ -1385,7 +1401,11 @@ function FarmScreen() {
           <h2 className="mb-1 text-[17px] font-semibold">Tagged Animals</h2>
           <p className="mb-2 text-[14px] text-slate-500">
             Ear tags and RFID chips are put on by the City Veterinary Office. Tell the office if a tag falls
-            off.
+            off. Their QR codes are in{' '}
+            <Link className="text-brand-strong underline" to="/app/livestock">
+              My Livestock
+            </Link>
+            .
           </p>
           <Panel>
             <ul className="divide-y divide-slate-100">

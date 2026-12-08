@@ -839,6 +839,8 @@ async function wipe() {
   await prisma.supplyLot.deleteMany();
   await prisma.supplyItem.deleteMany();
   await prisma.missingReport.deleteMany();
+  await prisma.animalClaim.deleteMany();
+  await prisma.qrTag.deleteMany();
   // The owner side (registrations, reports, notifications, zones, activities, announcements).
   await prisma.notification.deleteMany();
   await prisma.ownerMessage.deleteMany();
@@ -879,6 +881,8 @@ async function wipe() {
     'SupplyLot',
     'SupplyItem',
     'MissingReport',
+    'AnimalClaim',
+    'QrTag',
     'ActivityLog',
     'CaseStatusHistory',
     'Investigation',
@@ -1879,6 +1883,16 @@ async function main() {
       },
     });
   }
+
+  /* blank QR ear tags: one printed sheet of 30 */
+  await prisma.qrTag.createMany({
+    data: Array.from({ length: 30 }, (_, i) => ({
+      code: `QT-${String(i + 1).padStart(6, '0')}`,
+      status: 'AVAILABLE',
+      batch: 'Sheet 1 (QT-000001)',
+      createdBy: 'Dr. Liza Admin',
+    })),
+  });
 
   /* this year's vaccination targets (Reports & Analytics) */
   await prisma.setting.create({

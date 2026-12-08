@@ -14,6 +14,7 @@ import { prisma } from './db';
 import { env } from './env';
 import { HttpError } from './lib/http';
 import { animalsRouter, straysRouter, transfersRouter } from './routes/animals';
+import { tagsRouter } from './routes/tags';
 import { animalChipRouter, chipsRouter } from './routes/chips';
 import { serveRouter } from './routes/serve';
 import { suppliesRouter } from './routes/supplies';
@@ -104,6 +105,7 @@ export function createApp() {
   api.use('/animals', animalChipRouter);
   api.use('/animals', animalsRouter);
   api.use('/chips', chipsRouter);
+  api.use('/tags', tagsRouter);
   api.use('/serve', serveRouter);
   api.use('/supplies', suppliesRouter);
   api.use('/missing', missingRouter);

@@ -6,3 +6,4 @@ export * from './reports';
 export * from './owner';
 export * from './rfid';
 export * from './supplies';
+export * from './qr';

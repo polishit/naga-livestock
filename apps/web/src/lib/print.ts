@@ -220,7 +220,9 @@ const CARD_CSS = `
 /** Wallet-size livestock owner ID card (front and back) with a QR code that opens the owner's record. */
 export function printOwnerCard(o: OwnerCardData, lh: Letterhead) {
   return printPage(`Owner ID — ${o.code}`, async () => {
-    const qr = await recordQr(`/owners/${o.id}`);
+    // The owner number in a scan link: the office scans it to register the owner's animals and
+    // farms, and any phone camera opens the owner's record.
+    const qr = await recordQr(`/s/${encodeURIComponent(o.code)}`);
     const farms = o.farms.slice(0, 4);
     return `<style>${CARD_CSS}</style>
     <div class="sheet">
@@ -234,7 +236,7 @@ export function printOwnerCard(o: OwnerCardData, lh: Letterhead) {
             <div><span class="lbl">RSBSA Control No.:</span> ${h(o.rsbsa)}</div>
             <div><span class="lbl">Registered:</span> ${h(fmtDate(o.registeredAt))}</div>
           </div>
-          <div class="cqr"><img src="${qr}" alt="QR code"/>Scan to verify</div>
+          <div class="cqr"><img src="${qr}" alt="QR code"/>Scan at the office</div>
         </div>
         <div class="id">${h(o.code)}</div>
       </div>

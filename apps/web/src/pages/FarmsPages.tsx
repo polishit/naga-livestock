@@ -39,6 +39,7 @@ import { MapView } from '@/components/MapView';
 import { MoreMenu } from '@/components/MoreMenu';
 import { ErrorBox, FilterSelect, KV, Loading, MiniStat, MoreFilters, PageHeader } from '@/components/page';
 import { PendingFarms } from './ReviewPages';
+import { openPrint } from '@/components/Qr';
 import { ActiveBadge, CaseStatusBadge, RecordStatusBadge, SpeciesChip } from '@/components/status';
 import { ActivityTimeline, LastVisit, RaisedBadge, SpeciesCard, sourceLabel } from '@/components/livestock';
 import { Badge, Button, Card, CardHeader, Checkbox, Tabs } from '@/components/ui';
@@ -813,16 +814,23 @@ export function FarmDetailPage() {
             <CardHeader
               title={`Tagged Animals · ${data.animals.filter((a) => a.status === 'ACTIVE' && a.chipDisplay).length} of ${data.animals.filter((a) => a.status === 'ACTIVE').length} with RFID chip`}
               actions={
-                editable && (
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    onClick={() => setDlg('animal')}
-                    disabled={!data.groups.length}
-                  >
-                    <Tag /> Tag an Animal
-                  </Button>
-                )
+                <>
+                  {data.animals.some((a) => a.status === 'ACTIVE') && (
+                    <Button variant="outline" size="xs" onClick={() => openPrint({ farmId: f.id })}>
+                      <Printer /> Print All QR Tags
+                    </Button>
+                  )}
+                  {editable && (
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      onClick={() => setDlg('animal')}
+                      disabled={!data.groups.length}
+                    >
+                      <Tag /> Tag an Animal
+                    </Button>
+                  )}
+                </>
               }
             />
             <DataTable

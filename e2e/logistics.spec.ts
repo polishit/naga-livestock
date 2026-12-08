@@ -31,7 +31,7 @@ test('inventory: add, receive, used by a service, forecast and manpower', async 
 
   // Deworm two cattle with Scan & Serve: 2 come out of stock.
   await page.goto('/serve');
-  const box = page.getByLabel('Chip number, ear tag or Animal ID');
+  const box = page.getByLabel('QR code, chip number, ear tag or ID');
   for (const t of ['ET-2405', 'ET-2406']) {
     await box.fill(t);
     await box.press('Enter');

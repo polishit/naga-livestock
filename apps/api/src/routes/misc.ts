@@ -997,8 +997,19 @@ metricsRouter.get(
         })),
     ];
     const missingOpen = await prisma.missingReport.count({ where: { status: 'MISSING' } });
+    const claimsPending = await prisma.animalClaim.count({ where: { status: 'PENDING' } });
     const items = [
       ...fromOwners,
+      ...(claimsPending
+        ? [
+            {
+              kind: 'review',
+              title: `${claimsPending} animal${claimsPending === 1 ? '' : 's'} registered by owners to check`,
+              sub: 'Owners scanned a blank QR tag in the app',
+              href: '/animals',
+            },
+          ]
+        : []),
       ...(missingOpen
         ? [
             {

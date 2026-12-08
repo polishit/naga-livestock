@@ -28,8 +28,8 @@ test('missing animal reported, then found by scanning its tag', async ({ page })
   // Found and scanned: the owner is shown and the report is matched by itself.
   await page.getByRole('button', { name: 'Record Found Animal' }).click();
   const d = dialog(page);
-  await d.getByLabel('Chip number, ear tag or Animal ID').fill('ET-2403');
-  await d.getByLabel('Chip number, ear tag or Animal ID').press('Enter');
+  await d.getByLabel('QR code, chip number, ear tag or ID').fill('ET-2403');
+  await d.getByLabel('QR code, chip number, ear tag or ID').press('Enter');
   await expect(d.getByText('This animal was reported missing.', { exact: false })).toBeVisible();
   await d.getByRole('textbox', { name: 'Where exactly' }).fill('Carolina chapel');
   await d.getByRole('button', { name: 'Save Found Animal' }).click();

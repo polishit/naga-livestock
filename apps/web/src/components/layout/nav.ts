@@ -17,6 +17,7 @@ import {
   MapPinned,
   Nfc,
   Package,
+  QrCode,
   Radar,
   ScanLine,
   SearchCheck,
@@ -101,6 +102,13 @@ export const NAV: NavSection[] = [
     icon: Stethoscope,
     items: [
       {
+        to: '/scan',
+        label: 'Scan Tag',
+        icon: ScanLine,
+        hint: 'Scan a QR tag, RFID chip or owner card',
+        hidden: true,
+      },
+      {
         to: '/serve',
         label: 'Scan & Serve',
         icon: ScanLine,
@@ -143,6 +151,12 @@ export const NAV: NavSection[] = [
         label: 'Manpower',
         icon: UsersRound,
         hint: 'Field staff, the next two weeks of work and staff needed per drive',
+      },
+      {
+        to: '/tags',
+        label: 'QR Tag Stock',
+        icon: QrCode,
+        hint: 'Blank QR ear tags to print, and the tags already on animals',
       },
       {
         to: '/chips',

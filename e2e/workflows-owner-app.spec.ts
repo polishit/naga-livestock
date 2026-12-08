@@ -373,3 +373,64 @@ test('vaccination schedule and announcements reach the owner; the public page sh
   await anon.close();
   expect(PASSWORD).toBeTruthy();
 });
+
+test('the owner registers an animal by scanning a blank QR tag; the office checks it', async ({
+  page,
+  browser,
+  context,
+}) => {
+  // The office prints one blank tag and gives it to the owner.
+  await login(page);
+  await page.goto('/tags');
+  await page.getByRole('button', { name: 'Print New Tags' }).click();
+  await dialog(page)
+    .getByRole('spinbutton', { name: /How Many Tags/ })
+    .fill('1');
+  const [print] = await Promise.all([
+    context.waitForEvent('page'),
+    dialog(page).getByRole('button', { name: 'Make and Print' }).click(),
+  ]);
+  await print.waitForLoadState();
+  const code = (await print.locator('p.font-mono').first().textContent())!.trim();
+  await print.close();
+
+  const { ctx, page: own } = await phone(browser);
+  await ownerLogin(own);
+  await own.goto('/app/livestock');
+  await expect(own.getByRole('heading', { name: 'My Livestock' })).toBeVisible();
+  await own.getByLabel('Tag number').fill(code);
+  await own.getByLabel('Tag number').press('Enter');
+  await expect(own.getByRole('heading', { name: 'Register an Animal' })).toBeVisible();
+  await expect(own.getByPlaceholder('QT-000001')).toHaveValue(code);
+  // Required fields are checked before sending.
+  await own.getByRole('button', { name: 'Send to the Office' }).click();
+  await expect(own.getByText('Select the kind of animal')).toBeVisible();
+  await own.getByRole('combobox', { name: /^Animal/ }).selectOption('Pig');
+  await own.getByRole('combobox', { name: /^Sex/ }).selectOption('Female');
+  await own.getByRole('combobox', { name: /^Age/ }).selectOption('1 year');
+  await shot(own, 'owner-claim-form');
+  await own.getByRole('button', { name: 'Send to the Office' }).click();
+  await expectToast(own, 'Sent. The office will check it and tell you.');
+  await expect(own.getByRole('heading', { name: 'Waiting for the Office' })).toBeVisible();
+
+  // The office sees it on top of Individual Livestock and registers it.
+  await page.goto('/animals');
+  await expect(page.getByText(/Registered by Owners in the App/)).toBeVisible();
+  await page.getByRole('listitem').filter({ hasText: code }).getByRole('button', { name: 'Check' }).click();
+  await expect(dialog(page).getByText('Lorna Belen')).toBeVisible();
+  await dialog(page).getByRole('button', { name: 'Register Animal' }).click();
+  await expectToast(page, /Registered as NC-/);
+  await expect(page).toHaveURL(/\/animals\/\d+$/);
+  await expect(page.getByRole('img', { name: `QR code ${code}` })).toBeVisible();
+
+  // The owner now has it in My Livestock with its QR code and opens it by scanning.
+  await own.goto('/app/livestock');
+  await expect(own.getByText(`${code} · Belen Piggery`)).toBeVisible();
+  await expect(own.getByText('Past Registrations')).toBeVisible();
+  await own.getByLabel('Tag number').fill(code);
+  await own.getByLabel('Tag number').press('Enter');
+  await expect(own.getByRole('heading', { name: 'Pig (Female)' })).toBeVisible();
+  await expect(own.getByRole('img', { name: `QR code ${code}` })).toBeVisible();
+  await shot(own, 'owner-animal-qr');
+  await ctx.close();
+});

@@ -4,6 +4,9 @@ import {
   CASE_STAGE_LABELS,
   type AnnouncementCategory,
   POP_REASON_LABELS,
+  SPECIES,
+  animalClaimSchema,
+  isQrTagCode,
   SERVICE_TYPE_LABELS,
   diseaseReportSchema,
   atRiskSpecies,
@@ -34,6 +37,8 @@ import {
 import { audit, prisma } from '../db';
 import { ownerSuggest } from './serve';
 import { createMissing, serializeMissing } from './missing';
+import { scanLookupAll } from './chips';
+import { serializeClaim } from './tags';
 import { displayCode, logActivity, tempCode } from '../lib/activity';
 import { dateOnly, ymd } from '../lib/dates';
 import { HttpError, ah, badRequest, idParam, notFound, parse } from '../lib/http';
@@ -590,6 +595,202 @@ myRouter.post(
     const d = parse(missingReportSchema, req.body);
     const m = await createMissing({ ...d, ownerId: me(req) }, 'OWNER_APP', req.user?.name);
     res.status(201).json(m);
+  }),
+);
+
+/* ---------------- my livestock and QR tags ---------------- */
+
+/** Every animal with its own tag on the owner's farms, with the code its QR holds. */
+myRouter.get(
+  '/livestock',
+  ah(async (req, res) => {
+    const ownerId = me(req);
+    const [animals, claims] = await Promise.all([
+      prisma.animal.findMany({
+        where: { status: { in: ['ACTIVE', 'MISSING'] }, group: { farm: { ownerId } } },
+        include: { chip: true, group: { include: { farm: true } } },
+        orderBy: { id: 'asc' },
+      }),
+      prisma.animalClaim.findMany({ where: { ownerId }, orderBy: { createdAt: 'desc' }, take: 50 }),
+    ]);
+    const farms = await prisma.farm.findMany({
+      where: { id: { in: claims.map((c) => c.farmId) } },
+      select: { id: true, name: true },
+    });
+    const fBy = new Map(farms.map((f) => [f.id, f.name]));
+    res.json({
+      animals: animals.map((a) => ({
+        id: a.id,
+        code: a.code,
+        qrCode: a.earTag && isQrTagCode(a.earTag) ? a.earTag : a.code,
+        earTag: a.earTag,
+        chip: a.chip ? fmtChip(a.chip.number) : null,
+        species: a.species,
+        sex: a.sex,
+        breed: a.breed,
+        estimatedAge: a.estimatedAge,
+        markings: a.markings,
+        status: a.status,
+        photoKeys: (a.photoKeys as string[] | null) ?? [],
+        farmId: a.group.farm.id,
+        farmName: a.group.farm.name,
+      })),
+      claims: claims.map((c) => serializeClaim(c, { farmName: fBy.get(c.farmId) })),
+    });
+  }),
+);
+
+/** One of the owner's animals with its service history (opened by scanning its tag). */
+myRouter.get(
+  '/livestock/:id',
+  ah(async (req, res) => {
+    const a = await prisma.animal.findFirst({
+      where: { id: idParam(req), group: { farm: { ownerId: me(req) } } },
+      include: { chip: true, group: { include: { farm: true } } },
+    });
+    if (!a) throw notFound('Animal');
+    const services = await prisma.vaccination.findMany({
+      where: { animalId: a.id, voidedAt: null },
+      orderBy: [{ date: 'desc' }, { id: 'desc' }],
+      take: 50,
+    });
+    res.json({
+      id: a.id,
+      code: a.code,
+      qrCode: a.earTag && isQrTagCode(a.earTag) ? a.earTag : a.code,
+      earTag: a.earTag,
+      chip: a.chip ? fmtChip(a.chip.number) : null,
+      species: a.species,
+      sex: a.sex,
+      breed: a.breed,
+      estimatedAge: a.estimatedAge,
+      markings: a.markings,
+      status: a.status,
+      photoKeys: (a.photoKeys as string[] | null) ?? [],
+      farmId: a.group.farm.id,
+      farmName: a.group.farm.name,
+      services: services.map((v) => ({
+        id: v.id,
+        date: ymd(v.date),
+        type: v.serviceType,
+        typeLabel: SERVICE_TYPE_LABELS[v.serviceType as keyof typeof SERVICE_TYPE_LABELS] ?? v.serviceType,
+        product: v.vaccine ?? v.serviceOther,
+        doseNumber: v.doseNumber,
+        nextDate: ymd(v.nextDate),
+      })),
+    });
+  }),
+);
+
+/**
+ * What the owner scanned: one of their animals, a blank office tag they can register an animal
+ * with, or something that is not theirs (no details are shown about other owners' animals).
+ */
+myRouter.get(
+  '/scan',
+  ah(async (req, res) => {
+    const ownerId = me(req);
+    const r = (await scanLookupAll(String(req.query.q ?? ''))) as any;
+    if (r.found === 'animal' && r.animal) {
+      if (r.animal.ownerId === ownerId)
+        return res.json({ found: 'mine', animalId: r.animal.id, code: r.animal.code });
+      return res.json({ found: 'other', message: 'This animal is registered to another owner.' });
+    }
+    if (r.found === 'tag') {
+      const t = r.tag;
+      if (t.status !== 'AVAILABLE')
+        return res.json({
+          found: 'none',
+          message: `Tag ${t.code} is already used or voided. Ask the office for a new tag.`,
+        });
+      if (t.pendingClaim) {
+        const mine = await prisma.animalClaim.findFirst({ where: { id: t.pendingClaim.id, ownerId } });
+        return res.json(
+          mine
+            ? {
+                found: 'claimed',
+                code: t.code,
+                message: `You already sent this tag (${mine.code}). The office is checking it.`,
+              }
+            : { found: 'none', message: `Tag ${t.code} was already used by another owner.` },
+        );
+      }
+      return res.json({ found: 'blank', code: t.code });
+    }
+    if (r.found === 'owner' && r.owner?.id === ownerId) return res.json({ found: 'me' });
+    res.json({
+      found: 'none',
+      message: r.problem ?? 'This code is not one of your animals or a blank tag from the office.',
+    });
+  }),
+);
+
+/** Register an animal by scanning a blank tag: the office checks it before it is recorded. */
+myRouter.post(
+  '/claims',
+  ah(async (req, res) => {
+    const d = parse(animalClaimSchema, req.body);
+    const ownerId = me(req);
+    const farm = await myFarm(req, d.farmId);
+    if (farm.archived)
+      throw badRequest('Validation failed', { fieldErrors: { farmId: ['Pick a verified farm'] } });
+    if (!(SPECIES as readonly string[]).includes(d.species))
+      throw badRequest('Validation failed', { fieldErrors: { species: ['Select the kind of animal'] } });
+    const tag = await prisma.qrTag.findUnique({ where: { code: d.tagCode } });
+    if (!tag)
+      throw badRequest('Validation failed', {
+        fieldErrors: { tagCode: [`${d.tagCode} is not a tag from the office`] },
+      });
+    if (tag.status !== 'AVAILABLE')
+      throw badRequest('Validation failed', {
+        fieldErrors: { tagCode: [`${d.tagCode} is already used. Ask the office for a new tag.`] },
+      });
+    if (await prisma.animalClaim.findFirst({ where: { tagCode: d.tagCode, status: 'PENDING' } }))
+      throw badRequest('Validation failed', {
+        fieldErrors: { tagCode: [`${d.tagCode} was already sent and is being checked`] },
+      });
+    const c = await prisma.$transaction(async (tx) => {
+      const created = await tx.animalClaim.create({
+        data: {
+          code: tempCode(),
+          ownerId,
+          farmId: farm.id,
+          tagCode: d.tagCode,
+          species: d.species,
+          sex: d.sex,
+          breed: d.breed ?? null,
+          estimatedAge: d.estimatedAge ?? null,
+          markings: d.markings ?? null,
+          photoKeys: d.photoKeys ?? [],
+        },
+      });
+      const c = await tx.animalClaim.update({
+        where: { id: created.id },
+        data: { code: displayCode('CLM', created.id) },
+      });
+      await logActivity(
+        'animalClaim',
+        c.id,
+        'sent',
+        `${d.species} with tag ${d.tagCode} on ${farm.name}`,
+        req.user?.name,
+        tx,
+      );
+      return c;
+    });
+    res.status(201).json(serializeClaim(c, { farmName: farm.name }));
+  }),
+);
+
+myRouter.post(
+  '/claims/:id/cancel',
+  ah(async (req, res) => {
+    const c = await prisma.animalClaim.findFirst({ where: { id: idParam(req), ownerId: me(req) } });
+    if (!c) throw notFound('Registration');
+    if (c.status !== 'PENDING')
+      throw badRequest('Only a registration still waiting for the office can be cancelled.');
+    await prisma.animalClaim.update({ where: { id: c.id }, data: { status: 'CANCELLED' } });
+    res.json({ ok: true });
   }),
 );
 

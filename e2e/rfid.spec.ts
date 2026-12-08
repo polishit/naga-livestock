@@ -23,8 +23,8 @@ test('chips: receive, register with a chip, scan, remove for reuse and put on an
   // Scan Tag in the top bar: a chip in stock offers to register an animal with it.
   await page.getByRole('button', { name: 'Scan Tag' }).click();
   const scan = dialog(page);
-  await scan.getByLabel('Chip number, ear tag or Animal ID').fill('608000000555001');
-  await scan.getByLabel('Chip number, ear tag or Animal ID').press('Enter');
+  await scan.getByLabel('QR code, chip number, ear tag or ID').fill('608000000555001');
+  await scan.getByLabel('QR code, chip number, ear tag or ID').press('Enter');
   await expect(scan.getByText('Chip in stock, not on an animal')).toBeVisible();
   await scan.getByRole('button', { name: 'Register an Animal With This Chip' }).click();
 
@@ -44,8 +44,8 @@ test('chips: receive, register with a chip, scan, remove for reuse and put on an
 
   // Scanning the chip again opens the animal (owner and farm shown at once).
   await page.getByRole('button', { name: 'Scan Tag' }).click();
-  await dialog(page).getByLabel('Chip number, ear tag or Animal ID').fill('608.000000555001');
-  await dialog(page).getByLabel('Chip number, ear tag or Animal ID').press('Enter');
+  await dialog(page).getByLabel('QR code, chip number, ear tag or ID').fill('608.000000555001');
+  await dialog(page).getByLabel('QR code, chip number, ear tag or ID').press('Enter');
   await expect(dialog(page).getByText('Animal found')).toBeVisible();
   await expect(dialog(page).getByText(/Owner:/)).toBeVisible();
   await dialog(page).getByRole('button', { name: 'Open Animal' }).click();
@@ -91,7 +91,7 @@ test('chips: receive, register with a chip, scan, remove for reuse and put on an
 test('a wrong or unknown number is explained, not silently ignored', async ({ page }) => {
   await login(page);
   await page.getByRole('button', { name: 'Scan Tag' }).click();
-  const box = dialog(page).getByLabel('Chip number, ear tag or Animal ID');
+  const box = dialog(page).getByLabel('QR code, chip number, ear tag or ID');
   await box.fill('60800012');
   await box.press('Enter');
   await expect(
@@ -107,7 +107,7 @@ test('Scan & Serve: scan two animals and record one deworming for both', async (
   await login(page);
   await page.goto('/serve');
   await expect(page.getByRole('heading', { name: 'Scan & Serve' })).toBeVisible();
-  const box = page.getByLabel('Chip number, ear tag or Animal ID');
+  const box = page.getByLabel('QR code, chip number, ear tag or ID');
   // An ear tag works the same as a chip (the reader types it and presses Enter).
   await box.fill('ET-2401');
   await box.press('Enter');

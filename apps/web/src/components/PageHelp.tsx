@@ -329,6 +329,31 @@ const HELP: Record<string, Help> = {
       'Choose the service and product, then "Save for N Animals". The product used comes out of the Inventory.',
     ],
   },
+  '/tags': {
+    title: 'QR Tag Stock',
+    purpose: 'Blank QR ear tags printed by the office, and the tags already on animals.',
+    steps: [
+      'Select "Print New Tags", enter how many, and print the sheet (12 fit on one A4 page). Laminate or use waterproof sticker paper.',
+      'Put a tag on the animal, then scan it with the camera on "Register Animal" (or from Scan Tag at the top).',
+      'Owners can also scan a blank tag in their app to register an animal; check those on Individual Livestock.',
+      'Void a tag that was lost, damaged or fell off. Reprint a damaged tag from the animal’s page.',
+    ],
+    terms: [
+      ['QT-000001', 'The number printed under each QR code.'],
+      [
+        'Scanning',
+        'Any phone camera opens the system on the tag; the Camera button in the system reads it directly.',
+      ],
+    ],
+  },
+  '/scan': {
+    title: 'Scan Tag',
+    purpose: 'Find an animal, an owner or a blank tag by scanning its QR code or RFID chip.',
+    steps: [
+      'Select "Camera" and point it at the QR code, or let the RFID reader type the chip number.',
+      'Open the animal, farm or owner, or register an animal with a blank tag.',
+    ],
+  },
   '/chips': {
     title: 'RFID Chip Stock',
     purpose: 'Every chip the office has: in stock, on an animal, to collect, or damaged.',

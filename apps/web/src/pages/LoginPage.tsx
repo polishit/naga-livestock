@@ -56,7 +56,14 @@ export default function LoginPage() {
   if (user)
     return (
       <Navigate
-        to={user.role === 'OWNER' ? '/app' : ((location.state as { from?: string })?.from ?? '/')}
+        to={
+          user.role === 'OWNER'
+            ? // A scanned QR link (/s/…) still opens after signing in.
+              (location.state as { from?: string })?.from?.startsWith('/s/')
+              ? (location.state as { from: string }).from
+              : '/app'
+            : ((location.state as { from?: string })?.from ?? '/')
+        }
         replace
       />
     );

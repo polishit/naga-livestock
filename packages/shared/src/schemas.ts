@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { scanCode } from './scan';
 import {
   ANIMAL_STATUSES,
   BARANGAYS,
@@ -356,9 +357,12 @@ export type PopulationUpdateInput = z.infer<typeof populationUpdateSchema>;
 
 /* ---------- animals & ownership ---------- */
 
+/** An ear tag typed, scanned by a reader or read from a QR link (the code at the end is kept). */
+const earTagField = z.preprocess((v) => (typeof v === 'string' ? scanCode(v) : v), optText(40));
+
 export const animalCreateSchema = z.object({
   groupId: idField('Select a population group'),
-  earTag: optText(40),
+  earTag: earTagField,
   breed: optText(80),
   sex: z.enum(['Female', 'Male']).default('Female'),
   dob: pastDate(MIN_DOB),
@@ -404,7 +408,7 @@ export const transferCreateSchema = z.object({
 /* ---------- stray & violations ---------- */
 
 export const strayCreateSchema = z.object({
-  earTag: optText(40),
+  earTag: earTagField,
   ownerId: optId,
   species: z.enum(SPECIES),
   discoveredAt: optDateTime

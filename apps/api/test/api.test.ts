@@ -3704,3 +3704,196 @@ describe('Missing livestock and decision support', () => {
       });
   });
 });
+
+describe('QR tags: print, register by scan, owner app claims', () => {
+  it('prints blank tags, binds one when an animal is registered, and scans QR links', async () => {
+    const o = await admin.post('/api/owners').send({ fullName: 'Qr Owner', barangay: 'Pacol' });
+    const f = await admin
+      .post('/api/farms')
+      .send({ ownerId: o.body.id, name: 'QR Farm', type: 'backyard', barangay: 'Pacol' });
+    const g = await admin
+      .post('/api/population/groups')
+      .send({ farmId: f.body.id, species: 'Goat', count: 3 });
+    // Validation: 0 tags or more than 500 are refused.
+    expect((await admin.post('/api/tags/generate').send({ count: 0 })).status).toBe(400);
+    expect((await admin.post('/api/tags/generate').send({ count: 501 })).status).toBe(400);
+    const gen = await admin.post('/api/tags/generate').send({ count: 3, batch: 'Test sheet' });
+    expect(gen.status).toBe(201);
+    expect(gen.body.ids).toHaveLength(3);
+    const [t1, t2] = [
+      gen.body.first as string,
+      `QT-${String(Number(gen.body.first.slice(3)) + 1).padStart(6, '0')}`,
+    ];
+    // The next sheet continues the numbers.
+    const gen2 = await admin.post('/api/tags/generate').send({ count: 1 });
+    expect(Number(gen2.body.first.slice(3))).toBe(Number(gen.body.last.slice(3)) + 1);
+    // Scanning a blank tag (as a link from a phone camera) finds it as blank.
+    const s1 = await admin.get(`/api/chips/scan?q=${encodeURIComponent(`https://x.example/s/${t1}`)}`);
+    expect(s1.body).toMatchObject({ found: 'tag', tag: { code: t1, status: 'AVAILABLE' } });
+    // Labels for the sheet.
+    const labels = await admin.get(`/api/tags/labels?batch=${encodeURIComponent('Test sheet')}`);
+    expect(labels.body).toHaveLength(3);
+    // Registering an animal with the tag (typed loosely) binds it.
+    const a = await admin
+      .post('/api/animals')
+      .send({ groupId: g.body.id, sex: 'Female', earTag: t1.replace('-', ' ').toLowerCase() });
+    expect(a.status).toBe(201);
+    expect(a.body.earTag).toBe(t1);
+    const tag = await prisma.qrTag.findUnique({ where: { code: t1 } });
+    expect(tag).toMatchObject({ status: 'USED', animalId: a.body.id });
+    // The same tag cannot go on a second animal; an unknown QT number is refused.
+    const dup = await admin.post('/api/animals').send({ groupId: g.body.id, sex: 'Male', earTag: t1 });
+    expect(dup.status).toBe(400);
+    const unknown = await admin
+      .post('/api/animals')
+      .send({ groupId: g.body.id, sex: 'Male', earTag: 'QT-999990' });
+    expect(unknown.body.fieldErrors.earTag[0]).toMatch(/not a QR tag printed by the office/);
+    // Scanning the tag now opens the animal; the owner number opens the owner.
+    expect((await admin.get(`/api/chips/scan?q=${t1}`)).body).toMatchObject({
+      found: 'animal',
+      animal: { id: a.body.id },
+    });
+    const so = await admin.get(
+      `/api/chips/scan?q=${encodeURIComponent(`https://x.example/s/${o.body.code}`)}`,
+    );
+    expect(so.body).toMatchObject({ found: 'owner', owner: { id: o.body.id, farms: [{ id: f.body.id }] } });
+    // A new tag on the animal voids the old one.
+    const re = await admin.patch(`/api/animals/${a.body.id}`).send({ earTag: t2 });
+    expect(re.status).toBe(200);
+    expect((await prisma.qrTag.findUnique({ where: { code: t1 } }))!.status).toBe('VOID');
+    expect(await prisma.qrTag.findUnique({ where: { code: t2 } })).toMatchObject({
+      status: 'USED',
+      animalId: a.body.id,
+    });
+    // A voided tag cannot be used again.
+    const b = await admin.post('/api/animals').send({ groupId: g.body.id, sex: 'Male', earTag: t1 });
+    expect(b.body.fieldErrors.earTag[0]).toMatch(/voided/);
+    // Voiding a tag on an animal takes it off the animal.
+    const t2row = (await prisma.qrTag.findUnique({ where: { code: t2 } }))!;
+    expect((await admin.post(`/api/tags/${t2row.id}/void`).send({})).status).toBe(400);
+    expect(
+      (await admin.post(`/api/tags/${t2row.id}/void`).send({ reason: 'Fell off the animal' })).status,
+    ).toBe(200);
+    expect((await prisma.animal.findUnique({ where: { id: a.body.id } }))!.earTag).toBeNull();
+    // The animal label is its Animal ID now.
+    const al = (await admin.get(`/api/tags/labels?animalIds=${a.body.id}`)).body;
+    expect(al[0]).toMatchObject({ kind: 'animal', code: a.body.code });
+  });
+
+  it('an owner scans a blank tag to register an animal; the office approves or rejects it', async () => {
+    const o = await admin.post('/api/owners').send({ fullName: 'App Claimer', barangay: 'Carolina' });
+    const f = await admin
+      .post('/api/farms')
+      .send({ ownerId: o.body.id, name: 'Claim Farm', type: 'backyard', barangay: 'Carolina' });
+    const other = await admin.post('/api/owners').send({ fullName: 'Other Person', barangay: 'Carolina' });
+    const of = await admin
+      .post('/api/farms')
+      .send({ ownerId: other.body.id, name: 'Other Farm', type: 'backyard', barangay: 'Carolina' });
+    const og = await admin
+      .post('/api/population/groups')
+      .send({ farmId: of.body.id, species: 'Pig', count: 2 });
+    const otherAnimal = await admin.post('/api/animals').send({ groupId: og.body.id, sex: 'Female' });
+    const bcrypt = (await import('bcryptjs')).default;
+    await prisma.user.create({
+      data: {
+        name: 'App Claimer',
+        email: 'claimer@owner.local',
+        phone: '09175550999',
+        role: 'OWNER',
+        ownerId: o.body.id,
+        passwordHash: await bcrypt.hash('Claim#2026x', 10),
+        mustChangePassword: false,
+      },
+    });
+    const owner = request.agent(app);
+    expect(
+      (await owner.post('/api/auth/login').send({ email: 'claimer@owner.local', password: 'Claim#2026x' }))
+        .status,
+    ).toBe(200);
+    const gen = await admin.post('/api/tags/generate').send({ count: 3 });
+    const [c1, c2] = [
+      gen.body.first as string,
+      `QT-${String(Number(gen.body.first.slice(3)) + 1).padStart(6, '0')}`,
+    ];
+
+    // What the owner scans.
+    expect((await owner.get(`/api/my/scan?q=${c1}`)).body).toMatchObject({ found: 'blank', code: c1 });
+    expect((await owner.get(`/api/my/scan?q=${otherAnimal.body.code}`)).body.found).toBe('other');
+    expect((await owner.get(`/api/my/scan?q=NOTHING-1`)).body.found).toBe('none');
+    // The owner cannot use another owner's farm, a made-up tag or skip the required fields.
+    expect(
+      (
+        await owner
+          .post('/api/my/claims')
+          .send({ tagCode: c1, farmId: of.body.id, species: 'Goat', sex: 'Male' })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await owner
+          .post('/api/my/claims')
+          .send({ tagCode: 'QT-999991', farmId: f.body.id, species: 'Goat', sex: 'Male' })
+      ).body.fieldErrors.tagCode[0],
+    ).toMatch(/not a tag/);
+    const missing = await owner.post('/api/my/claims').send({ tagCode: c1, farmId: f.body.id });
+    expect(missing.body.fieldErrors.species).toBeTruthy();
+    expect(missing.body.fieldErrors.sex).toBeTruthy();
+    // Sent: the tag is held for this owner.
+    const cl = await owner
+      .post('/api/my/claims')
+      .send({ tagCode: c1, farmId: f.body.id, species: 'Goat', sex: 'Female', estimatedAge: '1 year' });
+    expect(cl.status).toBe(201);
+    expect(cl.body.code).toMatch(/^CLM-/);
+    expect(
+      (
+        await owner
+          .post('/api/my/claims')
+          .send({ tagCode: c1, farmId: f.body.id, species: 'Goat', sex: 'Male' })
+      ).status,
+    ).toBe(400);
+    expect((await owner.get(`/api/my/scan?q=${c1}`)).body.found).toBe('claimed');
+    // The office sees it and approves it: no goat herd on the farm, so one is made with 1 head.
+    const pending = (await admin.get('/api/tags/claims')).body;
+    expect(pending.some((x: { id: number }) => x.id === cl.body.id)).toBe(true);
+    const bell = (await admin.get('/api/notifications')).body.items.map((n: { title: string }) => n.title);
+    expect(bell.some((t: string) => /registered by owners/.test(t))).toBe(true);
+    const ok = await admin.post(`/api/tags/claims/${cl.body.id}/approve`).send({});
+    expect(ok.status).toBe(200);
+    const animal = await prisma.animal.findUnique({
+      where: { id: ok.body.animalId },
+      include: { group: true },
+    });
+    expect(animal).toMatchObject({ earTag: c1, species: 'Goat', sex: 'Female' });
+    expect(animal!.group).toMatchObject({ farmId: f.body.id, count: 1 });
+    expect((await prisma.qrTag.findUnique({ where: { code: c1 } }))!.status).toBe('USED');
+    expect((await admin.post(`/api/tags/claims/${cl.body.id}/approve`).send({})).status).toBe(400);
+    // A second goat: the herd is full, so the count goes up.
+    const cl2 = await owner
+      .post('/api/my/claims')
+      .send({ tagCode: c2, farmId: f.body.id, species: 'Goat', sex: 'Male' });
+    const ok2 = await admin
+      .post(`/api/tags/claims/${cl2.body.id}/approve`)
+      .send({ groupId: animal!.groupId });
+    expect(ok2.status).toBe(200);
+    expect((await prisma.populationGroup.findUnique({ where: { id: animal!.groupId } }))!.count).toBe(2);
+    // The owner sees both in My Livestock and opens one by scanning.
+    const mine = (await owner.get('/api/my/livestock')).body;
+    expect(mine.animals.map((x: { qrCode: string }) => x.qrCode)).toEqual(expect.arrayContaining([c1, c2]));
+    expect(
+      (await owner.get(`/api/my/scan?q=${encodeURIComponent(`https://x.example/s/${c1}`)}`)).body,
+    ).toMatchObject({ found: 'mine', animalId: animal!.id });
+    expect((await owner.get(`/api/my/livestock/${animal!.id}`)).body.code).toBe(animal!.code);
+    expect((await owner.get(`/api/my/livestock/${otherAnimal.body.id}`)).status).toBe(404);
+    // A third one is rejected with a reason; the owner can cancel only pending ones.
+    const c3 = gen.body.last as string;
+    const cl3 = await owner
+      .post('/api/my/claims')
+      .send({ tagCode: c3, farmId: f.body.id, species: 'Goat', sex: 'Male' });
+    expect((await admin.post(`/api/tags/claims/${cl3.body.id}/reject`).send({})).status).toBe(400);
+    expect(
+      (await admin.post(`/api/tags/claims/${cl3.body.id}/reject`).send({ reason: 'Photo unclear' })).status,
+    ).toBe(200);
+    expect((await owner.post(`/api/my/claims/${cl3.body.id}/cancel`)).status).toBe(400);
+    expect((await prisma.qrTag.findUnique({ where: { code: c3 } }))!.status).toBe('AVAILABLE');
+  });
+});
