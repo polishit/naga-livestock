@@ -780,6 +780,8 @@ export const settingsSchema = z.object({
   extraHolidays: z.string().max(2000).default(''),
   /** Heads one staff member can serve at a vaccination or deworming drive (for manpower planning). */
   headsPerStaffPerDrive: intField(10, 'At least 10', 2000).default(100),
+  /** A tagged animal not scanned, served or checked for this many days is "unaccounted for". */
+  unaccountedDays: intField(30, 'At least 30 days', 1095).default(180),
   /** Warn when a geotag photo is taken farther than this from the farm's pin */
   geoPhotoWarnMeters: intField(50, 'At least 50 m', 20000).default(300),
   /** A new disease report needs its first site visit within this many hours */

@@ -329,6 +329,21 @@ const HELP: Record<string, Help> = {
       'Choose the service and product, then "Save for N Animals". The product used comes out of the Inventory.',
     ],
   },
+  '/checks': {
+    title: 'Livestock Checks',
+    purpose: 'Find tagged animals not seen for a long time, and check farms by scanning every tag.',
+    steps: [
+      'Unaccounted For lists animals not scanned, served or registered in a long time (set the days in Settings).',
+      'Select "Start Field Audit", pick the farm, and scan every tag there. Finish to see which were not found and report them missing.',
+      'The Scan Log shows every scan: who, when, where, and any warning (missing animal, quarantine area).',
+    ],
+    terms: [
+      [
+        'Checkpoint mode',
+        'On the Scan Tag page: scans at a checkpoint or slaughterhouse are logged with the place, and missing or quarantined animals are flagged in red.',
+      ],
+    ],
+  },
   '/service-catalog': {
     title: 'Service Catalog',
     purpose:

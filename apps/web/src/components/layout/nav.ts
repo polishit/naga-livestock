@@ -18,6 +18,7 @@ import {
   Nfc,
   Package,
   QrCode,
+  ShieldCheck,
   Radar,
   ScanLine,
   SearchCheck,
@@ -207,6 +208,12 @@ export const NAV: NavSection[] = [
         label: 'Missing & Found Livestock',
         icon: SearchCheck,
         hint: 'Animals reported missing, and found animals matched to their owners by scanning',
+      },
+      {
+        to: '/checks',
+        label: 'Livestock Checks',
+        icon: ShieldCheck,
+        hint: 'Animals not seen for a long time, field audits by scanning, and the scan log',
       },
       { to: '/announcements', label: 'Announcements', icon: Megaphone, hint: 'Advisories sent to owners' },
       {

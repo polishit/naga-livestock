@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { fmtChip, scanCode } from '@livestock/shared';
+import { fmtChip, scanCode, type ScanPurpose } from '@livestock/shared';
+import { getScanMode, scanParams } from '@/lib/scanContext';
 import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/utils';
@@ -43,6 +44,8 @@ export interface ScanOwner {
 }
 export interface ScanResult {
   found: 'animal' | 'chip' | 'owner' | 'tag' | 'none';
+  /** Warnings: reported missing, inside a quarantine area, dead or sold. */
+  alerts?: { level: 'danger' | 'warning'; kind: string; text: string }[];
   number: string | null;
   problem?: string | null;
   chip?: { id: number; display: string; statusLabel: string; status: string; kindLabel: string } | null;
@@ -58,8 +61,11 @@ export interface ScanResult {
 }
 
 /** Looks up what was scanned or typed: a chip number, a QR code, an ear tag, an Animal ID or an owner number. */
-export const scanLookup = (q: string) =>
-  api.get<ScanResult>(`/api/chips/scan?q=${encodeURIComponent(q.trim())}`);
+export async function scanLookup(q: string, purpose?: ScanPurpose) {
+  const p = await scanParams(purpose);
+  p.set('q', q.trim());
+  return api.get<ScanResult>(`/api/chips/scan?${p.toString()}`);
+}
 
 /**
  * A scan box: an RFID reader types the number and presses Enter (like a keyboard), the camera button
@@ -70,7 +76,13 @@ export function ScanBox({
   autoFocus = true,
   placeholder = 'QR code, chip number, ear tag or ID',
   busyLabel = 'Looking up…',
+  purpose,
+  intercept,
 }: {
+  /** Handle the scanned code yourself instead of looking it up (e.g. a field audit). */
+  intercept?: (code: string) => void;
+  /** Why it is scanned (for the scan log); by default a lookup, or a checkpoint scan in checkpoint mode. */
+  purpose?: ScanPurpose;
   onResult: (r: ScanResult, typed: string) => void;
   autoFocus?: boolean;
   placeholder?: string;
@@ -84,24 +96,46 @@ export function ScanBox({
     if (autoFocus) setTimeout(() => ref.current?.focus(), 50);
   }, [autoFocus]);
   const [camera, setCamera] = useState(false);
-  const run = async (typed?: string) => {
-    const q = (typed ?? value).trim();
-    if (!q || busy) return;
+  // Scans that come in while one is still being looked up wait their turn (a reader can scan
+  // the next tag before the answer for the last one is back).
+  const queue = useRef<string[]>([]);
+  // The latest onResult (a queued scan answers with the page as it is now).
+  const onResultRef = useRef(onResult);
+  onResultRef.current = onResult;
+  const working = useRef(false);
+  const lookup = async (q: string) => {
+    working.current = true;
     setBusy(true);
     setError(null);
     try {
-      const r = await scanLookup(q);
+      const r = await scanLookup(q, purpose);
       // A QR link is passed on as its code (the part after /s/).
-      onResult(r, scanCode(q));
-      setValue('');
+      onResultRef.current(r, scanCode(q));
     } catch (e) {
       setError(
         e instanceof ApiError ? e.message : 'Could not look it up. Check the connection and try again.',
       );
     } finally {
-      setBusy(false);
-      ref.current?.focus();
+      const next = queue.current.shift();
+      if (next) void lookup(next);
+      else {
+        working.current = false;
+        setBusy(false);
+        ref.current?.focus();
+      }
     }
+  };
+  const run = async (typed?: string) => {
+    const q = (typed ?? value).trim();
+    if (!q) return;
+    setValue('');
+    if (intercept) {
+      intercept(q);
+      ref.current?.focus();
+      return;
+    }
+    if (working.current) queue.current.push(q);
+    else await lookup(q);
   };
   return (
     <div>
@@ -168,48 +202,51 @@ export function ScanAnswer({ r, onAction }: { r: ScanResult; onAction?: () => vo
   if (r.found === 'animal' && r.animal) {
     const a = r.animal;
     return (
-      <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-        <p className="flex items-center gap-1.5 text-[13px] font-semibold text-emerald-800">
-          <CheckCircle2 className="h-4 w-4" /> Animal found
-        </p>
-        <p className="mt-1 text-[18px] font-semibold text-slate-900">
-          {a.code} · {a.species} ({a.sex})
-        </p>
-        <p className="text-[14px] text-slate-700">
-          Owner: <b>{a.ownerName}</b>
-          {a.ownerContact ? ` · ${a.ownerContact}` : ''}
-          <br />
-          Farm: {a.farmName} · {a.barangay}
-          {r.chip ? (
-            <>
-              <br />
-              Chip: <span className="font-mono">{r.chip.display}</span>
-            </>
-          ) : null}
-          {a.earTag ? (
-            <>
-              <br />
-              Ear tag: {a.earTag}
-            </>
-          ) : null}
-        </p>
-        {a.status !== 'ACTIVE' && (
-          <p className="mt-2 flex items-start gap-1.5 text-[13px] font-medium text-amber-800">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            This animal is recorded as {a.status.toLowerCase()}.
-            {r.chip ? ' Collect the chip and return it for reuse on the animal’s page.' : ''}
+      <div className="space-y-2">
+        <ScanAlerts alerts={r.alerts} />
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+          <p className="flex items-center gap-1.5 text-[13px] font-semibold text-emerald-800">
+            <CheckCircle2 className="h-4 w-4" /> Animal found
           </p>
-        )}
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => go(`/animals/${a.id}`)}>
-            Open Animal
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => go(`/farms/${a.farmId}`)}>
-            Open Farm
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => go(`/owners/${a.ownerId}`)}>
-            Open Owner
-          </Button>
+          <p className="mt-1 text-[18px] font-semibold text-slate-900">
+            {a.code} · {a.species} ({a.sex})
+          </p>
+          <p className="text-[14px] text-slate-700">
+            Owner: <b>{a.ownerName}</b>
+            {a.ownerContact ? ` · ${a.ownerContact}` : ''}
+            <br />
+            Farm: {a.farmName} · {a.barangay}
+            {r.chip ? (
+              <>
+                <br />
+                Chip: <span className="font-mono">{r.chip.display}</span>
+              </>
+            ) : null}
+            {a.earTag ? (
+              <>
+                <br />
+                Ear tag: {a.earTag}
+              </>
+            ) : null}
+          </p>
+          {a.status !== 'ACTIVE' && (
+            <p className="mt-2 flex items-start gap-1.5 text-[13px] font-medium text-amber-800">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              This animal is recorded as {a.status.toLowerCase()}.
+              {r.chip ? ' Collect the chip and return it for reuse on the animal’s page.' : ''}
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => go(`/animals/${a.id}`)}>
+              Open Animal
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => go(`/farms/${a.farmId}`)}>
+              Open Farm
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => go(`/owners/${a.ownerId}`)}>
+              Open Owner
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -364,10 +401,40 @@ export function ScanTagButton() {
       </Button>
       <Dialog open={open} onOpenChange={setOpen} title="Scan Tag" size="sm" guardChanges={false}>
         <div className="space-y-4">
+          {open && getScanMode().checkpoint && (
+            <p className="rounded-lg bg-red-50 px-3 py-2 text-[13.5px] font-medium text-red-800">
+              Checkpoint mode{getScanMode().place ? `: ${getScanMode().place}` : ''}. Change it on the Scan
+              Tag page.
+            </p>
+          )}
           <ScanBox onResult={(r) => setResult(r)} />
           {result && <ScanAnswer r={result} onAction={() => setOpen(false)} />}
         </div>
       </Dialog>
+    </>
+  );
+}
+
+/** Red and amber warnings for a scanned animal (missing, quarantine area, dead or sold). */
+export function ScanAlerts({ alerts }: { alerts?: ScanResult['alerts'] }) {
+  if (!alerts?.length) return null;
+  return (
+    <>
+      {alerts.map((a) => (
+        <div
+          key={a.text}
+          role="alert"
+          className={cn(
+            'flex items-start gap-2 rounded-xl border-2 p-3 text-[14.5px] font-semibold',
+            a.level === 'danger'
+              ? 'border-red-500 bg-red-50 text-red-800'
+              : 'border-amber-400 bg-amber-50 text-amber-900',
+          )}
+        >
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+          <span>{a.text}</span>
+        </div>
+      ))}
     </>
   );
 }

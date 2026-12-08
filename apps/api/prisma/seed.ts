@@ -1920,6 +1920,22 @@ async function main() {
     },
   });
 
+  /* When each tagged animal was last seen: its latest service, or when it was registered. */
+  await prisma.$executeRawUnsafe(
+    'UPDATE `Animal` a LEFT JOIN (SELECT `animalId`, MAX(`date`) AS d FROM `Vaccination` WHERE `animalId` IS NOT NULL AND `voidedAt` IS NULL GROUP BY `animalId`) v ON v.`animalId` = a.`id` SET a.`lastSeenAt` = GREATEST(a.`createdAt`, COALESCE(v.d, a.`createdAt`))',
+  );
+  /* A few cattle not seen for a long time (Livestock Checks: Unaccounted For). */
+  const old = await prisma.animal.findMany({
+    where: { status: 'ACTIVE', species: { in: ['Cattle', 'Carabao'] } },
+    orderBy: { id: 'desc' },
+    take: 4,
+  });
+  for (const [i, a] of old.entries())
+    await prisma.animal.update({
+      where: { id: a.id },
+      data: { lastSeenAt: new Date(Date.now() - (200 + i * 45) * 86400000) },
+    });
+
   console.log(
     `Done: ${owners.length + 1} owners, ${farms.length + 1} farms, ${groupNo} groups, ${animals.length} animals, ${CASES.length} cases, ${VAX.length + SERVICES.length} service records, ${VISITS.length} field visits, ${strays.length} stray reports, 4 insurance applications, 2 lab submission batches.`,
   );

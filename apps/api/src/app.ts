@@ -16,6 +16,7 @@ import { HttpError } from './lib/http';
 import { animalsRouter, straysRouter, transfersRouter } from './routes/animals';
 import { tagsRouter } from './routes/tags';
 import { offeringsRouter } from './routes/offerings';
+import { monitoringRouter } from './routes/monitoring';
 import { animalChipRouter, chipsRouter } from './routes/chips';
 import { serveRouter } from './routes/serve';
 import { suppliesRouter } from './routes/supplies';
@@ -108,6 +109,7 @@ export function createApp() {
   api.use('/chips', chipsRouter);
   api.use('/tags', tagsRouter);
   api.use('/offerings', offeringsRouter);
+  api.use('/monitoring', monitoringRouter);
   api.use('/serve', serveRouter);
   api.use('/supplies', suppliesRouter);
   api.use('/missing', missingRouter);

@@ -228,6 +228,9 @@ export async function createServiceRecord(d: VaccinationCreateInput, by?: string
         by,
         tx,
       );
+    // Served: the tagged animal was seen today.
+    if (d.target === 'ANIMAL' && d.animalId)
+      await tx.animal.update({ where: { id: d.animalId }, data: { lastSeenAt: new Date() } });
     return { ...vv, supplyWarning: supply?.warning ?? null };
   });
 }

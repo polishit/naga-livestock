@@ -2175,6 +2175,11 @@ async function main() {
     },
   });
 
+  /* When each tagged animal was last seen: its latest service, or when it was registered. */
+  await prisma.$executeRawUnsafe(
+    'UPDATE `Animal` a LEFT JOIN (SELECT `animalId`, MAX(`date`) AS d FROM `Vaccination` WHERE `animalId` IS NOT NULL AND `voidedAt` IS NULL GROUP BY `animalId`) v ON v.`animalId` = a.`id` SET a.`lastSeenAt` = GREATEST(a.`createdAt`, COALESCE(v.d, a.`createdAt`))',
+  );
+
   const total = await prisma.populationGroup.aggregate({ _sum: { count: true } });
   console.log(
     `Done: ${owners.length + 1} owners, ${farms.length + 1} farms, ${groupId} groups (${total._sum.count} head), ${animals.length} animals, ${CASES.length} cases, ${VAX.length} vaccinations, ${strays.length} stray reports.`,

@@ -109,7 +109,8 @@ export function ServePage() {
         );
         return;
       }
-      setList((l) => [st, ...l]);
+      // Two quick scans of the same tag: keep it once.
+      setList((l) => (l.some((x) => x.animal.id === st.animal.id) ? l : [st, ...l]));
       setAnswer(null);
       setFind('');
     } catch {
@@ -163,6 +164,7 @@ export function ServePage() {
           <CardHeader title={`1. Scan the Animals${list.length ? ` (${list.length})` : ''}`} />
           <div className="space-y-3 p-4">
             <ScanBox
+              purpose="SERVICE"
               onResult={(r) => {
                 if (r.found === 'animal' && r.animal) void add(r.animal.id);
                 else setAnswer(r);

@@ -12,10 +12,12 @@ import {
   isQrTagCode,
   normalizeChip,
   scanCode,
+  scanContextSchema,
   type ChipKind,
   type ChipRemoveReason,
   type ChipStatus,
 } from '@livestock/shared';
+import { logScan, scanAlerts } from '../services/monitoring';
 import { prisma, type Prisma } from '../db';
 import { logActivity } from '../lib/activity';
 import { assertNotFuture, dateOnly, ymd } from '../lib/dates';
@@ -285,7 +287,22 @@ chipsRouter.get(
 chipsRouter.get(
   '/scan',
   ah(async (req, res) => {
-    res.json(await scanLookupAll(qstr(req.query.q) ?? ''));
+    const r: any = await scanLookupAll(qstr(req.query.q) ?? '');
+    // Warnings for the animal (missing, quarantine area, dead or sold), and the scan log.
+    const ctx = parse(scanContextSchema, req.query);
+    r.alerts = r.animal ? await scanAlerts(r.animal.id) : [];
+    await logScan(
+      {
+        found: r.found,
+        code: scanCode(qstr(req.query.q) ?? ''),
+        animalId: r.animal?.id,
+        ownerId: r.owner?.id ?? r.animal?.ownerId,
+        alerts: r.alerts,
+      },
+      ctx,
+      req.user,
+    );
+    res.json(r);
   }),
 );
 

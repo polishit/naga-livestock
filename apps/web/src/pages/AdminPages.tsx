@@ -268,6 +268,13 @@ export function SettingsPage() {
               <Input type="number" min={10} {...form.register('headsPerStaffPerDrive')} />
             </Field>
             <Field
+              label="Unaccounted after (days)"
+              error={err(e, 'unaccountedDays')}
+              hint="A tagged animal not scanned, served or checked for this long is listed in Livestock Checks."
+            >
+              <Input type="number" min={30} {...form.register('unaccountedDays')} />
+            </Field>
+            <Field
               label="Other days off"
               error={err(e, 'extraHolidays')}
               hint="Holy Week and other holidays, one date (YYYY-MM-DD) per line. Weekends and the regular holidays are already skipped."

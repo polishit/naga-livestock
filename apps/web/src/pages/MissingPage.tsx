@@ -424,6 +424,7 @@ function FoundAnimalDialog({ open, onOpenChange }: { open: boolean; onOpenChange
       ) : (
         <div className="space-y-4">
           <ScanBox
+            purpose="FOUND"
             onResult={(r, typed) => {
               setScan({ r, typed });
               if (r.animal) {

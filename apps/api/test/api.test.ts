@@ -4130,3 +4130,210 @@ describe('Service Catalog and request steps', () => {
     expect((await other.agent.post(`/api/my/service-requests/${rq.body.id}/confirm`)).status).toBe(404);
   });
 });
+
+describe('Monitoring: scan log, checkpoint alerts, unaccounted animals, field audits', () => {
+  it('logs every scan, warns about missing and quarantined animals, and tells the owner', async () => {
+    const o = await admin
+      .post('/api/owners')
+      .send({ fullName: 'Scan Log Owner', barangay: 'Pacol', contact: '09170000111' });
+    const f = await admin
+      .post('/api/farms')
+      .send({ ownerId: o.body.id, name: 'Scan Farm', type: 'backyard', barangay: 'Pacol' });
+    await prisma.farm.update({ where: { id: f.body.id }, data: { lat: 13.65, lng: 123.2 } });
+    const pg = await admin
+      .post('/api/population/groups')
+      .send({ farmId: f.body.id, species: 'Pig', count: 3 });
+    const pig = await admin.post('/api/animals').send({ groupId: pg.body.id, sex: 'Female' });
+    const pig2 = await admin.post('/api/animals').send({ groupId: pg.body.id, sex: 'Male' });
+    // A plain lookup is logged with who and where; the animal is marked seen.
+    const s1 = await admin.get(`/api/chips/scan?q=${pig.body.code}&lat=13.65&lng=123.2`);
+    expect(s1.body).toMatchObject({ found: 'animal', alerts: [] });
+    const log1 = (await admin.get(`/api/monitoring/scans?animalId=${pig.body.id}`)).body;
+    expect(log1[0]).toMatchObject({ purpose: 'LOOKUP', lat: 13.65, by: expect.any(String) });
+    // Bad coordinates are refused.
+    expect((await admin.get(`/api/chips/scan?q=${pig.body.code}&lat=200`)).status).toBe(400);
+    // Inside an active ASF monitoring zone: movement not allowed.
+    const z = await prisma.monitoringZone.create({
+      data: {
+        code: `MZ-T${Date.now() % 100000}`,
+        disease: 'African Swine Fever (ASF)',
+        barangay: 'Pacol',
+        lat: 13.651,
+        lng: 123.201,
+        radiusM: 1000,
+      },
+    });
+    const s2 = await admin.get(
+      `/api/chips/scan?q=${pig.body.code}&purpose=CHECKPOINT&place=${encodeURIComponent('Naga Abattoir')}`,
+    );
+    expect(s2.body.alerts.map((a: { kind: string }) => a.kind)).toContain('QUARANTINE');
+    await prisma.monitoringZone.update({ where: { id: z.id }, data: { status: 'LIFTED' } });
+    // Reported missing, then scanned at the abattoir: red alert, logged, owner told.
+    await admin
+      .post('/api/missing')
+      .send({
+        ownerId: o.body.id,
+        farmId: f.body.id,
+        animalId: pig2.body.id,
+        species: 'Pig',
+        lastSeenAt: '2026-12-01',
+        lastSeenPlace: 'Farm',
+      });
+    const bcrypt = (await import('bcryptjs')).default;
+    await prisma.user.create({
+      data: {
+        name: 'Scan Log Owner',
+        email: 'scanlog@owner.local',
+        role: 'OWNER',
+        ownerId: o.body.id,
+        passwordHash: await bcrypt.hash('Owner#2026x', 10),
+        mustChangePassword: false,
+      },
+    });
+    const s3 = await admin.get(
+      `/api/chips/scan?q=${pig2.body.code}&purpose=CHECKPOINT&place=${encodeURIComponent('Naga Abattoir')}`,
+    );
+    expect(s3.body.alerts[0]).toMatchObject({ level: 'danger', kind: 'MISSING' });
+    expect(s3.body.alerts[0].text).toMatch(/REPORTED MISSING.*09170000111/);
+    const cp = (await admin.get('/api/monitoring/scans?purpose=CHECKPOINT')).body;
+    expect(cp.find((r: { animalId: number }) => r.animalId === pig2.body.id)).toMatchObject({
+      place: 'Naga Abattoir',
+      alert: expect.stringMatching(/MISSING/),
+    });
+    const note = await prisma.notification.findFirst({
+      where: { user: { email: 'scanlog@owner.local' }, type: 'MISSING' },
+    });
+    expect(note?.title).toMatch(/was scanned/);
+    expect(note?.body).toMatch(/Naga Abattoir/);
+    // Dead animal: an amber warning.
+    await prisma.animal.update({ where: { id: pig.body.id }, data: { status: 'DECEASED' } });
+    expect((await admin.get(`/api/chips/scan?q=${pig.body.code}`)).body.alerts[0]).toMatchObject({
+      kind: 'STATUS',
+      level: 'warning',
+    });
+  });
+
+  it('lists animals not seen for a long time; a scan or a service takes them off', async () => {
+    const o = await admin.post('/api/owners').send({ fullName: 'Old Herd Owner', barangay: 'Carolina' });
+    const f = await admin
+      .post('/api/farms')
+      .send({ ownerId: o.body.id, name: 'Old Herd', type: 'backyard', barangay: 'Carolina' });
+    const g = await admin
+      .post('/api/population/groups')
+      .send({ farmId: f.body.id, species: 'Cattle', count: 2 });
+    const cow = await admin.post('/api/animals').send({ groupId: g.body.id, sex: 'Female' });
+    const cow2 = await admin.post('/api/animals').send({ groupId: g.body.id, sex: 'Female' });
+    const old = new Date(Date.now() - 400 * 86400000);
+    await prisma.animal.updateMany({
+      where: { id: { in: [cow.body.id, cow2.body.id] } },
+      data: { lastSeenAt: old },
+    });
+    let list = (await admin.get('/api/monitoring/unaccounted')).body;
+    expect(list.days).toBe(180);
+    expect(list.animals.map((a: { id: number }) => a.id)).toEqual(
+      expect.arrayContaining([cow.body.id, cow2.body.id]),
+    );
+    expect(list.animals.find((a: { id: number }) => a.id === cow.body.id).daysAgo).toBeGreaterThanOrEqual(
+      399,
+    );
+    // Decision Support points to a field audit.
+    const dec = (await admin.get('/api/insights/decisions')).body;
+    expect(
+      dec.some(
+        (d: { area: string; title: string }) =>
+          d.area === 'Monitoring' && /tagged animals? not seen/.test(d.title),
+      ),
+    ).toBe(true);
+    // Scanned: seen today. Served: seen today.
+    await admin.get(`/api/chips/scan?q=${cow.body.code}`);
+    const sv = await admin
+      .post('/api/vaccinations')
+      .send({
+        farmId: f.body.id,
+        target: 'ANIMAL',
+        animalId: cow2.body.id,
+        count: 1,
+        serviceType: 'DEWORMING',
+        vaccine: 'Albendazole',
+        date: new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10),
+      });
+    expect(sv.body).toMatchObject({ id: expect.any(Number) });
+    list = (await admin.get('/api/monitoring/unaccounted')).body;
+    expect(list.animals.some((a: { id: number }) => a.id === cow.body.id || a.id === cow2.body.id)).toBe(
+      false,
+    );
+  });
+
+  it('a field audit scans every tag on a farm and reports the ones not found', async () => {
+    const o = await admin.post('/api/owners').send({ fullName: 'Audit Owner', barangay: 'Pacol' });
+    const f = await admin
+      .post('/api/farms')
+      .send({ ownerId: o.body.id, name: 'Audit Farm', type: 'backyard', barangay: 'Pacol' });
+    const g = await admin
+      .post('/api/population/groups')
+      .send({ farmId: f.body.id, species: 'Goat', count: 3 });
+    const goats: { id: number; code: string }[] = [];
+    for (const sex of ['Female', 'Female', 'Male'])
+      goats.push((await admin.post('/api/animals').send({ groupId: g.body.id, sex })).body);
+    const empty = await admin
+      .post('/api/farms')
+      .send({ ownerId: o.body.id, name: 'Empty Farm', type: 'backyard', barangay: 'Pacol' });
+    expect((await admin.post('/api/monitoring/audits').send({})).body.fieldErrors.farmId).toBeTruthy();
+    expect(
+      (await admin.post('/api/monitoring/audits').send({ farmId: empty.body.id })).body.fieldErrors.farmId[0],
+    ).toMatch(/no tagged animals/);
+    const start = await admin.post('/api/monitoring/audits').send({ farmId: f.body.id });
+    expect(start.status).toBe(201);
+    // Starting again opens the same audit.
+    expect((await admin.post('/api/monitoring/audits').send({ farmId: f.body.id })).body).toMatchObject({
+      id: start.body.id,
+      resumed: true,
+    });
+    const id = start.body.id;
+    const r1 = await admin
+      .post(`/api/monitoring/audits/${id}/scan`)
+      .send({ q: `https://x.example/s/${goats[0].code}` });
+    expect(r1.body).toMatchObject({ result: 'FOUND', audit: { foundCount: 1, expectedCount: 3 } });
+    expect(
+      (await admin.post(`/api/monitoring/audits/${id}/scan`).send({ q: goats[0].code })).body.result,
+    ).toBe('ALREADY');
+    expect(
+      (await admin.post(`/api/monitoring/audits/${id}/scan`).send({ q: goats[1].code })).body.result,
+    ).toBe('FOUND');
+    // An animal from another farm, and something that is not an animal.
+    const other = await admin
+      .post('/api/farms')
+      .send({ ownerId: o.body.id, name: 'Other Audit Farm', type: 'backyard', barangay: 'Pacol' });
+    const og = await admin
+      .post('/api/population/groups')
+      .send({ farmId: other.body.id, species: 'Goat', count: 1 });
+    const stranger = await admin.post('/api/animals').send({ groupId: og.body.id, sex: 'Male' });
+    const r3 = await admin.post(`/api/monitoring/audits/${id}/scan`).send({ q: stranger.body.code });
+    expect(r3.body).toMatchObject({ result: 'OTHER_FARM', audit: { othersCount: 1 } });
+    expect((await admin.post(`/api/monitoring/audits/${id}/scan`).send({ q: 'NOPE-1' })).body.result).toBe(
+      'NOT_AN_ANIMAL',
+    );
+    expect((await admin.post(`/api/monitoring/audits/${id}/scan`).send({ q: '' })).status).toBe(400);
+    // The audit scans are in the log.
+    expect(
+      (await admin.get('/api/monitoring/scans?purpose=AUDIT')).body.filter(
+        (r: { animalId: number }) => r.animalId === goats[0].id,
+      ).length,
+    ).toBe(2);
+    // Finish: only an animal not found can be reported missing.
+    expect(
+      (await admin.post(`/api/monitoring/audits/${id}/finish`).send({ reportMissing: [goats[0].id] })).status,
+    ).toBe(400);
+    const fin = await admin
+      .post(`/api/monitoring/audits/${id}/finish`)
+      .send({ reportMissing: [goats[2].id], note: 'Owner says it strayed' });
+    expect(fin.status).toBe(200);
+    expect(fin.body.reported[0]).toMatch(/^MIS-/);
+    expect(fin.body.audit).toMatchObject({ status: 'DONE', notFoundCount: 1, foundCount: 2 });
+    expect((await prisma.animal.findUnique({ where: { id: goats[2].id } }))!.status).toBe('MISSING');
+    expect((await admin.post(`/api/monitoring/audits/${id}/scan`).send({ q: goats[2].code })).status).toBe(
+      400,
+    );
+    expect((await admin.post(`/api/monitoring/audits/${id}/finish`).send({})).status).toBe(400);
+  });
+});

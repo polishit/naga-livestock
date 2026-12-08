@@ -8,3 +8,4 @@ export * from './rfid';
 export * from './supplies';
 export * from './qr';
 export * from './catalog';
+export * from './monitoring';

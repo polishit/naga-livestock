@@ -48,6 +48,7 @@ function serializeAnimal(a: any) {
     chipNumber: a.chip?.number ?? null,
     chipDisplay: a.chip ? fmtChip(a.chip.number) : null,
     chipKind: a.chip?.kind ?? null,
+    lastSeenAt: a.lastSeenAt ?? null,
     species: a.species,
     breed: a.breed,
     sex: a.sex,
@@ -206,6 +207,7 @@ animalsRouter.post(
       const created = await tx.animal.create({
         data: {
           code: tempCode(),
+          lastSeenAt: new Date(),
           earTag: d.earTag ?? null,
           groupId: group.id,
           species: group.species,

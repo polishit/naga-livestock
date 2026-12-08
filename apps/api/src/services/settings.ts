@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS: SettingsInput = {
   visitsPerStaffPerDay: 4,
   extraHolidays: '',
   headsPerStaffPerDrive: 100,
+  unaccountedDays: 180,
   geoPhotoWarnMeters: 300,
   siteVisitHours: 24,
   zoneVisitDays: 7,

@@ -13,6 +13,7 @@ import { PhotoGallery, err, useZodForm } from '@/components/forms';
 import { ErrorBox, PageHeader, StatCard } from '@/components/page';
 import { Badge, Button, Card, Dialog, Field, Input, Select, Textarea, type Tone } from '@/components/ui';
 import { openPrint } from '@/components/Qr';
+import { ScanModeCard } from './ChecksPage';
 import { ScanAnswer, ScanBox, scanLookup, type ScanResult } from '@/components/ScanTag';
 
 interface TagRow {
@@ -316,6 +317,9 @@ export function ScanPage() {
         title="Scan Tag"
         subtitle="Scan a QR tag, an RFID chip or an owner card, or type the number."
       />
+      <div className="mb-4">
+        <ScanModeCard />
+      </div>
       <Card className="space-y-4 p-4">
         <ScanBox onResult={(r) => setResult(r)} autoFocus={!q} />
         {problem && <p className="text-[14px] text-red-600">{problem}</p>}

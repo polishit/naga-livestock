@@ -292,6 +292,8 @@ model Animal {
   photoKeys    Json?
   remarks      String?             @db.VarChar(500)
   status       AnimalStatus        @default(ACTIVE)
+  /// Last time it was scanned, served or registered ("unaccounted for" when too long ago)
+  lastSeenAt     DateTime?
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
   group        PopulationGroup     @relation(fields: [groupId], references: [id])
@@ -1241,4 +1243,54 @@ model ServiceOffering {
   updatedAt         DateTime @updatedAt
 
   @@index([archived])
+}
+
+/// Every scan of a tag, chip or owner card: who, when, where and why.
+model ScanEvent {
+  id        Int      @id @default(autoincrement())
+  /// What was scanned (cleaned code)
+  code      String   @db.VarChar(60)
+  /// animal | owner | tag | chip | none
+  found     String   @db.VarChar(10)
+  animalId  Int?
+  ownerId   Int?
+  /// LOOKUP | SERVICE | AUDIT | CHECKPOINT | FOUND
+  purpose   String   @default("LOOKUP") @db.VarChar(12)
+  place     String?  @db.VarChar(120)
+  lat       Float?
+  lng       Float?
+  auditId   Int?
+  /// A warning shown when it was scanned (missing, quarantine area, dead)
+  alert     String?  @db.VarChar(300)
+  byName    String?  @db.VarChar(120)
+  byUserId  Int?
+  at        DateTime @default(now())
+
+  @@index([animalId, at])
+  @@index([at])
+  @@index([auditId])
+}
+
+/// A field audit: staff scan every tagged animal on a farm to check they are all there.
+model FieldAudit {
+  id         Int       @id @default(autoincrement())
+  code       String    @unique @db.VarChar(20)
+  farmId     Int
+  /// OPEN | DONE
+  status     String    @default("OPEN") @db.VarChar(8)
+  /// Animal IDs expected (tagged and active when the audit started)
+  expected   Json
+  found      Json
+  /// Scanned but registered to another farm
+  others     Json
+  /// Not found when the audit was finished
+  notFound   Json?
+  note       String?   @db.VarChar(500)
+  startedBy  String?   @db.VarChar(120)
+  finishedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([farmId])
+  @@index([status])
 }

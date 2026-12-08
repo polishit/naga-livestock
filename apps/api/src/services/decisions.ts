@@ -1,5 +1,6 @@
 import { fmtDate, isoDate } from '@livestock/shared';
 import { prisma } from '../db';
+import { unaccounted } from './monitoring';
 import { ymd } from '../lib/dates';
 import { hotspots, targetProgress } from './insights';
 import { manpower, supplyForecast } from './supplies';
@@ -7,7 +8,7 @@ import { manpower, supplyForecast } from './supplies';
 /** One thing the office should decide or do, with the reason and where to do it. */
 export interface Decision {
   level: 'urgent' | 'soon' | 'plan';
-  area: 'Disease' | 'Vaccination' | 'Supplies' | 'Manpower' | 'Registry' | 'Missing livestock';
+  area: 'Disease' | 'Vaccination' | 'Supplies' | 'Manpower' | 'Registry' | 'Missing livestock' | 'Monitoring';
   title: string;
   why: string;
   action: string;
@@ -163,6 +164,20 @@ export async function decisions(): Promise<Decision[]> {
       why: `${d.drives.length ? `Drive ${d.drives.join(', ')} needs ${d.staffAtDrives} staff; ` : ''}${d.visits} farm visit(s) planned`,
       action: 'Move a visit to another day or borrow staff',
       href: '/manpower',
+    });
+
+  // Tagged animals not scanned, served or checked for a long time, by barangay.
+  const lost = await unaccounted();
+  const seenBy = new Map<string, number>();
+  for (const a of lost.animals) seenBy.set(a.barangay, (seenBy.get(a.barangay) ?? 0) + 1);
+  for (const [b, n] of [...byBrgy.entries()].sort((a, c) => c[1] - a[1]).slice(0, 3))
+    out.push({
+      level: n >= 5 ? 'soon' : 'plan',
+      area: 'Monitoring',
+      title: `${b}: ${n} tagged animal${n === 1 ? '' : 's'} not seen in over ${lost.days} days`,
+      why: 'They may have been sold, slaughtered, lost or moved without a record',
+      action: `Do a field audit of the farms in ${b} (scan every tag)`,
+      href: '/checks',
     });
 
   // Tagged animals still without an RFID chip, by barangay.

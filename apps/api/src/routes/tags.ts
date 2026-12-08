@@ -413,6 +413,7 @@ tagsRouter.post(
       const created = await tx.animal.create({
         data: {
           code: tempCode(),
+          lastSeenAt: new Date(),
           earTag: claim.tagCode,
           groupId,
           species: claim.species,

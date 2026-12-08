@@ -426,6 +426,7 @@ export function AnimalDetailPage() {
         dialog={dlg === 'chip-on' || dlg === 'chip-off' ? dlg : null}
         setDialog={setDlg}
       />
+      <ScanHistory animalId={a.id} lastSeenAt={(a as { lastSeenAt?: string | null }).lastSeenAt ?? null} />
       <Tabs
         className="mt-5"
         value={tab}
@@ -665,5 +666,62 @@ export function OwnershipPage() {
         />
       )}
     </div>
+  );
+}
+
+/** When the animal was last seen, and the last scans of its tag (who, when, where). */
+function ScanHistory({ animalId, lastSeenAt }: { animalId: number; lastSeenAt: string | null }) {
+  const { data } = useApi<
+    {
+      id: number;
+      at: string;
+      purposeLabel: string;
+      place: string | null;
+      lat: number | null;
+      lng: number | null;
+      by: string | null;
+      alert: string | null;
+    }[]
+  >(`/api/monitoring/scans?animalId=${animalId}`);
+  const [all, setAll] = useState(false);
+  const rows = all ? (data ?? []) : (data ?? []).slice(0, 3);
+  return (
+    <Card className="mt-4 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[15px] font-semibold">Last Seen and Scans</p>
+        <span className="text-[14px] text-slate-600">
+          Last seen: <b>{lastSeenAt ? fmtDateTime(lastSeenAt) : 'never'}</b>
+        </span>
+      </div>
+      {!data?.length ? (
+        <p className="mt-1 text-[14px] text-slate-500">Its tag has not been scanned yet.</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-slate-100 text-[14px]">
+          {rows.map((r) => (
+            <li key={r.id} className="py-1.5">
+              <b className="font-medium">{fmtDateTime(r.at)}</b> · {r.purposeLabel}
+              {r.place ? ` · ${r.place}` : ''}
+              {r.lat != null && (
+                <a
+                  className="ml-1 text-brand-strong underline"
+                  href={`https://www.google.com/maps?q=${r.lat},${r.lng}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  map
+                </a>
+              )}
+              {r.by ? ` · ${r.by}` : ''}
+              {r.alert && <span className="block text-[13px] font-medium text-red-700">{r.alert}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {(data?.length ?? 0) > 3 && (
+        <Button size="sm" variant="ghost" className="mt-1" onClick={() => setAll((v) => !v)}>
+          {all ? 'Show less' : `Show all ${data!.length}`}
+        </Button>
+      )}
+    </Card>
   );
 }
