@@ -1,4 +1,4 @@
-import { Camera, ClipboardCheck, Home, Package, Stethoscope, UserRound } from 'lucide-react';
+import { Camera, ClipboardCheck, Copy, Home, Package, Stethoscope, UserRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -26,6 +26,10 @@ import {
   type VisitPurpose,
   OTHER_SERVICES,
   SERVICE_PRODUCTS,
+  FINDING_PRESETS,
+  NEXT_DATE_PRESETS,
+  daysBetween,
+  plusDays,
 } from '@livestock/shared';
 import { ApiError, isQueued, mutate } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -98,6 +102,73 @@ export function ServiceTypePicker({
   );
 }
 
+/* "Same as Last Record": the last service saved on this device, to fill the next one quickly. */
+interface LastService {
+  serviceType: string;
+  vaccine?: string | null;
+  serviceOther?: string | null;
+  batch?: string | null;
+  administeredBy?: string | null;
+  remarks?: string | null;
+  nextDays?: number | null;
+}
+const LAST_KEY = 'livestock:last-service';
+function rememberLast(v: Record<string, unknown>) {
+  try {
+    const date = String(v.date ?? '');
+    const next = String(v.nextDate ?? '');
+    const last: LastService = {
+      serviceType: String(v.serviceType ?? 'DEWORMING'),
+      vaccine: (v.vaccine as string) || null,
+      serviceOther: (v.serviceOther as string) || null,
+      batch: (v.batch as string) || null,
+      administeredBy: (v.administeredBy as string) || null,
+      remarks: (v.remarks as string) || null,
+      nextDays: date && next ? daysBetween(date, next) : null,
+    };
+    localStorage.setItem(LAST_KEY, JSON.stringify(last));
+  } catch {
+    // Private mode or storage full: the shortcut is simply not offered.
+  }
+}
+function readLast(): LastService | null {
+  try {
+    const raw = localStorage.getItem(LAST_KEY);
+    const v = raw ? (JSON.parse(raw) as LastService) : null;
+    return v && (SERVICE_TYPES as readonly string[]).includes(v.serviceType) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Tappable quick picks under a field (findings, "next in 3 months"…). */
+function PresetChips({
+  options,
+  onPick,
+  label,
+}: {
+  options: readonly string[];
+  onPick: (x: string) => void;
+  label?: string;
+}) {
+  if (!options.length) return null;
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+      {label && <span className="text-[12.5px] text-slate-500">{label}:</span>}
+      {options.map((x) => (
+        <button
+          key={x}
+          type="button"
+          onClick={() => onPick(x)}
+          className="rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-[12.5px] text-slate-700 hover:border-brand hover:bg-brand-light"
+        >
+          {x}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Record a deworming, check-up, vaccination, treatment or other field service. */
 export function ServiceDialog({
   open,
@@ -141,11 +212,13 @@ export function ServiceDialog({
       // The Inventory ran short: tell staff so the stock can be counted.
       const w = (res as { supplyWarning?: string | null }).supplyWarning;
       if (w) toast.warning(w, { duration: 10000 });
+      rememberLast(form.getValues() as Record<string, unknown>);
       onOpenChange(false);
     },
   });
   const e = form.formState.errors;
   const staff = useStaffNames();
+  const last = open ? readLast() : null;
   const fId = Number(form.watch('farmId'));
   const target = form.watch('target');
   // Pregnancy diagnosis and insemination are given to cattle and carabao only.
@@ -190,6 +263,34 @@ export function ServiceDialog({
         })}
         className="space-y-4"
       >
+        {last && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-sky-50 px-3 py-2 text-[14px] text-sky-900">
+            <span>
+              Last record: <b>{SERVICE_TYPE_LABELS[last.serviceType as ServiceType] ?? 'Service'}</b>
+              {last.vaccine ? ` · ${last.vaccine}` : ''}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                const d = (form.getValues('date') as string) || isoDate();
+                const set = (k: string, v: unknown) =>
+                  form.setValue(k as any, v as any, { shouldDirty: true });
+                set('serviceType', last.serviceType);
+                set('vaccine', last.vaccine ?? '');
+                set('serviceOther', last.serviceOther ?? '');
+                set('batch', last.batch ?? '');
+                set('administeredBy', last.administeredBy ?? '');
+                set('remarks', last.remarks ?? '');
+                set('nextDate', last.nextDays ? plusDays(d, last.nextDays) : '');
+                toast.success('Filled in from the last record. Check the farm and animals.');
+              }}
+            >
+              <Copy /> Same as Last Record
+            </Button>
+          </div>
+        )}
         <FormSection icon={Stethoscope} title="Service" description="What was given and when.">
           <Field label="Service *">
             <ServiceTypePicker
@@ -323,13 +424,26 @@ export function ServiceDialog({
           <Field label={PRODUCT_LABEL[type]} error={err(e, 'vaccine')}>
             <FormChoice form={form} name="vaccine" options={productsFor(type)} invalid={!!e.vaccine} />
           </Field>
-          <Field
-            label={isVax ? 'Next dose' : `Next ${SERVICE_TYPE_LABELS[type].toLowerCase()}`}
-            error={err(e, 'nextDate')}
-            hint="Optional — adds a reminder"
-          >
-            <Input type="date" min={date || isoDate()} {...form.register('nextDate')} />
-          </Field>
+          <div>
+            <Field
+              label={isVax ? 'Next dose' : `Next ${SERVICE_TYPE_LABELS[type].toLowerCase()}`}
+              error={err(e, 'nextDate')}
+              hint="Optional — adds a reminder"
+            >
+              <Input type="date" min={date || isoDate()} {...form.register('nextDate')} />
+            </Field>
+            <PresetChips
+              label="Next in"
+              options={NEXT_DATE_PRESETS.map((p) => p.label)}
+              onPick={(l) => {
+                const p = NEXT_DATE_PRESETS.find((x) => x.label === l)!;
+                form.setValue('nextDate', plusDays(date || isoDate(), p.days) as any, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                });
+              }}
+            />
+          </div>
           {isVax && (
             <>
               <Field label="Dose Number" error={err(e, 'doseNumber')}>
@@ -342,13 +456,25 @@ export function ServiceDialog({
           )}
         </FormSection>
 
-        <FormSection icon={UserRound} title="Done By and Remarks">
+        <FormSection icon={UserRound} title="Done By and Findings">
           <Field label="Done By" error={err(e, 'administeredBy')}>
             <FormChoice form={form} name="administeredBy" options={staff} placeholder="Select staff…" />
           </Field>
-          <Field label="Remarks" error={err(e, 'remarks')}>
-            <Input {...form.register('remarks')} placeholder="Optional" />
-          </Field>
+          <div>
+            <Field label="Remarks / Findings" error={err(e, 'remarks')}>
+              <Input {...form.register('remarks')} placeholder="Optional" />
+            </Field>
+            <PresetChips
+              options={FINDING_PRESETS[type] ?? []}
+              onPick={(x) => {
+                const cur = ((form.getValues('remarks') as string) ?? '').trim();
+                if (cur.split('; ').includes(x)) return;
+                form.setValue('remarks', (cur ? `${cur}; ${x}` : x).slice(0, 500) as any, {
+                  shouldDirty: true,
+                });
+              }}
+            />
+          </div>
         </FormSection>
 
         <FormSection

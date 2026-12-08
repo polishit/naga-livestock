@@ -1,4 +1,4 @@
-import { Camera, Loader2, QrCode, ScanLine, Search, Tag } from 'lucide-react';
+import { Camera, CheckCircle2, Loader2, QrCode, ScanLine, Search, Tag } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { SPECIES, animalClaimSchema, breedsFor, fmtDate, scanCode } from '@livestock/shared';
@@ -258,6 +258,13 @@ function MyLivestockScreen() {
 }
 
 interface MyAnimalDetail extends MyAnimal {
+  toConfirm: {
+    id: number;
+    code: string;
+    status: string;
+    serviceLabel: string;
+    scheduledDate: string | null;
+  }[];
   services: {
     id: number;
     date: string;
@@ -271,6 +278,7 @@ interface MyAnimalDetail extends MyAnimal {
 function MyAnimalScreen() {
   const { id } = useParams();
   const { data, isLoading, error } = useApi<MyAnimalDetail>(`/api/my/livestock/${id}`);
+  const { busy, run } = useSubmit();
   if (isLoading) return <Loading />;
   if (error || !data)
     return (
@@ -287,6 +295,27 @@ function MyAnimalScreen() {
       sub={`${data.code} · ${data.farmName}`}
     >
       {data.status === 'MISSING' && <Panel tone="amber">This animal is reported missing.</Panel>}
+      {data.toConfirm.map((r) => (
+        <Panel key={r.id} tone="green">
+          <p className="text-[15.5px] font-semibold">
+            {r.serviceLabel} {r.status === 'DONE' ? 'is completed' : 'is today'} ({r.code})
+          </p>
+          <p className="mb-2 text-[14px] text-slate-700">Did you receive the service? Tap to confirm.</p>
+          <Button
+            className={cn(big, 'w-full')}
+            loading={busy}
+            onClick={() =>
+              void run(
+                null,
+                () => api.post(`/api/my/service-requests/${r.id}/confirm`),
+                'Thank you. Confirmed.',
+              )
+            }
+          >
+            <CheckCircle2 /> Confirm Service Received
+          </Button>
+        </Panel>
+      ))}
       <Panel>
         <QrCard
           code={data.qrCode}

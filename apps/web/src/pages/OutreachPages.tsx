@@ -1226,7 +1226,7 @@ function ScheduleCard({
         ),
       })),
     ...(requests.data ?? [])
-      .filter((r) => r.status === 'SCHEDULED' && r.scheduledDate)
+      .filter((r) => (r.status === 'SCHEDULED' || r.status === 'ONGOING') && r.scheduledDate)
       .map((r) => ({
         id: `r${r.id}`,
         date: r.scheduledDate!.slice(0, 10),

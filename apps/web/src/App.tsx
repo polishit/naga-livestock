@@ -21,6 +21,7 @@ const ManpowerPage = lazy(() => import('@/pages/SuppliesPages').then((m) => ({ d
 const MissingPage = lazy(() => import('@/pages/MissingPage').then((m) => ({ default: m.MissingPage })));
 const DecisionPage = lazy(() => import('@/pages/DecisionPage').then((m) => ({ default: m.DecisionPage })));
 const ChipStockPage = lazy(() => import('@/pages/ChipStockPage').then((m) => ({ default: m.ChipStockPage })));
+const CatalogPage = lazy(() => import('@/pages/CatalogPage').then((m) => ({ default: m.CatalogPage })));
 const QrTagsPage = lazy(() => import('@/pages/QrTagsPage').then((m) => ({ default: m.QrTagsPage })));
 const ScanPage = lazy(() => import('@/pages/QrTagsPage').then((m) => ({ default: m.ScanPage })));
 const PrintPage = lazy(() => import('@/pages/PrintPage').then((m) => ({ default: m.PrintPage })));
@@ -167,6 +168,7 @@ export default function App() {
           <Route path="animals" element={<AnimalsPage />} />
           <Route path="chips" element={<ChipStockPage />} />
           <Route path="tags" element={<QrTagsPage />} />
+          <Route path="service-catalog" element={<CatalogPage />} />
           <Route path="scan" element={<ScanPage />} />
           <Route path="serve" element={<ServePage />} />
           <Route path="supplies" element={<InventoryPage />} />

@@ -23,6 +23,10 @@ import {
   roundDistance,
   serviceRequestUpdateSchema,
   type PopReason,
+  OPEN_REQUEST_STATUSES,
+  REQUEST_NEXT,
+  SERVICE_REQUEST_STATUS_LABELS,
+  type ServiceRequestStatus,
 } from '@livestock/shared';
 import { forgetUserState, requireReviewer } from '../auth/auth';
 import { audit, prisma } from '../db';
@@ -73,7 +77,7 @@ export async function reviewCounts() {
     prisma.populationRequest.count({ where: { status: 'PENDING' } }),
     prisma.diseaseReport.count({ where: { status: 'REPORTED' } }),
     prisma.ownerVaccination.count({ where: { status: 'SUBMITTED' } }),
-    prisma.serviceRequest.count({ where: { status: 'REQUESTED' } }),
+    prisma.serviceRequest.count({ where: { status: { in: ['REQUESTED', 'APPROVED'] } } }),
   ]);
   return {
     owners,
@@ -805,14 +809,18 @@ reviewRouter.get(
   ah(async (req, res) => {
     const all = req.query.all === '1';
     const rows = await prisma.serviceRequest.findMany({
-      where: all ? {} : { status: { in: ['REQUESTED', 'SCHEDULED'] } },
+      where: all ? {} : { status: { in: [...OPEN_REQUEST_STATUSES] } },
       orderBy: { id: all ? 'desc' : 'asc' },
       take: 200,
     });
-    const [farms, owners] = await Promise.all([
+    const [farms, offerings, owners] = await Promise.all([
       prisma.farm.findMany({
         where: { id: { in: rows.map((r) => r.farmId) } },
         select: { id: true, code: true, name: true, barangay: true },
+      }),
+      prisma.serviceOffering.findMany({
+        where: { id: { in: rows.map((r) => r.offeringId).filter((x): x is number => !!x) } },
+        select: { id: true, name: true, requirements: true, fee: true },
       }),
       prisma.owner.findMany({
         where: { id: { in: rows.map((r) => r.ownerId) } },
@@ -824,7 +832,11 @@ reviewRouter.get(
         ...r,
         preferredDate: ymd(r.preferredDate),
         scheduledDate: ymd(r.scheduledDate),
-        serviceLabel: SERVICE_TYPE_LABELS[r.serviceType as keyof typeof SERVICE_TYPE_LABELS] ?? r.serviceType,
+        serviceLabel:
+          offerings.find((o) => o.id === r.offeringId)?.name ??
+          SERVICE_TYPE_LABELS[r.serviceType as keyof typeof SERVICE_TYPE_LABELS] ??
+          r.serviceType,
+        offering: offerings.find((o) => o.id === r.offeringId) ?? null,
         farm: farms.find((f) => f.id === r.farmId),
         owner: owners.find((o) => o.id === r.ownerId),
       })),
@@ -832,22 +844,43 @@ reviewRouter.get(
   }),
 );
 
-/** Any staff member can schedule, finish or decline a service request. */
+/**
+ * Any staff member moves a request along: Approve, Schedule (or move the date), Start (Ongoing),
+ * Complete, Decline or Cancel. The owner is told each time.
+ */
 reviewRouter.post(
   '/service-requests/:id',
   ah(async (req, res) => {
     const d = parse(serviceRequestUpdateSchema, req.body);
     const r = await prisma.serviceRequest.findUnique({ where: { id: idParam(req) } });
     if (!r) throw notFound('Request');
-    if (['DONE', 'DECLINED'].includes(r.status)) throw badRequest('This request is already finished.');
-    if (d.status === 'DONE' && r.status !== 'SCHEDULED')
-      throw badRequest('Schedule the visit first, then mark it done after the visit.');
+    const from = r.status as ServiceRequestStatus;
+    const label = SERVICE_REQUEST_STATUS_LABELS;
+    if (!REQUEST_NEXT[from]?.length)
+      throw badRequest(`This request is already ${label[from]?.toLowerCase() ?? 'closed'}.`);
+    if (!REQUEST_NEXT[from].includes(d.status))
+      throw badRequest(
+        d.status === 'DONE' || d.status === 'ONGOING'
+          ? 'Schedule the visit first, then start or complete it on the day.'
+          : `A request that is ${label[from].toLowerCase()} cannot be set to ${label[d.status].toLowerCase()}.`,
+      );
     if (d.status === 'SCHEDULED' && d.scheduledDate! < isoDate())
       throw badRequest('Validation failed', {
         fieldErrors: { scheduledDate: ['The date cannot be in the past'] },
       });
+    if (d.status === 'ONGOING' && r.scheduledDate && ymd(r.scheduledDate)! > isoDate())
+      throw badRequest(
+        `The visit is on ${fmtDate(ymd(r.scheduledDate)!)}. Start it on that day, or move the date.`,
+      );
     const farm = await prisma.farm.findUnique({ where: { id: r.farmId }, select: { name: true } });
-    const label = SERVICE_TYPE_LABELS[r.serviceType as keyof typeof SERVICE_TYPE_LABELS] ?? r.serviceType;
+    const offering = r.offeringId
+      ? await prisma.serviceOffering.findUnique({ where: { id: r.offeringId }, select: { name: true } })
+      : null;
+    const svc =
+      offering?.name ??
+      SERVICE_TYPE_LABELS[r.serviceType as keyof typeof SERVICE_TYPE_LABELS] ??
+      r.serviceType;
+    const now = new Date();
     await prisma.serviceRequest.update({
       where: { id: r.id },
       data: {
@@ -856,26 +889,46 @@ reviewRouter.post(
         scheduledTime: d.status === 'SCHEDULED' ? (d.scheduledTime ?? null) : r.scheduledTime,
         response: d.response ?? r.response,
         handledBy: req.user!.name,
+        ...(d.status === 'ONGOING' ? { startedAt: now } : {}),
+        ...(d.status === 'DONE' ? { completedAt: now } : {}),
+        ...(d.status === 'CANCELLED' ? { cancelledBy: req.user!.name } : {}),
       },
     });
-    const text = {
-      SCHEDULED: [
-        `${label} scheduled`,
-        `Your request (${r.code}) for ${farm?.name} is scheduled on ${fmtDate(d.scheduledDate!)}${d.scheduledTime ? `, ${d.scheduledTime}` : ''}.${d.response ? ` ${d.response}` : ''}`,
+    const moved = from === 'SCHEDULED' && d.status === 'SCHEDULED';
+    const when = d.scheduledDate
+      ? `${fmtDate(d.scheduledDate)}${d.scheduledTime ? `, ${d.scheduledTime}` : ''}`
+      : '';
+    const note = d.response ? ` ${d.response}` : '';
+    const text: Record<string, [string, string]> = {
+      APPROVED: [
+        `${svc} request approved`,
+        `Your request (${r.code}) for ${farm?.name} is approved. The office will tell you the date.${note}`,
       ],
+      SCHEDULED: moved
+        ? [
+            `${svc} moved to ${fmtDate(d.scheduledDate!)}`,
+            `Your request (${r.code}) for ${farm?.name} is now on ${when}.${note}`,
+          ]
+        : [`${svc} scheduled`, `Your request (${r.code}) for ${farm?.name} is scheduled on ${when}.${note}`],
+      ONGOING: [`${svc} started`, `The team is now doing your request (${r.code}) at ${farm?.name}.${note}`],
       DONE: [
-        `${label} done`,
-        `Your request (${r.code}) for ${farm?.name} is marked done.${d.response ? ` ${d.response}` : ''}`,
+        `${svc} completed`,
+        `Your request (${r.code}) for ${farm?.name} is completed. Please confirm in the app that you received it.${note}`,
       ],
       DECLINED: [
-        `${label} request declined`,
+        `${svc} request declined`,
         `Your request (${r.code}) for ${farm?.name} was declined: ${d.response}`,
       ],
-    }[d.status];
+      CANCELLED: [
+        `${svc} request cancelled`,
+        `The office cancelled your request (${r.code}) for ${farm?.name}: ${d.response}`,
+      ],
+    };
+    await logActivity('serviceRequest', r.id, d.status.toLowerCase(), text[d.status][1], req.user?.name);
     await notifyOwner(r.ownerId, {
       type: 'SERVICE',
-      title: text[0],
-      body: text[1],
+      title: text[d.status][0],
+      body: text[d.status][1],
       link: '/app/vaccination',
     });
     res.json({ ok: true });

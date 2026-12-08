@@ -4,6 +4,10 @@ import {
   CASE_STAGE_LABELS,
   type AnnouncementCategory,
   POP_REASON_LABELS,
+  OWNER_CAN_CHANGE,
+  requestCancelSchema,
+  requestRescheduleSchema,
+  type ServiceRequestStatus,
   SPECIES,
   animalClaimSchema,
   isQrTagCode,
@@ -39,6 +43,7 @@ import { ownerSuggest } from './serve';
 import { createMissing, serializeMissing } from './missing';
 import { scanLookupAll } from './chips';
 import { serializeClaim } from './tags';
+import { checkOffering, offeringsFor } from './offerings';
 import { displayCode, logActivity, tempCode } from '../lib/activity';
 import { dateOnly, ymd } from '../lib/dates';
 import { HttpError, ah, badRequest, idParam, notFound, parse } from '../lib/http';
@@ -654,6 +659,20 @@ myRouter.get(
       orderBy: [{ date: 'desc' }, { id: 'desc' }],
       take: 50,
     });
+    // Visits on this farm today (or done) the owner has not confirmed yet: scanning the tag on the
+    // day of the service shows them with a Confirm button.
+    const toConfirm = await prisma.serviceRequest.findMany({
+      where: {
+        farmId: a.group.farmId,
+        ownerConfirmedAt: null,
+        OR: [
+          { status: { in: ['ONGOING', 'DONE'] }, updatedAt: { gte: new Date(Date.now() - 30 * 86400000) } },
+          { status: 'SCHEDULED', scheduledDate: { lte: dateOnly(isoDate())! } },
+        ],
+      },
+      orderBy: { id: 'desc' },
+      take: 5,
+    });
     res.json({
       id: a.id,
       code: a.code,
@@ -669,6 +688,13 @@ myRouter.get(
       photoKeys: (a.photoKeys as string[] | null) ?? [],
       farmId: a.group.farm.id,
       farmName: a.group.farm.name,
+      toConfirm: toConfirm.map((r) => ({
+        id: r.id,
+        code: r.code,
+        status: r.status,
+        serviceLabel: SERVICE_TYPE_LABELS[r.serviceType as keyof typeof SERVICE_TYPE_LABELS] ?? r.serviceType,
+        scheduledDate: ymd(r.scheduledDate),
+      })),
       services: services.map((v) => ({
         id: v.id,
         date: ymd(v.date),
@@ -1527,6 +1553,10 @@ myRouter.get(
       }),
       prisma.serviceRequest.findMany({ where: { ownerId }, orderBy: { id: 'desc' } }),
     ]);
+    const offerings = await prisma.serviceOffering.findMany({
+      where: { id: { in: requests.map((r) => r.offeringId).filter((x): x is number => !!x) } },
+      select: { id: true, name: true, requirements: true, fee: true },
+    });
     const farmName = (id: number) => farms.find((f) => f.id === id)?.name ?? '';
     res.json({
       farms: farms.map((f) => ({
@@ -1574,7 +1604,12 @@ myRouter.get(
         preferredDate: ymd(r.preferredDate),
         scheduledDate: ymd(r.scheduledDate),
         farmName: farmName(r.farmId),
-        serviceLabel: SERVICE_TYPE_LABELS[r.serviceType as keyof typeof SERVICE_TYPE_LABELS] ?? r.serviceType,
+        serviceLabel:
+          offerings.find((o) => o.id === r.offeringId)?.name ??
+          SERVICE_TYPE_LABELS[r.serviceType as keyof typeof SERVICE_TYPE_LABELS] ??
+          r.serviceType,
+        requirements: offerings.find((o) => o.id === r.offeringId)?.requirements ?? null,
+        fee: offerings.find((o) => o.id === r.offeringId)?.fee ?? null,
       })),
     });
   }),
@@ -1656,13 +1691,16 @@ myRouter.post(
       throw badRequest('Validation failed', {
         fieldErrors: { preferredDate: ['Choose today or a later date'] },
       });
+    // A service from the catalog: it must be available now; its kind of service is used.
+    const offering = d.offeringId ? await checkOffering(d.offeringId, d.species) : null;
     const r = await prisma.$transaction(async (tx) => {
       const c = await tx.serviceRequest.create({
         data: {
           code: tempCode(),
           ownerId: me(req),
           farmId: farm.id,
-          serviceType: d.serviceType,
+          offeringId: offering?.id ?? null,
+          serviceType: offering?.serviceType ?? d.serviceType,
           species: d.species ?? null,
           note: d.note ?? null,
           preferredDate: dateOnly(d.preferredDate) ?? null,
@@ -1671,6 +1709,105 @@ myRouter.post(
       return tx.serviceRequest.update({ where: { id: c.id }, data: { code: displayCode('SRQ', c.id) } });
     });
     res.status(201).json(r);
+  }),
+);
+
+/** The Service Catalog as owners see it: available or temporarily unavailable, with requirements and fee. */
+myRouter.get(
+  '/offerings',
+  ah(async (_req, res) => {
+    res.json(await offeringsFor(false));
+  }),
+);
+
+async function myRequest(req: Parameters<typeof me>[0]) {
+  const r = await prisma.serviceRequest.findFirst({ where: { id: idParam(req), ownerId: me(req) } });
+  if (!r) throw notFound('Request');
+  return r;
+}
+
+/** The owner cancels a request before the visit starts. */
+myRouter.post(
+  '/service-requests/:id/cancel',
+  ah(async (req, res) => {
+    const d = parse(requestCancelSchema, req.body ?? {});
+    const r = await myRequest(req);
+    if (!OWNER_CAN_CHANGE.includes(r.status as ServiceRequestStatus))
+      throw badRequest(
+        r.status === 'ONGOING'
+          ? 'The team has already started. Talk to the staff at the farm.'
+          : 'This request is already closed.',
+      );
+    await prisma.serviceRequest.update({
+      where: { id: r.id },
+      data: {
+        status: 'CANCELLED',
+        cancelledBy: req.user?.name ?? 'Owner',
+        note: d.reason
+          ? `${r.note ? `${r.note}\n` : ''}Cancelled by the owner: ${d.reason}`.slice(0, 500)
+          : r.note,
+      },
+    });
+    await logActivity(
+      'serviceRequest',
+      r.id,
+      'cancelled',
+      `Cancelled by the owner${d.reason ? `: ${d.reason}` : ''}`,
+      req.user?.name,
+    );
+    res.json({ ok: true });
+  }),
+);
+
+/** The owner asks for another date. A scheduled visit goes back to the office to set the new date. */
+myRouter.post(
+  '/service-requests/:id/reschedule',
+  ah(async (req, res) => {
+    const d = parse(requestRescheduleSchema, req.body);
+    const r = await myRequest(req);
+    if (!OWNER_CAN_CHANGE.includes(r.status as ServiceRequestStatus))
+      throw badRequest('This request can no longer be moved.');
+    if (d.preferredDate < isoDate())
+      throw badRequest('Validation failed', {
+        fieldErrors: { preferredDate: ['Choose today or a later date'] },
+      });
+    const wasScheduled = r.status === 'SCHEDULED';
+    const line = `Asked to move to ${fmtDate(d.preferredDate)}${d.note ? `: ${d.note}` : ''}`;
+    await prisma.serviceRequest.update({
+      where: { id: r.id },
+      data: {
+        preferredDate: dateOnly(d.preferredDate),
+        rescheduleCount: { increment: 1 },
+        note: `${r.note ? `${r.note}\n` : ''}${line}`.slice(-500),
+        ...(wasScheduled ? { status: 'APPROVED', scheduledDate: null, scheduledTime: null } : {}),
+      },
+    });
+    await logActivity('serviceRequest', r.id, 'reschedule asked', line, req.user?.name);
+    res.json({ ok: true, status: wasScheduled ? 'APPROVED' : r.status });
+  }),
+);
+
+/** The owner confirms the service was received (on the day, or after it is completed). */
+myRouter.post(
+  '/service-requests/:id/confirm',
+  ah(async (req, res) => {
+    const r = await myRequest(req);
+    const day = ymd(r.scheduledDate);
+    const due =
+      r.status === 'ONGOING' ||
+      r.status === 'DONE' ||
+      (r.status === 'SCHEDULED' && !!day && day <= isoDate());
+    if (!due) throw badRequest('You can confirm on the day of the visit or after it.');
+    if (r.ownerConfirmedAt) return res.json({ ok: true, already: true });
+    await prisma.serviceRequest.update({ where: { id: r.id }, data: { ownerConfirmedAt: new Date() } });
+    await logActivity(
+      'serviceRequest',
+      r.id,
+      'confirmed',
+      'The owner confirmed the service was received',
+      req.user?.name,
+    );
+    res.json({ ok: true });
   }),
 );
 

@@ -434,3 +434,86 @@ test('the owner registers an animal by scanning a blank QR tag; the office check
   await shot(own, 'owner-animal-qr');
   await ctx.close();
 });
+
+test('the owner requests a service from the catalog; it goes through every step', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const { ctx, page: own } = await phone(browser);
+  await ownerLogin(own);
+  await own.goto('/app/vaccination');
+  await own.getByRole('tab', { name: /Requests/ }).click();
+  await expect(own.getByText('Services Offered')).toBeVisible();
+  await own.getByRole('button', { name: 'Request a Service' }).click();
+  await own.getByRole('button', { name: 'Send Request' }).click();
+  await expect(own.getByText('Select the service')).toBeVisible();
+  await own.getByRole('radio', { name: /Veterinary Check-up/ }).click();
+  await expect(own.getByText(/Please prepare:/)).toBeVisible();
+  // Tap a suggested day (or the first open day), then send.
+  const slot = own.getByRole('button', { name: /^(Mon|Tue|Wed|Thu|Fri)/ }).first();
+  if (await slot.isVisible()) await slot.click();
+  await own.getByPlaceholder('e.g. 6 goats, one is limping').fill('Sow not eating');
+  await shot(own, 'owner-request-catalog');
+  await own.getByRole('button', { name: 'Send Request' }).click();
+  await expectToast(own, 'Request sent. The office will tell you the date.');
+  await expect(own.getByText('Pending').first()).toBeVisible();
+
+  // The office approves it, then schedules it today.
+  await login(page);
+  await page.goto('/vaccination-schedule');
+  await page
+    .getByText(/Veterinary Check-up/)
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await dialog(page).getByRole('button', { name: 'Next: Review and Confirm' }).click();
+  await dialog(page).getByRole('button', { name: 'Confirm: Approve' }).click();
+  await expectToast(page, 'Approved. The owner was told.');
+  await page.getByRole('button', { name: 'Schedule Visit' }).click();
+  const today = await page.evaluate(() => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10));
+  await dialog(page).getByLabel('Visit date').fill(today);
+  await dialog(page).getByRole('button', { name: 'Next: Review and Confirm' }).click();
+  await dialog(page).getByRole('button', { name: 'Confirm and Notify Owner' }).click();
+  await expectToast(page, 'Scheduled. The owner was told.');
+  await page.getByRole('button', { name: 'Start Visit' }).click();
+  await dialog(page).getByRole('button', { name: 'Next: Review and Confirm' }).click();
+  await dialog(page).getByRole('button', { name: 'Confirm: Start' }).click();
+  await expectToast(page, 'Marked ongoing.');
+
+  // The owner sees it ongoing and confirms it was received.
+  await own.reload();
+  await own.getByRole('tab', { name: /Requests/ }).click();
+  await expect(own.getByText('Ongoing').first()).toBeVisible();
+  await own.getByRole('button', { name: 'Confirm Service Received' }).first().click();
+  await expectToast(own, 'Thank you. Confirmed.');
+  await expect(own.getByText('You confirmed you received this service.')).toBeVisible();
+
+  // The office completes it; the record shows the owner confirmed.
+  await page.getByRole('button', { name: 'Mark Completed' }).click();
+  await dialog(page).getByRole('button', { name: 'Next: Review and Confirm' }).click();
+  await dialog(page).getByRole('button', { name: 'Confirm: Completed' }).click();
+  await expectToast(page, 'Marked completed.');
+
+  // A second request: the owner asks for another date, then cancels it.
+  await own.getByRole('button', { name: 'Request a Service' }).click();
+  await own.getByRole('radio', { name: /^Deworming/ }).click();
+  await own.getByRole('button', { name: 'Send Request' }).click();
+  await expectToast(own, 'Request sent. The office will tell you the date.');
+  // The newest request is listed first.
+  const card = own.locator('main');
+  await card.getByRole('button', { name: 'Another Date' }).first().click();
+  await card.getByRole('button', { name: 'Send' }).click();
+  await expect(card.getByText('Choose the new date')).toBeVisible();
+  const later = await own.evaluate(() =>
+    new Date(Date.now() + 8 * 3600000 + 9 * 86400000).toISOString().slice(0, 10),
+  );
+  await card.getByLabel(/New date/i).fill(later);
+  await card.getByRole('button', { name: 'Send' }).click();
+  await expectToast(own, 'Sent. The office will confirm the new date.');
+  await card.getByRole('button', { name: 'Cancel', exact: true }).first().click();
+  await card.getByRole('button', { name: 'Cancel Request' }).click();
+  await expectToast(own, 'Request cancelled.');
+  await expect(own.getByText('Cancelled').first()).toBeVisible();
+  await ctx.close();
+});

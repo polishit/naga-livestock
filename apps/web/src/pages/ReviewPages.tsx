@@ -1543,13 +1543,20 @@ interface ServiceRow {
   handledBy: string | null;
   createdAt: string;
   serviceType?: string;
+  offering?: { id: number; name: string; requirements: string | null; fee: number } | null;
+  ownerConfirmedAt?: string | null;
+  rescheduleCount?: number;
+  cancelledBy?: string | null;
   farm?: { id: number; code: string; name: string; barangay: string };
   owner?: { id: number; fullName: string; contact: string | null };
 }
 const SERVICE_TONE: Record<ServiceRequestStatus, Tone> = {
   REQUESTED: 'amber',
+  APPROVED: 'violet',
   SCHEDULED: 'blue',
+  ONGOING: 'orange',
   DONE: 'green',
+  CANCELLED: 'slate',
   DECLINED: 'slate',
 } as Record<ServiceRequestStatus, Tone>;
 
@@ -1561,8 +1568,9 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
   const farm = r.farm?.name ?? 'your farm';
   const label = r.serviceLabel;
   // The values typed in step 1 are read when the dialog moves on, so keep the dialog in sync.
+  const moving = r.status === 'SCHEDULED';
   const schedule = (): Decision => ({
-    title: `Schedule ${r.code}`,
+    title: moving ? `Move ${r.code} to Another Date` : `Schedule ${r.code}`,
     fields: (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="sm:col-span-2">
@@ -1594,7 +1602,7 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
       !date ? 'Enter the visit date' : date < isoDate() ? 'The date cannot be in the past' : null,
     reasonLabel: 'Note for the owner',
     reasonHint: 'Optional. For example: "Keep the goats penned in the morning."',
-    effects: [`The request is scheduled. Staff mark it done after the visit.`],
+    effects: [`The request is scheduled. On the day, start the visit, then mark it completed.`],
     preview: (note) => ({
       title: `${label} scheduled`,
       body: `Your request (${r.code}) for ${farm} is scheduled on ${date ? fmtDate(date) : '…'}${time ? `, ${time}` : ''}.${note ? ` ${note}` : ''}`,
@@ -1609,18 +1617,59 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
         response,
       }),
   });
-  const done: Decision = {
-    title: `Mark ${r.code} Done`,
-    reasonLabel: 'What was done',
-    reasonHint: 'Optional. For example: "Dewormed 6 goats with albendazole."',
-    effects: ['The request is closed as done.'],
+  const approve: Decision = {
+    title: `Approve ${r.code}`,
+    reasonLabel: 'Note for the owner',
+    reasonHint: 'Optional. For example: "We will call you to set the date."',
+    effects: ['The request is approved. Schedule the visit when the date is known.'],
     preview: (note) => ({
-      title: `${label} done`,
-      body: `Your request (${r.code}) for ${farm} is marked done.${note ? ` ${note}` : ''}`,
+      title: `${label} request approved`,
+      body: `Your request (${r.code}) for ${farm} is approved. The office will tell you the date.${note ? ` ${note}` : ''}`,
     }),
-    confirm: 'Confirm: Done',
-    done: 'Marked done.',
+    confirm: 'Confirm: Approve',
+    done: 'Approved. The owner was told.',
+    run: (response) => api.post(`/api/review/service-requests/${r.id}`, { status: 'APPROVED', response }),
+  };
+  const start: Decision = {
+    title: `Start ${r.code}`,
+    reasonLabel: 'Note for the owner',
+    reasonHint: 'Optional.',
+    effects: ['The visit is marked ongoing. Mark it completed when done.'],
+    preview: (note) => ({
+      title: `${label} started`,
+      body: `The team is now doing your request (${r.code}) at ${farm}.${note ? ` ${note}` : ''}`,
+    }),
+    confirm: 'Confirm: Start',
+    done: 'Marked ongoing.',
+    run: (response) => api.post(`/api/review/service-requests/${r.id}`, { status: 'ONGOING', response }),
+  };
+  const done: Decision = {
+    title: `Mark ${r.code} Completed`,
+    reasonLabel: 'What was done',
+    reasonHint:
+      'Optional. For example: "Dewormed 6 goats with albendazole." Record the service itself on Service Records.',
+    effects: ['The request is closed as completed. The owner is asked to confirm in the app.'],
+    preview: (note) => ({
+      title: `${label} completed`,
+      body: `Your request (${r.code}) for ${farm} is completed. Please confirm in the app that you received it.${note ? ` ${note}` : ''}`,
+    }),
+    confirm: 'Confirm: Completed',
+    done: 'Marked completed.',
     run: (response) => api.post(`/api/review/service-requests/${r.id}`, { status: 'DONE', response }),
+  };
+  const cancel: Decision = {
+    title: `Cancel ${r.code}`,
+    reasonLabel: 'Reason',
+    reasonRequired: true,
+    effects: ['The request is cancelled and kept on record.'],
+    preview: (x) => ({
+      title: `${label} request cancelled`,
+      body: `The office cancelled your request (${r.code}) for ${farm}: ${x}`,
+    }),
+    confirm: 'Confirm: Cancel Request',
+    danger: true,
+    done: 'Request cancelled.',
+    run: (response) => api.post(`/api/review/service-requests/${r.id}`, { status: 'CANCELLED', response }),
   };
   const decline: Decision = {
     title: `Decline ${r.code}`,
@@ -1638,10 +1687,22 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
   };
   useEffect(() => {
     // Keep the open schedule dialog showing what is typed.
-    setAsk((a) => (a && a.title === `Schedule ${r.code}` ? schedule() : a));
+    setAsk((a) =>
+      a && (a.title === `Schedule ${r.code}` || a.title === `Move ${r.code} to Another Date`)
+        ? schedule()
+        : a,
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date, time]);
-  const open = ['REQUESTED', 'SCHEDULED'].includes(r.status);
+  const open = ['REQUESTED', 'APPROVED', 'SCHEDULED', 'ONGOING'].includes(r.status);
+  const visitDay = !!r.scheduledDate && r.scheduledDate.slice(0, 10) <= isoDate();
+  const openSchedule = () => {
+    setDate(
+      r.status === 'SCHEDULED' ? '' : r.preferredDate && r.preferredDate >= isoDate() ? r.preferredDate : '',
+    );
+    setTime('');
+    setAsk(schedule());
+  };
   return (
     <DetailCard
       onBack={onBack}
@@ -1654,19 +1715,33 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
         open && canEdit ? (
           <>
             {r.status === 'REQUESTED' && (
-              <Button
-                onClick={() => {
-                  setDate(r.preferredDate && r.preferredDate >= isoDate() ? r.preferredDate : '');
-                  setTime('');
-                  setAsk(schedule());
-                }}
-              >
-                Schedule Visit
+              <Button variant="outline" onClick={() => setAsk(approve)}>
+                Approve
               </Button>
             )}
-            {r.status === 'SCHEDULED' && <Button onClick={() => setAsk(done)}>Mark Done</Button>}
-            <Button variant="outline" className="text-red-700" onClick={() => setAsk(decline)}>
-              Decline
+            {(r.status === 'REQUESTED' || r.status === 'APPROVED') && (
+              <Button onClick={openSchedule}>Schedule Visit</Button>
+            )}
+            {r.status === 'SCHEDULED' && visitDay && (
+              <Button onClick={() => setAsk(start)}>Start Visit</Button>
+            )}
+            {(r.status === 'ONGOING' || (r.status === 'SCHEDULED' && visitDay)) && (
+              <Button variant={r.status === 'ONGOING' ? 'default' : 'outline'} onClick={() => setAsk(done)}>
+                Mark Completed
+              </Button>
+            )}
+            {r.status === 'SCHEDULED' && (
+              <Button variant="outline" onClick={openSchedule}>
+                Move Date
+              </Button>
+            )}
+            {(r.status === 'REQUESTED' || r.status === 'APPROVED') && (
+              <Button variant="outline" className="text-red-700" onClick={() => setAsk(decline)}>
+                Decline
+              </Button>
+            )}
+            <Button variant="outline" className="text-red-700" onClick={() => setAsk(cancel)}>
+              Cancel Request
             </Button>
           </>
         ) : undefined
@@ -1676,6 +1751,15 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
         <Facts
           rows={[
             ['Service', label],
+            [
+              'Fee',
+              r.offering
+                ? r.offering.fee > 0
+                  ? `₱${r.offering.fee.toLocaleString('en-PH')}`
+                  : 'Free'
+                : null,
+            ],
+            ['Owner Prepares', r.offering?.requirements],
             ['Livestock', r.species],
             ["Owner's Note", r.note ? `"${r.note}"` : null],
             ['Preferred Date', r.preferredDate ? fmtDate(r.preferredDate) : 'Any day'],
@@ -1701,7 +1785,7 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
           ]}
         />
       </Section>
-      {(r.scheduledDate || r.response) && (
+      {(r.scheduledDate || r.response || r.cancelledBy || r.ownerConfirmedAt) && (
         <Section title="Schedule and Reply">
           <Facts
             rows={[
@@ -1713,6 +1797,16 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
               ],
               ['Reply to the Owner', r.response],
               ['Handled By', r.handledBy],
+              ['Cancelled By', r.cancelledBy],
+              ['Owner Asked for Another Date', r.rescheduleCount ? `${r.rescheduleCount} time(s)` : null],
+              [
+                'Owner Confirmed',
+                r.ownerConfirmedAt
+                  ? `Yes, ${fmtDateTime(r.ownerConfirmedAt)}`
+                  : r.status === 'DONE'
+                    ? 'Not yet'
+                    : null,
+              ],
             ]}
           />
         </Section>
@@ -2004,7 +2098,7 @@ export function PendingServices() {
       <PendingCard
         title="Pending Requests from Owners"
         hint="Vaccination, deworming and other services owners asked for. Open one to schedule or answer it."
-        count={rows.filter((x) => x.status === 'REQUESTED').length}
+        count={rows.filter((x) => x.status === 'REQUESTED' || x.status === 'APPROVED').length}
       >
         {rows.map((x) => (
           <ListItem

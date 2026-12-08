@@ -203,7 +203,7 @@ export async function supplyForecast() {
       include: { signups: { where: { status: { not: 'CANCELLED' } } } },
     }),
     prisma.serviceRequest.findMany({
-      where: { status: { in: ['REQUESTED', 'SCHEDULED'] } },
+      where: { status: { in: ['REQUESTED', 'APPROVED', 'SCHEDULED', 'ONGOING'] } },
       select: { serviceType: true, farmId: true, species: true, scheduledDate: true, preferredDate: true },
     }),
     prisma.populationGroup.findMany({
@@ -308,7 +308,7 @@ export async function manpower() {
     }),
     prisma.serviceRequest.findMany({
       where: {
-        status: 'SCHEDULED',
+        status: { in: ['SCHEDULED', 'ONGOING'] },
         scheduledDate: { gte: new Date(`${today}T00:00:00Z`), lte: new Date(`${end}T00:00:00Z`) },
       },
       select: { scheduledDate: true },

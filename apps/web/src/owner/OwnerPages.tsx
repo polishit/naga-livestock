@@ -34,21 +34,16 @@ import {
   CLINICAL_SIGN_LABELS,
   OPTIONAL_NOTIFICATION_TYPES,
   OWNER_VACC_STATUS_LABELS,
-  SERVICE_REQUEST_STATUS_LABELS,
-  SERVICE_TYPES,
-  SERVICE_TYPE_LABELS,
   SPECIES,
   diseaseReportSchema,
   fmtDate,
   isoDate,
   ownerProfileSchema,
   reportReplySchema,
-  serviceRequestSchema,
   signupSchema,
   type CaseStage,
   type ClinicalSign,
   type OwnerVaccStatus,
-  type ServiceRequestStatus,
   type SignupStatus,
   ZONES,
   missingReportSchema,
@@ -58,7 +53,6 @@ import { useAuth } from '@/lib/auth';
 import { useApi } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { PhotoPicker, err, useZodForm } from '@/components/forms';
-import { SuggestedDates } from '@/components/SuggestedDates';
 import { ErrorBox, Loading } from '@/components/page';
 import { Badge, Button, Checkbox, Field, Input, Select, Tabs, Textarea } from '@/components/ui';
 import { ChangePasswordDialog } from '@/pages/AccountPages';
@@ -69,6 +63,7 @@ import { MultiSelect } from '@/components/FormLayout';
 import { FormChoice } from '@/components/ChoiceInput';
 import { AnnouncementDetails, categoryLabel, type AnnouncementInfo } from '@/components/AnnouncementDetails';
 import { OfficeContact, VerificationSteps, useHome } from './OwnerApp';
+import { RequestCard, ServiceRequestForm, ServicesOffered, type OwnerRequest } from './ServiceScreens';
 import {
   LocateButton,
   Panel,
@@ -764,16 +759,7 @@ interface VaccData {
     farmName: string;
     nextDate: string | null;
   }[];
-  requests: {
-    id: number;
-    code: string;
-    farmName: string;
-    serviceLabel: string;
-    status: ServiceRequestStatus;
-    scheduledDate: string | null;
-    response: string | null;
-    createdAt: string;
-  }[];
+  requests: OwnerRequest[];
 }
 
 export function VaccinationScreen() {
@@ -904,35 +890,14 @@ export function VaccinationScreen() {
               <Plus /> Request a Service
             </Button>
           )}
-          {open?.kind === 'request' && <ServiceRequestForm data={data} onDone={() => setOpen(null)} />}
+          {open?.kind === 'request' && <ServiceRequestForm farms={data.farms} onDone={() => setOpen(null)} />}
           {data.requests.length === 0 && (
             <p className="text-[15px] text-slate-500">You have not requested any service.</p>
           )}
           {data.requests.map((r) => (
-            <Panel key={r.id}>
-              <div className="flex items-center justify-between gap-2">
-                <b className="text-[16px]">{r.serviceLabel}</b>
-                <Badge
-                  tone={
-                    r.status === 'DONE'
-                      ? 'green'
-                      : r.status === 'SCHEDULED'
-                        ? 'blue'
-                        : r.status === 'DECLINED'
-                          ? 'slate'
-                          : 'amber'
-                  }
-                >
-                  {SERVICE_REQUEST_STATUS_LABELS[r.status]}
-                </Badge>
-              </div>
-              <p className="text-[14px] text-slate-600">
-                {r.code} · {r.farmName} · asked {fmtDate(r.createdAt)}
-                {r.scheduledDate ? ` · scheduled ${fmtDate(r.scheduledDate)}` : ''}
-              </p>
-              {r.response && <p className="mt-1 text-[14px]">Office: {r.response}</p>}
-            </Panel>
+            <RequestCard key={r.id} r={r} />
           ))}
+          <ServicesOffered />
         </div>
       )}
     </Screen>
@@ -1012,73 +977,6 @@ function SignupForm({
           </Button>
           <Button type="submit" loading={busy} className={big}>
             Sign Up
-          </Button>
-        </div>
-      </form>
-    </Panel>
-  );
-}
-
-function ServiceRequestForm({ data, onDone }: { data: VaccData; onDone: () => void }) {
-  const form = useZodForm(serviceRequestSchema, { farmId: '', serviceType: '', note: '', preferredDate: '' });
-  const { busy, run } = useSubmit();
-  const e = form.formState.errors;
-  const farmId = Number(form.watch('farmId')) || 0;
-  useEffect(() => {
-    if (data.farms.length === 1 && !farmId) form.setValue('farmId', data.farms[0].id);
-  }, [data.farms, farmId, form]);
-  return (
-    <Panel tone="blue">
-      <h2 className="text-[17px] font-semibold">Request a Service</h2>
-      <form
-        noValidate
-        className="mt-3 space-y-3"
-        onSubmit={form.handleSubmit(async (v) => {
-          if (await run(form, () => api.post('/api/my/service-requests', v), 'Request sent.')) onDone();
-        })}
-      >
-        <Field label="Farm *" error={err(e, 'farmId')}>
-          <Select className={big} {...form.register('farmId')}>
-            <option value="">Select…</option>
-            {data.farms.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Service *" error={err(e, 'serviceType')}>
-          <Select className={big} {...form.register('serviceType')}>
-            <option value="">Select…</option>
-            {SERVICE_TYPES.map((s) => (
-              <option key={s} value={s}>
-                {SERVICE_TYPE_LABELS[s]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <SuggestedDates
-          url={
-            farmId && form.watch('serviceType')
-              ? `/api/my/suggest-dates?farmId=${farmId}&serviceType=${form.watch('serviceType')}`
-              : null
-          }
-          value={form.watch('preferredDate')}
-          onPick={(d) => form.setValue('preferredDate', d, { shouldDirty: true, shouldValidate: true })}
-          note="These are days the office has room. The office confirms the date."
-        />
-        <Field label="Preferred Date" error={err(e, 'preferredDate')}>
-          <Input className={big} type="date" min={isoDate()} {...form.register('preferredDate')} />
-        </Field>
-        <Field label="Note" error={err(e, 'note')}>
-          <Textarea rows={2} {...form.register('note')} />
-        </Field>
-        <div className="grid grid-cols-2 gap-2">
-          <Button type="button" variant="outline" className={big} onClick={onDone}>
-            Cancel
-          </Button>
-          <Button type="submit" loading={busy} className={big}>
-            Send Request
           </Button>
         </div>
       </form>

@@ -3897,3 +3897,236 @@ describe('QR tags: print, register by scan, owner app claims', () => {
     expect((await prisma.qrTag.findUnique({ where: { code: c3 } }))!.status).toBe('AVAILABLE');
   });
 });
+
+describe('Service Catalog and request steps', () => {
+  async function ownerAgent(name: string, email: string) {
+    const o = await admin.post('/api/owners').send({ fullName: name, barangay: 'Pacol' });
+    const f = await admin
+      .post('/api/farms')
+      .send({ ownerId: o.body.id, name: `${name} Farm`, type: 'backyard', barangay: 'Pacol' });
+    await admin.post('/api/population/groups').send({ farmId: f.body.id, species: 'Cattle', count: 2 });
+    await admin.post('/api/population/groups').send({ farmId: f.body.id, species: 'Goat', count: 4 });
+    const bcrypt = (await import('bcryptjs')).default;
+    await prisma.user.create({
+      data: {
+        name,
+        email,
+        role: 'OWNER',
+        ownerId: o.body.id,
+        passwordHash: await bcrypt.hash('Owner#2026x', 10),
+        mustChangePassword: false,
+      },
+    });
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email, password: 'Owner#2026x' })).status).toBe(200);
+    return { agent, ownerId: o.body.id as number, farmId: f.body.id as number };
+  }
+  const plus = (n: number) => {
+    const d = new Date(Date.now() + 8 * 3600000);
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  };
+
+  it('manages the catalog; owners see only Available or Unavailable, never stock', async () => {
+    const list = (await admin.get('/api/offerings')).body;
+    expect(list.length).toBeGreaterThanOrEqual(7);
+    expect(list.find((o: { code: string }) => o.code === 'SVC-0004')).toMatchObject({
+      species: ['Cattle', 'Carabao'],
+    });
+    expect((await viewer.post('/api/offerings').send({ name: 'x', serviceType: 'OTHER' })).status).toBe(403);
+    expect(
+      (await admin.post('/api/offerings').send({ name: '', serviceType: 'NOPE', fee: -5 })).body.fieldErrors,
+    ).toMatchObject({
+      name: expect.any(Array),
+      serviceType: expect.any(Array),
+      fee: expect.any(Array),
+    });
+    expect(
+      (await admin.post('/api/offerings').send({ name: 'Deworming', serviceType: 'DEWORMING' })).body
+        .fieldErrors.name[0],
+    ).toMatch(/already/);
+    const item = await admin
+      .post('/api/supplies')
+      .send({ name: 'Castration kit', category: 'CONSUMABLE', unit: 'piece', perHead: 1, reorderLevel: 1 });
+    expect(item.status).toBe(201);
+    const off = await admin.post('/api/offerings').send({
+      name: 'Castration',
+      serviceType: 'OTHER',
+      fee: 150,
+      requirements: 'Pen the piglets',
+      species: ['Pig'],
+      supplyItemIds: [item.body.id],
+    });
+    expect(off.status).toBe(201);
+    // No stock: unavailable by itself.
+    expect(off.body).toMatchObject({ isAvailable: false, outOfSupplies: true, feeLabel: '₱150' });
+    const { agent } = await ownerAgent('Catalog Viewer', 'catalog@owner.local');
+    const mine = (await agent.get('/api/my/offerings')).body.find(
+      (o: { id: number }) => o.id === off.body.id,
+    );
+    expect(mine).toMatchObject({ isAvailable: false, availabilityReason: expect.stringMatching(/run out/) });
+    expect(mine.supplies).toBeUndefined();
+    expect(mine.supplyItemIds).toBeUndefined();
+    // Stock received: available.
+    await admin.post(`/api/supplies/${item.body.id}/receive`).send({ quantity: 10, receivedAt: plus(0) });
+    expect(
+      (await agent.get('/api/my/offerings')).body.find((o: { id: number }) => o.id === off.body.id)
+        .isAvailable,
+    ).toBe(true);
+    // Switched off by the office: unavailable with the reason.
+    await admin
+      .patch(`/api/offerings/${off.body.id}`)
+      .send({ available: false, unavailableReason: 'No veterinarian this week' });
+    const o2 = (await agent.get('/api/my/offerings')).body.find((o: { id: number }) => o.id === off.body.id);
+    expect(o2).toMatchObject({ isAvailable: false, availabilityReason: 'No veterinarian this week' });
+    // Archived: owners no longer see it.
+    await admin.patch(`/api/offerings/${off.body.id}`).send({ archived: true });
+    expect(
+      (await agent.get('/api/my/offerings')).body.some((o: { id: number }) => o.id === off.body.id),
+    ).toBe(false);
+  });
+
+  it('a request goes Pending → Approved → Scheduled → Ongoing → Completed, with owner actions', async () => {
+    const { agent, farmId } = await ownerAgent('Request Owner', 'reqowner@owner.local');
+    const offs = (await agent.get('/api/my/offerings')).body as {
+      id: number;
+      code: string;
+      serviceType: string;
+    }[];
+    const pd = offs.find((o) => o.code === 'SVC-0004')!;
+    const dw = offs.find((o) => o.code === 'SVC-0001')!;
+    // Pregnancy diagnosis is for cattle and carabao only.
+    const bad = await agent
+      .post('/api/my/service-requests')
+      .send({ farmId, offeringId: pd.id, serviceType: 'PREGNANCY_DIAGNOSIS', species: 'Goat' });
+    expect(bad.body.fieldErrors.species[0]).toMatch(/Cattle and Carabao only/);
+    // An unavailable service cannot be requested.
+    await admin
+      .patch(`/api/offerings/${dw.id}`)
+      .send({ available: false, unavailableReason: 'Drive this week' });
+    const off = await agent
+      .post('/api/my/service-requests')
+      .send({ farmId, offeringId: dw.id, serviceType: 'DEWORMING' });
+    expect(off.body.fieldErrors.offeringId[0]).toMatch(/temporarily unavailable/);
+    await admin.patch(`/api/offerings/${dw.id}`).send({ available: true });
+
+    const rq = await agent
+      .post('/api/my/service-requests')
+      .send({ farmId, offeringId: pd.id, serviceType: 'CHECKUP', species: 'Cattle', preferredDate: plus(3) });
+    expect(rq.status).toBe(201);
+    // The kind of service comes from the catalog, not what was sent.
+    expect(rq.body).toMatchObject({
+      serviceType: 'PREGNANCY_DIAGNOSIS',
+      offeringId: pd.id,
+      status: 'REQUESTED',
+    });
+    const pending = (await admin.get('/api/review/service-requests')).body.find(
+      (x: { id: number }) => x.id === rq.body.id,
+    );
+    expect(pending).toMatchObject({
+      serviceLabel: 'Pregnancy Diagnosis',
+      offering: { requirements: expect.any(String) },
+    });
+    // Cannot start or complete before it is scheduled.
+    expect(
+      (await admin.post(`/api/review/service-requests/${rq.body.id}`).send({ status: 'ONGOING' })).body.error,
+    ).toMatch(/Schedule the visit first/);
+    expect(
+      (await admin.post(`/api/review/service-requests/${rq.body.id}`).send({ status: 'APPROVED' })).status,
+    ).toBe(200);
+    expect(
+      (await agent.get('/api/my/vaccination')).body.requests.find((x: { id: number }) => x.id === rq.body.id)
+        .status,
+    ).toBe('APPROVED');
+    // Scheduled for later: it cannot be started yet; the owner asks for another date.
+    expect(
+      (
+        await admin
+          .post(`/api/review/service-requests/${rq.body.id}`)
+          .send({ status: 'SCHEDULED', scheduledDate: plus(2) })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await admin.post(`/api/review/service-requests/${rq.body.id}`).send({ status: 'ONGOING' })).body.error,
+    ).toMatch(/Start it on that day/);
+    expect((await agent.post(`/api/my/service-requests/${rq.body.id}/confirm`)).status).toBe(400);
+    expect(
+      (await agent.post(`/api/my/service-requests/${rq.body.id}/reschedule`).send({})).body.fieldErrors
+        .preferredDate,
+    ).toBeTruthy();
+    const mv = await agent
+      .post(`/api/my/service-requests/${rq.body.id}/reschedule`)
+      .send({ preferredDate: plus(5), note: 'Away that day' });
+    expect(mv.body).toMatchObject({ ok: true, status: 'APPROVED' });
+    let row = await prisma.serviceRequest.findUnique({ where: { id: rq.body.id } });
+    expect(row).toMatchObject({ status: 'APPROVED', scheduledDate: null, rescheduleCount: 1 });
+    expect(row!.note).toMatch(/Away that day/);
+    // Scheduled today: started, the owner confirms on the day, then completed.
+    expect(
+      (
+        await admin
+          .post(`/api/review/service-requests/${rq.body.id}`)
+          .send({ status: 'SCHEDULED', scheduledDate: plus(0), scheduledTime: '9 AM' })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await admin.post(`/api/review/service-requests/${rq.body.id}`).send({ status: 'ONGOING' })).status,
+    ).toBe(200);
+    expect((await agent.post(`/api/my/service-requests/${rq.body.id}/cancel`)).body.error).toMatch(
+      /already started/,
+    );
+    expect((await agent.post(`/api/my/service-requests/${rq.body.id}/confirm`)).status).toBe(200);
+    expect(
+      (
+        await admin
+          .post(`/api/review/service-requests/${rq.body.id}`)
+          .send({ status: 'DONE', response: 'Pregnant' })
+      ).status,
+    ).toBe(200);
+    row = await prisma.serviceRequest.findUnique({ where: { id: rq.body.id } });
+    expect(row).toMatchObject({ status: 'DONE' });
+    expect(row!.ownerConfirmedAt).not.toBeNull();
+    expect(row!.startedAt).not.toBeNull();
+    expect(row!.completedAt).not.toBeNull();
+    expect(
+      (
+        await admin
+          .post(`/api/review/service-requests/${rq.body.id}`)
+          .send({ status: 'CANCELLED', response: 'x' })
+      ).body.error,
+    ).toMatch(/already completed/);
+    // The owner got a notice at each step.
+    const titles = (
+      await prisma.notification.findMany({ where: { user: { email: 'reqowner@owner.local' } } })
+    ).map((n) => n.title);
+    expect(titles).toEqual(
+      expect.arrayContaining([
+        'Pregnancy Diagnosis request approved',
+        'Pregnancy Diagnosis scheduled',
+        'Pregnancy Diagnosis started',
+        'Pregnancy Diagnosis completed',
+      ]),
+    );
+
+    // The owner cancels another one; the office needs a reason to cancel.
+    const r2 = await agent
+      .post('/api/my/service-requests')
+      .send({ farmId, offeringId: dw.id, serviceType: 'DEWORMING' });
+    expect(
+      (await admin.post(`/api/review/service-requests/${r2.body.id}`).send({ status: 'CANCELLED' })).body
+        .fieldErrors.response,
+    ).toBeTruthy();
+    expect(
+      (await agent.post(`/api/my/service-requests/${r2.body.id}/cancel`).send({ reason: 'Sold the goats' }))
+        .status,
+    ).toBe(200);
+    expect(await prisma.serviceRequest.findUnique({ where: { id: r2.body.id } })).toMatchObject({
+      status: 'CANCELLED',
+      cancelledBy: 'Request Owner',
+    });
+    expect((await agent.post(`/api/my/service-requests/${r2.body.id}/cancel`)).status).toBe(400);
+    // Another owner cannot touch these requests.
+    const other = await ownerAgent('Nosy Owner', 'nosy@owner.local');
+    expect((await other.agent.post(`/api/my/service-requests/${rq.body.id}/confirm`)).status).toBe(404);
+  });
+});

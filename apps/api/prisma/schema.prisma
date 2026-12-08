@@ -964,8 +964,18 @@ model ServiceRequest {
   species       String?   @db.VarChar(40)
   note          String?   @db.VarChar(500)
   preferredDate DateTime? @db.Date
-  /// REQUESTED, SCHEDULED, DONE, DECLINED
+  /// The service from the Service Catalog the owner picked (none for older requests)
+  offeringId    Int?
+  /// REQUESTED (Pending), APPROVED, SCHEDULED, ONGOING, DONE (Completed), CANCELLED, DECLINED
   status        String    @default("REQUESTED") @db.VarChar(20)
+  /// The owner confirmed in the app that the service was received
+  ownerConfirmedAt DateTime?
+  /// Times the owner asked for another date
+  rescheduleCount  Int       @default(0)
+  /// Who cancelled it (the owner or a staff member)
+  cancelledBy      String?   @db.VarChar(120)
+  startedAt        DateTime?
+  completedAt      DateTime?
   scheduledDate DateTime? @db.Date
   /// Time window of the visit, as told to the owner (e.g. "9:00 AM to 11:00 AM")
   scheduledTime String?   @db.VarChar(40)
@@ -1203,4 +1213,32 @@ model AnimalClaim {
   @@index([status])
   @@index([ownerId])
   @@index([tagCode])
+}
+
+/// A service in the Service Catalog: what the office offers owners, with requirements and fee.
+model ServiceOffering {
+  id                Int      @id @default(autoincrement())
+  code              String   @unique @db.VarChar(20)
+  name              String   @db.VarChar(100)
+  /// The kind of service record it makes (DEWORMING, VACCINATION, CHECKUP…)
+  serviceType       String   @db.VarChar(20)
+  description       String?  @db.VarChar(500)
+  /// What the owner must prepare or bring
+  requirements      String?  @db.VarChar(800)
+  /// Fee in pesos (0 = free)
+  fee               Float    @default(0)
+  /// The animals it is for (e.g. ["Cattle","Carabao"]); empty = all
+  species           Json?
+  /// Supply items it uses: when all of them are out of stock it shows as unavailable
+  supplyItemIds     Json?
+  ownerCanRequest   Boolean  @default(true)
+  /// Switched off by the office (e.g. no veterinarian this week)
+  available         Boolean  @default(true)
+  unavailableReason String?  @db.VarChar(200)
+  sortOrder         Int      @default(0)
+  archived          Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([archived])
 }

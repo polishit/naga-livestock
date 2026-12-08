@@ -102,6 +102,12 @@ export const NAV: NavSection[] = [
     icon: Stethoscope,
     items: [
       {
+        to: '/service-catalog',
+        label: 'Service Catalog',
+        icon: BookOpen,
+        hint: 'Services owners can request, with requirements, fee and availability',
+      },
+      {
         to: '/scan',
         label: 'Scan Tag',
         icon: ScanLine,

@@ -185,7 +185,10 @@ export async function suggestDates(opts: {
       where: { status: { in: ['SCHEDULED', 'ONGOING'] }, date: { gte: new Date(start), lte: new Date(end) } },
     }),
     prisma.serviceRequest.findMany({
-      where: { status: 'SCHEDULED', scheduledDate: { gte: new Date(start), lte: new Date(end) } },
+      where: {
+        status: { in: ['SCHEDULED', 'ONGOING'] },
+        scheduledDate: { gte: new Date(start), lte: new Date(end) },
+      },
     }),
     opts.farmId && opts.serviceType
       ? prisma.vaccination.findFirst({

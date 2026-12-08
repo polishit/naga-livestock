@@ -1884,6 +1884,20 @@ async function main() {
     });
   }
 
+  /* Service Catalog (made by the migration): link the supplies each service uses */
+  const itemIds = async (names: string[]) =>
+    (await prisma.supplyItem.findMany({ where: { name: { in: names } }, select: { id: true } })).map(
+      (x) => x.id,
+    );
+  await prisma.serviceOffering.updateMany({
+    where: { code: 'SVC-0001' },
+    data: { supplyItemIds: await itemIds(['Albendazole 10% oral suspension', 'Ivermectin 1% injectable']) },
+  });
+  await prisma.serviceOffering.updateMany({
+    where: { code: 'SVC-0002' },
+    data: { supplyItemIds: await itemIds([HC, NCD, HS]) },
+  });
+
   /* blank QR ear tags: one printed sheet of 30 */
   await prisma.qrTag.createMany({
     data: Array.from({ length: 30 }, (_, i) => ({

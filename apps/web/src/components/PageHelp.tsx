@@ -329,6 +329,17 @@ const HELP: Record<string, Help> = {
       'Choose the service and product, then "Save for N Animals". The product used comes out of the Inventory.',
     ],
   },
+  '/service-catalog': {
+    title: 'Service Catalog',
+    purpose:
+      'The services owners can request in the app, with what to prepare, the fee and the animals each is for.',
+    steps: [
+      'Select "Add Service" or "Edit" to set the name, requirements, fee and the supplies it uses.',
+      'Select "Mark Unavailable" when the service cannot be given for now (owners see the reason).',
+      'A service also shows as unavailable when all the supplies it uses are out of stock.',
+    ],
+    terms: [['Available / Temporarily Unavailable', 'What owners see. They never see the stock numbers.']],
+  },
   '/tags': {
     title: 'QR Tag Stock',
     purpose: 'Blank QR ear tags printed by the office, and the tags already on animals.',

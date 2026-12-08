@@ -245,14 +245,44 @@ export const OWNER_VACC_STATUS_LABELS: Record<OwnerVaccStatus, string> = {
   VERIFIED: 'Verified',
   REJECTED: 'Not Accepted',
 };
-export const SERVICE_REQUEST_STATUSES = ['REQUESTED', 'SCHEDULED', 'DONE', 'DECLINED'] as const;
+/**
+ * A service request goes Pending → Approved → Scheduled → Ongoing → Completed. It can be Cancelled
+ * (by the owner or the office) or Declined (by the office) before it is completed.
+ * (REQUESTED and DONE are the stored values of Pending and Completed.)
+ */
+export const SERVICE_REQUEST_STATUSES = [
+  'REQUESTED',
+  'APPROVED',
+  'SCHEDULED',
+  'ONGOING',
+  'DONE',
+  'CANCELLED',
+  'DECLINED',
+] as const;
 export type ServiceRequestStatus = (typeof SERVICE_REQUEST_STATUSES)[number];
 export const SERVICE_REQUEST_STATUS_LABELS: Record<ServiceRequestStatus, string> = {
-  REQUESTED: 'Requested',
+  REQUESTED: 'Pending',
+  APPROVED: 'Approved',
   SCHEDULED: 'Scheduled',
-  DONE: 'Done',
+  ONGOING: 'Ongoing',
+  DONE: 'Completed',
+  CANCELLED: 'Cancelled',
   DECLINED: 'Declined',
 };
+/** Still being worked on (not completed, cancelled or declined). */
+export const OPEN_REQUEST_STATUSES = ['REQUESTED', 'APPROVED', 'SCHEDULED', 'ONGOING'] as const;
+/** What the office can move a request to from each status. */
+export const REQUEST_NEXT: Record<ServiceRequestStatus, readonly ServiceRequestStatus[]> = {
+  REQUESTED: ['APPROVED', 'SCHEDULED', 'DECLINED', 'CANCELLED'],
+  APPROVED: ['SCHEDULED', 'DECLINED', 'CANCELLED'],
+  SCHEDULED: ['SCHEDULED', 'ONGOING', 'DONE', 'CANCELLED'],
+  ONGOING: ['DONE', 'CANCELLED'],
+  DONE: [],
+  CANCELLED: [],
+  DECLINED: [],
+};
+/** The owner can cancel or ask for another date until the visit starts. */
+export const OWNER_CAN_CHANGE: readonly ServiceRequestStatus[] = ['REQUESTED', 'APPROVED', 'SCHEDULED'];
 export const ANNOUNCEMENT_AUDIENCES = ['ALL', 'BARANGAY', 'ZONE'] as const;
 /** What an announcement is about (owners see it as a label). */
 export const ANNOUNCEMENT_CATEGORIES = [
@@ -547,14 +577,19 @@ export const decisionSchema = z
 
 export const serviceRequestSchema = z.object({
   farmId: intField(1, 'Select a farm'),
+  /** A service from the catalog (its type is taken from it). */
+  offeringId: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? undefined : Number(v)),
+    z.number().int().positive().optional(),
+  ),
   serviceType: z.enum(SERVICE_TYPES, { errorMap: () => ({ message: 'Select the service' }) }),
-  species: species.optional(),
+  species: z.preprocess((v) => (v === '' || v === null ? undefined : v), species.optional()),
   note: optText(500),
   preferredDate: optDate,
 });
 export const serviceRequestUpdateSchema = z
   .object({
-    status: z.enum(['SCHEDULED', 'DONE', 'DECLINED']),
+    status: z.enum(['APPROVED', 'SCHEDULED', 'ONGOING', 'DONE', 'DECLINED', 'CANCELLED']),
     scheduledDate: optDate,
     scheduledTime: optText(40),
     response: optText(300),
@@ -563,7 +598,20 @@ export const serviceRequestUpdateSchema = z
     path: ['scheduledDate'],
     message: 'Enter the date',
   })
-  .refine((d) => d.status !== 'DECLINED' || !!d.response, { path: ['response'], message: 'Give the reason' });
+  .refine((d) => !['DECLINED', 'CANCELLED'].includes(d.status) || !!d.response, {
+    path: ['response'],
+    message: 'Give the reason',
+  });
+
+/** The owner asks for another date (the office confirms it). */
+export const requestRescheduleSchema = z.object({
+  preferredDate: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string({ required_error: 'Choose the new date' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose the new date'),
+  ),
+  note: optText(300),
+});
+export const requestCancelSchema = z.object({ reason: optText(300) });
 
 export const announcementSchema = z
   .object({
