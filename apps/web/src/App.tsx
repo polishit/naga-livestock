@@ -21,7 +21,7 @@ const ManpowerPage = lazy(() => import('@/pages/SuppliesPages').then((m) => ({ d
 const MissingPage = lazy(() => import('@/pages/MissingPage').then((m) => ({ default: m.MissingPage })));
 const DecisionPage = lazy(() => import('@/pages/DecisionPage').then((m) => ({ default: m.DecisionPage })));
 const ChipStockPage = lazy(() => import('@/pages/ChipStockPage').then((m) => ({ default: m.ChipStockPage })));
-const ChecksPage = lazy(() => import('@/pages/ChecksPage').then((m) => ({ default: m.ChecksPage })));
+const ScanLogPage = lazy(() => import('@/pages/ChecksPage').then((m) => ({ default: m.ScanLogPage })));
 const AuditPage = lazy(() => import('@/pages/ChecksPage').then((m) => ({ default: m.AuditPage })));
 const CatalogPage = lazy(() => import('@/pages/CatalogPage').then((m) => ({ default: m.CatalogPage })));
 const ScanPage = lazy(() => import('@/pages/ScanPage').then((m) => ({ default: m.ScanPage })));
@@ -46,7 +46,6 @@ const LabSubmissionFormPage = lazy(() =>
 const LabSubmissionDetailPage = lazy(() =>
   import('@/pages/LabSubmissionsPages').then((m) => ({ default: m.LabSubmissionDetailPage })),
 );
-const AnalyticsPage = lazy(() => import('@/pages/ReportsPages').then((m) => ({ default: m.AnalyticsPage })));
 const ReportsPage = lazy(() => import('@/pages/ReportsPages').then((m) => ({ default: m.ReportsPage })));
 const UsersPage = lazy(() => import('@/pages/AccountPages').then((m) => ({ default: m.UsersPage })));
 const OwnerApp = lazy(() => import('@/owner/OwnerApp').then((m) => ({ default: m.OwnerApp })));
@@ -179,7 +178,9 @@ export default function App() {
           <Route path="animals" element={<AnimalsPage />} />
           <Route path="chips" element={<ChipStockPage />} />
           <Route path="service-catalog" element={<CatalogPage />} />
-          <Route path="checks" element={<ChecksPage />} />
+          {/* Livestock Checks: the scan log is a tab of Individual Livestock, audits are on each farm. */}
+          <Route path="checks" element={<Navigate to="/scan-log" replace />} />
+          <Route path="scan-log" element={<ScanLogPage />} />
           <Route path="checks/audits/:id" element={<AuditPage />} />
           <Route path="scan" element={<ScanPage />} />
           {/* Scan & Serve is part of the Services page now. */}
@@ -243,7 +244,8 @@ export default function App() {
             path="monthly-report"
             element={<Navigate to="/reports?tab=summary&type=monthly-report" replace />}
           />
-          <Route path="analytics" element={<AnalyticsPage />} />
+          {/* Analytics: its charts are on the Dashboard. */}
+          <Route path="analytics" element={<Navigate to="/" replace />} />
           <Route path="reports" element={<ReportsPage />} />
           <Route path="export" element={<Navigate to="/reports" replace />} />
           <Route

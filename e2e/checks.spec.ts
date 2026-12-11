@@ -26,12 +26,12 @@ test('field audit: scan the tags on a farm and report the one not found', async 
   expect(onFarm.every((x) => x.code)).toBe(true);
   const a1 = { farmId: farm.id as number };
 
+  // Livestock Checks is gone from the menu; field audits start from the farm's page.
   await page.goto('/checks');
-  await expect(page.getByRole('heading', { name: 'Livestock Checks' })).toBeVisible();
+  await expect(page).toHaveURL(/\/scan-log$/);
+  await page.goto(`/farms/${a1.farmId}?tab=animals`);
   await page.getByRole('button', { name: 'Start Field Audit' }).click();
-  await dialog(page).getByRole('button', { name: 'Start' }).click();
-  await expect(dialog(page).getByText('Select the farm')).toBeVisible();
-  await dialog(page).getByLabel(/^Farm/).selectOption(String(a1.farmId));
+  await expect(dialog(page).getByText(/Start a field audit at/)).toBeVisible();
   await dialog(page).getByRole('button', { name: 'Start' }).click();
   await expectToast(page, 'Field audit started. Scan every tag.');
   await expect(page).toHaveURL(/\/checks\/audits\/\d+$/);
@@ -70,14 +70,21 @@ test('field audit: scan the tags on a farm and report the one not found', async 
   await page.getByLabel(/Checkpoint \/ slaughterhouse mode/).uncheck();
 
   // The scan log shows it, and the animal's page shows when it was last seen.
-  await page.goto('/checks?tab=log');
+  // The scan log is a tab of Individual Livestock.
+  await page.goto('/animals');
+  await page.getByRole('link', { name: 'Scan Log' }).click();
+  await expect(page).toHaveURL(/\/scan-log$/);
   await page.getByLabel('Purpose').selectOption('CHECKPOINT');
   await expect(page.getByRole('cell', { name: 'Naga City Abattoir' }).first()).toBeVisible();
   await page.goto(`/animals/${onFarm[0].id}`);
   await expect(page.getByText('Last Seen and Scans')).toBeVisible();
   await expect(page.getByText('Field audit').first()).toBeVisible();
 
-  // Unaccounted For lists the animals not seen in a long time.
-  await page.goto('/checks');
-  await expect(page.getByText(/Not seen in over 180 days/)).toBeVisible();
+  // Animals not seen in a long time are on To Do, one row per farm, with a button to audit it.
+  await page.goto('/todo');
+  await page.getByRole('combobox', { name: 'Type' }).selectOption('Animals Not Seen');
+  await expect(page.getByText(/not seen in over 180 days/).first()).toBeVisible();
+  // The farm page lists its audits.
+  await page.goto(`/farms/${a1.farmId}?tab=animals`);
+  await expect(page.getByRole('cell', { name: /^AUD-/ }).first()).toBeVisible();
 });

@@ -1,45 +1,19 @@
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ClipboardCheck,
-  Clock,
-  MapPin,
-  Play,
-  ScanLine,
-  ShieldAlert,
-} from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardCheck, MapPin, Play, ShieldAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { auditStartSchema, fmtDate, fmtDateTime } from '@livestock/shared';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { fmtDate, fmtDateTime } from '@livestock/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { useApi, useLookups, useResetOnOpen, useSave } from '@/lib/hooks';
+import { useApi, useSave } from '@/lib/hooks';
 import { getScanMode, scanParams, setScanMode, type ScanMode } from '@/lib/scanContext';
 import { DataTable } from '@/components/DataTable';
-import { err, useZodForm } from '@/components/forms';
-import { ErrorBox, Loading, PageHeader, StatCard } from '@/components/page';
+import { ErrorBox, Loading, PageHeader } from '@/components/page';
 import { Badge, Button, Card, Checkbox, Dialog, Field, Input, Select, Textarea } from '@/components/ui';
 import { ScanAlerts, ScanBox, type ScanResult } from '@/components/ScanTag';
+import { LivestockTabs } from '@/components/PageTabs';
 
-type Tab = 'unaccounted' | 'audits' | 'log';
-
-interface Lost {
-  id: number;
-  code: string;
-  earTag: string | null;
-  species: string;
-  sex: string;
-  lastSeenAt: string | null;
-  daysAgo: number | null;
-  farmId: number;
-  farmName: string;
-  barangay: string;
-  ownerId: number;
-  ownerName: string;
-  ownerContact: string | null;
-}
 interface AuditRow {
   id: number;
   code: string;
@@ -93,173 +67,140 @@ interface ScanLogRow {
  * Livestock Checks (Reports, Assistance & Monitoring): tagged animals not seen for a long time,
  * field audits (scan every tag on a farm), and the log of every scan.
  */
-export function ChecksPage() {
-  const [params, setParams] = useSearchParams();
-  const tab = (params.get('tab') as Tab) || 'unaccounted';
-  const lost = useApi<{ days: number; animals: Lost[] }>('/api/monitoring/unaccounted');
-  const audits = useApi<AuditRow[]>('/api/monitoring/audits');
-  const [starting, setStarting] = useState(false);
-  const { canEdit } = useAuth();
-  const open = audits.data?.filter((a) => a.status === 'OPEN') ?? [];
+/** The Scan Log, a tab of Individual Livestock: every scan, who, when and where. */
+export function ScanLogPage() {
   return (
     <div>
       <PageHeader
-        title="Livestock Checks"
-        subtitle="Find tagged animals that have not been seen, and check farms by scanning every tag."
-        actions={
-          canEdit && (
-            <Button onClick={() => setStarting(true)}>
-              <ClipboardCheck /> Start Field Audit
-            </Button>
-          )
-        }
+        title="Individual Livestock"
+        subtitle="Every scan of a chip, ear tag or record QR: who scanned it, when, where, and any warning."
       />
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
-        <StatCard
-          label="Unaccounted For"
-          value={lost.data?.animals.length ?? '—'}
-          sub={lost.data ? `Not seen in over ${lost.data.days} days` : undefined}
-          icon={Clock}
-          tone="orange"
-          onClick={() => setParams({ tab: 'unaccounted' })}
-          active={tab === 'unaccounted'}
-        />
-        <StatCard
-          label="Field Audits Open"
-          value={audits.data ? open.length : '—'}
-          icon={ClipboardCheck}
-          tone="blue"
-          onClick={() => setParams({ tab: 'audits' })}
-          active={tab === 'audits'}
-        />
-        <StatCard
-          label="Scan Log"
-          value={<ScanLine className="h-6 w-6" />}
-          sub="Who scanned what, when and where"
-          icon={ScanLine}
-          onClick={() => setParams({ tab: 'log' })}
-          active={tab === 'log'}
-        />
-      </div>
-      {tab === 'unaccounted' && <UnaccountedTab q={lost} />}
-      {tab === 'audits' && <AuditsTab q={audits} />}
-      {tab === 'log' && <ScanLogTab />}
-      <StartAuditDialog open={starting} onOpenChange={setStarting} />
+      <LivestockTabs />
+      <ScanLogTab />
     </div>
   );
 }
 
-function UnaccountedTab({ q }: { q: ReturnType<typeof useApi<{ days: number; animals: Lost[] }>> }) {
-  if (q.error) return <ErrorBox error={q.error} />;
+/**
+ * Field audits of one farm (on the farm's page): start one and scan every tag there; animals not
+ * scanned are listed at the end and can be reported missing. `ask` opens the start question
+ * (from To Do: "animals not seen").
+ */
+export function FarmAudits({
+  farmId,
+  farmName,
+  ask = false,
+}: {
+  farmId: number;
+  farmName: string;
+  ask?: boolean;
+}) {
+  const navigate = useNavigate();
+  const { canEdit } = useAuth();
+  const q = useApi<AuditRow[]>('/api/monitoring/audits');
+  const [confirming, setConfirming] = useState(ask);
+  const rows = q.data?.filter((a) => a.farmId === farmId);
+  const start = useSave<{ farmId: number }, { id: number; resumed: boolean }>(
+    'POST',
+    '/api/monitoring/audits',
+    {
+      success: 'Field audit started. Scan every tag.',
+      onDone: (r) => {
+        setConfirming(false);
+        if (!('id' in r)) return;
+        if (r.resumed) toast.info('This farm already has an audit in progress. It was opened.');
+        navigate(`/checks/audits/${r.id}`);
+      },
+    },
+  );
   return (
     <Card>
-      <p className="border-b border-slate-200 px-3 py-2 text-[13.5px] text-slate-600">
-        Tagged animals not scanned, served or registered in over {q.data?.days ?? '…'} days. They may have
-        been sold, slaughtered, lost or moved without a record. Do a field audit of the farm, or call the
-        owner. Change the number of days in Settings.
-      </p>
-      <DataTable
-        rows={q.data?.animals}
-        loading={q.isLoading}
-        rowKey={(r) => r.id}
-        empty="Every tagged animal was seen recently."
-        searchText={(r) =>
-          `${r.code} ${r.earTag ?? ''} ${r.species} ${r.farmName} ${r.barangay} ${r.ownerName}`
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+        <div>
+          <h2 className="text-[16px] font-semibold text-slate-900">Field Audits</h2>
+          <p className="text-[13.5px] text-slate-600">
+            Go to the farm and scan every chip or tag. Animals not scanned are listed so you can report them
+            missing.
+          </p>
+        </div>
+        {canEdit && (
+          <Button onClick={() => setConfirming(true)}>
+            <ClipboardCheck /> Start Field Audit
+          </Button>
+        )}
+      </div>
+      {rows && !rows.length ? (
+        <p className="px-4 py-5 text-[14px] text-slate-500">No field audits on this farm yet.</p>
+      ) : (
+        <AuditsTab q={{ ...q, data: rows } as typeof q} bare />
+      )}
+      <Dialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Start a Field Audit"
+        size="sm"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setConfirming(false)}>
+              Cancel
+            </Button>
+            <Button loading={start.isPending} onClick={() => start.mutate({ farmId })} disabled={!canEdit}>
+              <Play /> Start
+            </Button>
+          </>
         }
-        columns={[
-          {
-            key: 'code',
-            header: 'Animal',
-            cell: (r) => (
-              <Link className="font-medium text-brand-strong underline" to={`/animals/${r.id}`}>
-                {r.code}
-              </Link>
-            ),
-          },
-          { key: 'species', header: 'Kind', cell: (r) => `${r.species} (${r.sex})` },
-          {
-            key: 'lastSeenAt',
-            header: 'Last Seen',
-            cell: (r) =>
-              r.lastSeenAt ? (
-                <span>
-                  {fmtDate(r.lastSeenAt)} <span className="text-slate-500">({r.daysAgo} days ago)</span>
-                </span>
-              ) : (
-                'Never'
-              ),
-          },
-          {
-            key: 'farmName',
-            header: 'Farm',
-            cell: (r) => (
-              <Link className="underline" to={`/farms/${r.farmId}`}>
-                {r.farmName}
-              </Link>
-            ),
-          },
-          { key: 'barangay', header: 'Barangay' },
-          {
-            key: 'ownerName',
-            header: 'Owner',
-            cell: (r) => (
-              <span>
-                {r.ownerName}
-                {r.ownerContact && (
-                  <span className="block text-[12.5px] text-slate-500">{r.ownerContact}</span>
-                )}
-              </span>
-            ),
-          },
-        ]}
-      />
+      >
+        <p className="text-[14.5px] text-slate-700">
+          Start a field audit at <b>{farmName}</b>? Go to the farm and scan the chip or tag of every animal.
+          Animals not scanned are listed at the end, and you can report them missing.
+        </p>
+      </Dialog>
     </Card>
   );
 }
 
-function AuditsTab({ q }: { q: ReturnType<typeof useApi<AuditRow[]>> }) {
+function AuditsTab({ q, bare = false }: { q: ReturnType<typeof useApi<AuditRow[]>>; bare?: boolean }) {
   const navigate = useNavigate();
   if (q.error) return <ErrorBox error={q.error} />;
-  return (
-    <Card>
-      <DataTable
-        rows={q.data}
-        loading={q.isLoading}
-        rowKey={(r) => r.id}
-        onRowClick={(r) => navigate(`/checks/audits/${r.id}`)}
-        empty="No field audits yet. Select “Start Field Audit” and scan every tag on a farm."
-        searchText={(r) => `${r.code} ${r.farmName} ${r.barangay} ${r.ownerName}`}
-        columns={[
-          { key: 'code', header: 'Audit', cell: (r) => <span className="font-medium">{r.code}</span> },
-          { key: 'farmName', header: 'Farm', cell: (r) => `${r.farmName} (${r.barangay})` },
-          {
-            key: 'status',
-            header: 'Status',
-            cell: (r) =>
-              r.status === 'OPEN' ? (
-                <Badge tone="blue">In progress</Badge>
-              ) : (
-                <Badge tone="green">Finished</Badge>
-              ),
-          },
-          {
-            key: 'foundCount',
-            header: 'Found',
-            cell: (r) => (
-              <span>
-                {r.foundCount} of {r.expectedCount}
-                {r.notFoundCount > 0 && r.status === 'DONE' && (
-                  <span className="ml-1 text-red-700">({r.notFoundCount} not found)</span>
-                )}
-              </span>
+  const table = (
+    <DataTable
+      rows={q.data}
+      loading={q.isLoading}
+      rowKey={(r) => r.id}
+      onRowClick={(r) => navigate(`/checks/audits/${r.id}`)}
+      empty="No field audits yet. Select “Start Field Audit” and scan every tag on a farm."
+      searchText={(r) => `${r.code} ${r.farmName} ${r.barangay} ${r.ownerName}`}
+      columns={[
+        { key: 'code', header: 'Audit', cell: (r) => <span className="font-medium">{r.code}</span> },
+        { key: 'farmName', header: 'Farm', cell: (r) => `${r.farmName} (${r.barangay})` },
+        {
+          key: 'status',
+          header: 'Status',
+          cell: (r) =>
+            r.status === 'OPEN' ? (
+              <Badge tone="blue">In progress</Badge>
+            ) : (
+              <Badge tone="green">Finished</Badge>
             ),
-          },
-          { key: 'startedBy', header: 'By' },
-          { key: 'createdAt', header: 'Started', cell: (r) => fmtDate(r.createdAt) },
-        ]}
-      />
-    </Card>
+        },
+        {
+          key: 'foundCount',
+          header: 'Found',
+          cell: (r) => (
+            <span>
+              {r.foundCount} of {r.expectedCount}
+              {r.notFoundCount > 0 && r.status === 'DONE' && (
+                <span className="ml-1 text-red-700">({r.notFoundCount} not found)</span>
+              )}
+            </span>
+          ),
+        },
+        { key: 'startedBy', header: 'By' },
+        { key: 'createdAt', header: 'Started', cell: (r) => fmtDate(r.createdAt) },
+      ]}
+    />
   );
+  return bare ? table : <Card>{table}</Card>;
 }
 
 function ScanLogTab() {
@@ -331,65 +272,6 @@ function ScanLogTab() {
         ]}
       />
     </Card>
-  );
-}
-
-function StartAuditDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
-  const navigate = useNavigate();
-  const { data: lookups } = useLookups();
-  const form = useZodForm(auditStartSchema, {});
-  useResetOnOpen(open, form, { farmId: '' } as any);
-  const save = useSave<any, { id: number; resumed: boolean }>('POST', '/api/monitoring/audits', {
-    form,
-    success: 'Field audit started. Scan every tag.',
-    onDone: (r) => {
-      onOpenChange(false);
-      if ('id' in r) {
-        if (r.resumed) toast.info('This farm already has an audit in progress. It was opened.');
-        navigate(`/checks/audits/${r.id}`);
-      }
-    },
-  });
-  const e = form.formState.errors;
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Start a Field Audit"
-      size="sm"
-      footer={
-        <>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button form="audit-form" type="submit" loading={save.isPending}>
-            <Play /> Start
-          </Button>
-        </>
-      }
-    >
-      <form
-        id="audit-form"
-        noValidate
-        onSubmit={form.handleSubmit((v) => save.mutate(v))}
-        className="space-y-3"
-      >
-        <p className="text-[14px] text-slate-600">
-          Go to the farm and scan the tag of every animal. Animals not scanned are listed at the end, and you
-          can report them missing.
-        </p>
-        <Field label="Farm *" error={err(e, 'farmId')}>
-          <Select {...form.register('farmId')}>
-            <option value="">Select…</option>
-            {lookups?.farms.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.code} · {f.name} ({f.barangay})
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </form>
-    </Dialog>
   );
 }
 

@@ -28,6 +28,9 @@ import {
   BarangayBars,
   CasesLine,
   ChartCard,
+  CoverageBars,
+  DiseaseBars,
+  FarmTypeDonut,
   ServiceTrendBars,
   SpeciesDonut,
   TrendBars,
@@ -35,7 +38,7 @@ import {
 import type { MonthlyReportData } from '@/lib/print';
 const LivestockMapView = lazy(() => import('./GisPages').then((m) => ({ default: m.LivestockMapView })));
 import { ErrorBox, FilterSelect, Loading, MoreFilters, PageHeader, StatCard } from '@/components/page';
-import { HotspotBanner, WelcomeCard } from '@/components/insights';
+import { CompareKpis, DataQualityCard, HotspotBanner, TargetsCard, WelcomeCard } from '@/components/insights';
 import { TodoReminder } from './TodoPage';
 import { Button, Card, CardHeader } from '@/components/ui';
 import type { Overview } from './types';
@@ -245,6 +248,14 @@ export default function DashboardPage() {
             </Card>
           </div>
 
+          {/* From the old Analytics page: this period against the one before, targets and record gaps. */}
+          <div className="mt-4">
+            <CompareKpis barangay={barangay} species={species} months="6" />
+          </div>
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <TargetsCard />
+            <DataQualityCard barangay={barangay} />
+          </div>
           <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             <ChartCard title="Livestock by Species" clickable>
               <SpeciesDonut
@@ -279,6 +290,31 @@ export default function DashboardPage() {
               ) : (
                 <Loading />
               )}
+            </ChartCard>
+            {/* From the old Analytics page */}
+            <ChartCard
+              clickable
+              title="Vaccination Coverage by Species"
+              note="Estimated coverage is based on aggregate events; exact applies to tagged animals only."
+            >
+              <CoverageBars
+                data={data.coverage}
+                onSelect={(r) =>
+                  navigate(servicesLink({ type: 'VACCINATION', species: r.species, barangay }))
+                }
+              />
+            </ChartCard>
+            <ChartCard title="Cases by Suspected Disease" clickable>
+              <DiseaseBars
+                data={data.casesByDisease}
+                onSelect={(r) => navigate(casesLink({ disease: r.disease, barangay, state: 'all' }))}
+              />
+            </ChartCard>
+            <ChartCard title="Farms by Livestock Raised" clickable>
+              <FarmTypeDonut
+                data={data.farmsByRaised}
+                onSelect={(r) => navigate(`/farms${qs({ raised: r.type, barangay })}`)}
+              />
             </ChartCard>
           </div>
         </>

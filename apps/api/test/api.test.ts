@@ -3019,6 +3019,46 @@ describe('the owner app: registration, head counts, reports, alerts', () => {
     expect(
       (await admin.post(`/api/review/service-requests/${rq2.body.id}`).send({ status: 'DONE' })).body.error,
     ).toMatch(/Schedule the visit first/);
+    // The owner cancels a booked visit: the office sees it on To Do until the visit day.
+    await admin
+      .post(`/api/review/service-requests/${rq2.body.id}`)
+      .send({ status: 'SCHEDULED', scheduledDate: isoDate(new Date(Date.now() + 86_400_000)) });
+    expect((await ana.post(`/api/my/service-requests/${rq2.body.id}/cancel`).send({})).status).toBe(200);
+    const gone = ((await admin.get('/api/review/todo')).body as { key: string; title: string }[]).find(
+      (t) => t.key === `cancelled-${rq2.body.id}`,
+    );
+    expect(gone?.title).toMatch(/cancelled the Deworming visit on/);
+  });
+
+  it('owners hear about transfers, animals recorded gone, and office messages', async () => {
+    const own = await prisma.owner.findFirstOrThrow({ where: { fullName: 'Ana Reyes' } });
+    const g = await admin
+      .post('/api/population/groups')
+      .send({ farmId: anaFarmId, species: 'Cattle', count: 2 });
+    const a = await admin.post('/api/animals').send({ groupId: g.body.id, sex: 'Female' });
+    const other = await prisma.farm.findFirstOrThrow({
+      where: { archived: false, ownerId: { not: own.id } },
+    });
+    const notes = async () =>
+      ((await ana.get('/api/my/notifications')).body as { title: string }[]).map((n) => n.title);
+    // A transfer to another owner tells Ana.
+    const t = await admin
+      .post('/api/transfers')
+      .send({ animalId: a.body.id, toFarmId: other.id, date: isoDate() });
+    expect(t.status).toBe(201);
+    expect((await notes()).some((x) => x.includes(`${a.body.code} transferred to`))).toBe(true);
+    // An animal of hers recorded as dead tells her.
+    const b = await admin.post('/api/animals').send({ groupId: g.body.id, sex: 'Male' });
+    await admin.patch(`/api/animals/${b.body.id}`).send({ status: 'DECEASED' });
+    expect((await notes()).some((x) => x === `Cattle ${b.body.code} recorded as dead`)).toBe(true);
+    // A message from the office is on her Home until she reads it.
+    await admin.post(`/api/messages/${own.id}`).send({ text: 'Please bring the vaccination card.' });
+    const home = (await ana.get('/api/my/home')).body;
+    expect(home.todo.some((x: { key: string }) => x.key === 'office-message')).toBe(true);
+    // Opening Messages reads it, and it leaves Home.
+    await ana.get('/api/my/messages');
+    const after = (await ana.get('/api/my/home')).body;
+    expect(after.todo.some((x: { key: string }) => x.key === 'office-message')).toBe(false);
   });
 
   it('announcements reach their audience, can be muted, and are withdrawn instead of deleted', async () => {
@@ -4036,7 +4076,7 @@ describe('Service Catalog and request steps', () => {
     ).toBe(200);
     expect(await prisma.serviceRequest.findUnique({ where: { id: r2.body.id } })).toMatchObject({
       status: 'CANCELLED',
-      cancelledBy: 'Request Owner',
+      cancelledBy: 'Request Owner (owner)',
     });
     expect((await agent.post(`/api/my/service-requests/${r2.body.id}/cancel`)).status).toBe(400);
     // Another owner cannot touch these requests.

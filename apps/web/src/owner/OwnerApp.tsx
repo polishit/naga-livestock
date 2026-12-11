@@ -145,7 +145,7 @@ export interface OwnerHome {
 }
 export interface OwnerTodo {
   key: string;
-  kind: 'reply' | 'visit' | 'activity' | 'confirm' | 'fix';
+  kind: 'reply' | 'visit' | 'activity' | 'confirm' | 'fix' | 'message';
   title: string;
   sub: string;
   to: string;
@@ -153,6 +153,7 @@ export interface OwnerTodo {
 }
 const TODO_ICON: Record<OwnerTodo['kind'], typeof Bell> = {
   reply: MessageSquare,
+  message: MessageSquare,
   fix: AlertTriangle,
   confirm: CheckCircle2,
   visit: CalendarCheck,

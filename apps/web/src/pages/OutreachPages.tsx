@@ -576,48 +576,71 @@ export function ActivitiesPage() {
               </div>
               <ActivityResources activityId={a.id} canEdit={canEdit} />
               {(a.signups ?? []).length === 0 && <EmptyState>No owner has signed up yet.</EmptyState>}
-              {(a.signups ?? []).map((s) => (
-                <div
-                  key={s.id}
-                  className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 last:border-0"
-                >
-                  <div>
-                    <b>
-                      {s.heads} {s.species}
-                    </b>{' '}
-                    ·{' '}
-                    {s.farm && (
-                      <Link className="underline" to={`/farms/${s.farm.id}`}>
-                        {s.farm.name}
-                      </Link>
+              {(a.signups ?? []).length > 0 &&
+                (() => {
+                  const on = (a.signups ?? []).filter((s) => s.status !== 'CANCELLED');
+                  const off = (a.signups ?? []).filter((s) => s.status === 'CANCELLED');
+                  return (
+                    <p className="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-slate-50 px-4 py-2 text-[14px] text-slate-700">
+                      <span>
+                        <b>{on.length}</b> signed up · <b>{on.reduce((x, s) => x + s.heads, 0)}</b> heads
+                        expected
+                      </span>
+                      {off.length > 0 && (
+                        <Badge tone="amber">
+                          {off.length} sign-up{off.length === 1 ? '' : 's'} cancelled by the owner
+                        </Badge>
+                      )}
+                    </p>
+                  );
+                })()}
+              {[...(a.signups ?? [])]
+                .sort((x, y) => Number(x.status === 'CANCELLED') - Number(y.status === 'CANCELLED'))
+                .map((s) => (
+                  <div
+                    key={s.id}
+                    className={cn(
+                      'flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 last:border-0',
+                      s.status === 'CANCELLED' && 'text-slate-400 line-through decoration-slate-300',
                     )}
-                    <div className="text-[14px] text-slate-600">
-                      {s.owner?.fullName}
-                      {s.owner?.contact ? ` (${s.owner.contact})` : ''} · {s.farm?.barangay}
+                  >
+                    <div>
+                      <b>
+                        {s.heads} {s.species}
+                      </b>{' '}
+                      ·{' '}
+                      {s.farm && (
+                        <Link className="underline" to={`/farms/${s.farm.id}`}>
+                          {s.farm.name}
+                        </Link>
+                      )}
+                      <div className="text-[14px] text-slate-600">
+                        {s.owner?.fullName}
+                        {s.owner?.contact ? ` (${s.owner.contact})` : ''} · {s.farm?.barangay}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        tone={s.status === 'ATTENDED' ? 'green' : s.status === 'SIGNED_UP' ? 'blue' : 'slate'}
+                      >
+                        {SIGNUP_STATUS_LABELS[s.status]}
+                      </Badge>
+                      {canEdit &&
+                        s.status === 'SIGNED_UP' &&
+                        a.status !== 'CANCELLED' &&
+                        a.date <= isoDate() && (
+                          <>
+                            <Button size="xs" onClick={() => mark(s.id, 'ATTENDED')}>
+                              Attended
+                            </Button>
+                            <Button size="xs" variant="outline" onClick={() => mark(s.id, 'NO_SHOW')}>
+                              Did Not Attend
+                            </Button>
+                          </>
+                        )}
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge
-                      tone={s.status === 'ATTENDED' ? 'green' : s.status === 'SIGNED_UP' ? 'blue' : 'slate'}
-                    >
-                      {SIGNUP_STATUS_LABELS[s.status]}
-                    </Badge>
-                    {canEdit &&
-                      s.status === 'SIGNED_UP' &&
-                      a.status !== 'CANCELLED' &&
-                      a.date <= isoDate() && (
-                        <>
-                          <Button size="xs" onClick={() => mark(s.id, 'ATTENDED')}>
-                            Attended
-                          </Button>
-                          <Button size="xs" variant="outline" onClick={() => mark(s.id, 'NO_SHOW')}>
-                            Did Not Attend
-                          </Button>
-                        </>
-                      )}
-                  </div>
-                </div>
-              ))}
+                ))}
             </Card>
           )}
         </div>

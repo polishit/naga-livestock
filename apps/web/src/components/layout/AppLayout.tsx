@@ -93,7 +93,7 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
         cn(
           'relative flex h-10 items-center gap-3 rounded-lg text-[14.5px] transition-colors',
           collapsed ? 'justify-center px-0' : 'px-3',
-          isActive
+          isActive || item.also?.some((p) => location.pathname.startsWith(p))
             ? 'bg-white font-semibold text-nav-active shadow-sm'
             : 'text-white/80 hover:bg-white/10 hover:text-white active:bg-white/15',
         )
@@ -247,7 +247,9 @@ function BottomNav() {
                 className={({ isActive }) =>
                   cn(
                     'flex items-center gap-3 rounded-lg px-3 py-3',
-                    isActive ? 'bg-brand-light' : 'hover:bg-slate-50 active:bg-slate-100',
+                    isActive || i.also?.some((p) => location.pathname.startsWith(p))
+                      ? 'bg-brand-light'
+                      : 'hover:bg-slate-50 active:bg-slate-100',
                   )
                 }
               >

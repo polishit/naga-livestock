@@ -237,7 +237,7 @@ async function unreadCount(_userId: number, ownerId: number) {
 /** One thing the owner needs to do, in plain words, with where to do it. */
 interface OwnerTodo {
   key: string;
-  kind: 'reply' | 'visit' | 'activity' | 'confirm' | 'fix';
+  kind: 'reply' | 'visit' | 'activity' | 'confirm' | 'fix' | 'message';
   title: string;
   sub: string;
   to: string;
@@ -254,7 +254,7 @@ async function ownerTodo(ownerId: number): Promise<OwnerTodo[]> {
   const week = isoDate(new Date(Date.now() + 7 * 86_400_000));
   const twoWeeks = isoDate(new Date(Date.now() + 14 * 86_400_000));
   const monthAgo = new Date(Date.now() - 30 * 86_400_000);
-  const [asked, returned, visits, toConfirm, signups] = await Promise.all([
+  const [asked, returned, visits, toConfirm, signups, officeReplies] = await Promise.all([
     prisma.diseaseReport.findMany({
       where: { ownerId, status: 'INFO_REQUESTED' },
       select: { id: true, code: true, species: true },
@@ -293,6 +293,8 @@ async function ownerTodo(ownerId: number): Promise<OwnerTodo[]> {
       include: { activity: true },
       orderBy: { activity: { date: 'asc' } },
     }),
+    // Messages from the office the owner has not read yet.
+    prisma.ownerMessage.count({ where: { ownerId, fromOwner: false, readAt: null } }),
   ]);
   const offeringIds = [...visits, ...toConfirm].map((r) => r.offeringId).filter((x): x is number => !!x);
   const farmIds = [...visits, ...signups].map((r) => r.farmId);
@@ -314,6 +316,21 @@ async function ownerTodo(ownerId: number): Promise<OwnerTodo[]> {
     return `${label}${time ? `, ${time}` : ''}`;
   };
   return [
+    ...(officeReplies
+      ? [
+          {
+            key: 'office-message',
+            kind: 'message' as const,
+            title:
+              officeReplies === 1
+                ? 'The office sent you a message'
+                : `The office sent you ${officeReplies} messages`,
+            sub: 'Open Messages to read and reply.',
+            to: '/app/messages',
+            now: true,
+          },
+        ]
+      : []),
     ...asked.map((r) => ({
       key: `reply-${r.id}`,
       kind: 'reply' as const,
@@ -1819,7 +1836,8 @@ myRouter.post(
       where: { id: r.id },
       data: {
         status: 'CANCELLED',
-        cancelledBy: req.user?.name ?? 'Owner',
+        // "(owner)" lets the office's To Do show a booked visit the owner cancelled.
+        cancelledBy: `${req.user?.name ?? 'Owner'} (owner)`,
         note: d.reason
           ? `${r.note ? `${r.note}\n` : ''}Cancelled by the owner: ${d.reason}`.slice(0, 500)
           : r.note,

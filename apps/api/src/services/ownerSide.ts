@@ -69,6 +69,32 @@ export async function notifyOwners(ownerIds: number[], n: OwnerNotice, tx: Tx = 
 export const notifyOwner = (ownerId: number, n: OwnerNotice, tx: Tx = prisma) =>
   notifyOwners([ownerId], n, tx);
 
+/** Tells the owner that the office recorded one of their animals as dead, slaughtered or sold. */
+export async function notifyAnimalGone(
+  animalId: number,
+  status: string,
+  why: string | null,
+  tx: Tx = prisma,
+): Promise<void> {
+  const label: Record<string, string> = { DECEASED: 'dead', SLAUGHTERED: 'slaughtered', SOLD: 'sold' };
+  if (!label[status]) return;
+  const a = await tx.animal.findUnique({
+    where: { id: animalId },
+    include: { group: { include: { farm: true } } },
+  });
+  if (!a) return;
+  await notifyOwner(
+    a.group.farm.ownerId,
+    {
+      type: 'REGISTRATION',
+      title: `${a.species} ${a.code} recorded as ${label[status]}`,
+      body: `The City Veterinary Office recorded your ${a.species.toLowerCase()} ${a.code} (${a.group.farm.name}) as ${label[status]}${why ? ` (${why})` : ''}. It is no longer counted in your herd. If this is wrong, message the office.`,
+      link: '/app/messages',
+    },
+    tx,
+  );
+}
+
 /** Owners (verified, with a farm that is not archived) in a barangay, or in the whole city. */
 export async function ownersInBarangay(barangay: string | null, species?: string | null) {
   const farms = await prisma.farm.findMany({

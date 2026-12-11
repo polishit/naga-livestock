@@ -103,6 +103,7 @@ import {
 import type { CaseRow, RadiusResult } from './types';
 import { PendingReports } from './ReviewPages';
 import type { loadSampleForCase } from './LabSubmissionsPages';
+import { DiseaseTabs } from '@/components/PageTabs';
 
 /* ---------------- Incident list ---------------- */
 
@@ -206,8 +207,8 @@ export function CasesPage() {
   return (
     <div>
       <PageHeader
-        title="Disease Reports"
-        subtitle="Incident reports for ASF and the other diseases the office monitors, from report to laboratory result."
+        title="Disease"
+        subtitle="Disease cases from report to laboratory result. Owner reports waiting for review are on top."
         actions={
           canEdit && (
             <Button onClick={() => navigate('/cases/new')}>
@@ -216,6 +217,7 @@ export function CasesPage() {
           )
         }
       />
+      <DiseaseTabs />
       {canEdit && <PendingReports />}
       {error ? (
         <ErrorBox error={error} />
@@ -268,9 +270,13 @@ export function CasesPage() {
         </Card>
       )}
       <p className="mt-3 text-[14px] text-slate-500">
-        Trends and graphs of disease reports are in{' '}
-        <Link to="/analytics" className="link font-medium">
-          Dashboard &amp; Reports → Analytics
+        Graphs of disease reports are on the{' '}
+        <Link to="/" className="link font-medium">
+          Dashboard
+        </Link>
+        ; the month-by-month replay is in{' '}
+        <Link to="/disease-monitoring?view=timeline" className="link font-medium">
+          Map &amp; Zones → Outbreak Timeline
         </Link>
         .
       </p>

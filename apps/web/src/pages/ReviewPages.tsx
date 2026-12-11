@@ -2110,7 +2110,10 @@ export function PendingServices() {
   const { data } = useApi<ServiceRow[]>('/api/review/service-requests');
   const [sel, select] = useSelected('pending');
   const rows = data ?? [];
-  const r = rows.find((x) => String(x.id) === sel);
+  // A closed request (e.g. one the owner cancelled, from To Do) is looked up among all requests.
+  const missing = !!sel && !!data && !rows.some((x) => String(x.id) === sel);
+  const closed = useApi<ServiceRow[]>(missing ? '/api/review/service-requests?all=1' : null).data;
+  const r = rows.find((x) => String(x.id) === sel) ?? closed?.find((x) => String(x.id) === sel);
   return (
     <>
       <PendingCard

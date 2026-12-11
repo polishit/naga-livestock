@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { FarmAudits } from './ChecksPage';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -519,7 +520,7 @@ export function FarmDetailPage() {
           { id: 'livestock', label: `Livestock (${live.length})` },
           { id: 'cases', label: `Disease Cases (${data.cases.length})` },
           { id: 'history', label: 'Head Count History' },
-          { id: 'animals', label: `Ear Tags & Chips (${data.animals.length})` },
+          { id: 'animals', label: `Ear Tags, Chips & Audits (${data.animals.length})` },
         ]}
       />
       <div className="mt-4">
@@ -858,6 +859,11 @@ export function FarmDetailPage() {
               empty="No tagged animals. Tag cattle, carabao and breeders; other animals are counted by species."
             />
           </Card>
+        )}
+        {tab === 'animals' && (
+          <div className="mt-4">
+            <FarmAudits farmId={f.id} farmName={f.name} ask={params.get('audit') === '1'} />
+          </div>
         )}
       </div>
       <FarmDialog {...dlgProps('edit')} farm={f} />

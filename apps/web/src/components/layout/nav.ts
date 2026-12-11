@@ -2,22 +2,17 @@ import {
   ClipboardCheck,
   Megaphone,
   ScrollText,
-  ArrowRightLeft,
   BookOpen,
   Boxes,
-  BarChart3,
   CalendarDays,
   ClipboardList,
   FileText,
-  FileWarning,
-  FlaskConical,
   Home,
   LayoutGrid,
   Lightbulb,
   MapPinned,
   Nfc,
   Package,
-  ShieldCheck,
   Radar,
   ScanLine,
   SearchCheck,
@@ -40,6 +35,8 @@ export interface NavItem {
   adminOnly?: boolean;
   /** Reached from a tab on another page; kept here only for the page title and breadcrumbs. */
   hidden?: boolean;
+  /** Other pages shown as tabs of this one (the menu item stays selected on them) */
+  also?: string[];
 }
 export interface NavSection {
   id: string;
@@ -87,19 +84,14 @@ export const NAV: NavSection[] = [
         to: '/animals',
         label: 'Individual Livestock',
         icon: Tag,
-        hint: 'Each tagged or chipped animal, with its ear tag and RFID chip',
+        hint: 'Each tagged or chipped animal, with transfers between owners and the scan log',
+        also: ['/ownership', '/scan-log'],
       },
       {
         to: '/population',
         label: 'Herd Counts',
         icon: ClipboardList,
         hint: 'Monthly head counts, with owner updates waiting on top',
-      },
-      {
-        to: '/ownership',
-        label: 'Transfers',
-        icon: ArrowRightLeft,
-        hint: 'Animals sold or moved between owners',
       },
     ],
   },
@@ -181,34 +173,17 @@ export const NAV: NavSection[] = [
         hint: 'Farms by species and the totals of each barangay',
       },
       {
-        to: '/disease-monitoring',
-        label: 'Disease Monitoring',
-        icon: Radar,
-        hint: 'Cases, monitoring zones, the farms inside them and the outbreak over time',
-      },
-      {
         to: '/cases',
-        label: 'Disease Reports',
-        icon: FileWarning,
-        hint: 'Disease cases, with owner reports waiting on top',
-      },
-      {
-        to: '/laboratory',
-        label: 'Laboratory',
-        icon: FlaskConical,
-        hint: 'Every sample: send it to the laboratory and enter the result',
+        label: 'Disease',
+        icon: Radar,
+        hint: 'Disease cases (owner reports on top), the map and monitoring zones, and laboratory samples',
+        also: ['/disease-monitoring', '/laboratory', '/lab-submissions'],
       },
       {
         to: '/missing',
         label: 'Missing & Found Livestock',
         icon: SearchCheck,
         hint: 'Animals reported missing, and found animals matched to their owners by scanning',
-      },
-      {
-        to: '/checks',
-        label: 'Livestock Checks',
-        icon: ShieldCheck,
-        hint: 'Animals not seen for a long time, field audits by scanning, and the scan log',
       },
       { to: '/announcements', label: 'Announcements', icon: Megaphone, hint: 'Advisories sent to owners' },
       {
@@ -223,7 +198,6 @@ export const NAV: NavSection[] = [
         icon: FileText,
         hint: 'Every report, including the monthly accomplishment report, to view, print or export',
       },
-      { to: '/analytics', label: 'Analytics', icon: BarChart3, hint: 'Charts and trends' },
     ],
   },
   {
@@ -262,7 +236,15 @@ export const NAV: NavSection[] = [
 export const TABS = NAV.filter((s) => s.id !== 'admin');
 
 /** Pages without a menu item of their own, shown under the page they belong to. */
-const PART_OF: Record<string, string> = { '/lab-submissions': '/laboratory' };
+/** Pages that are tabs of another menu item (for breadcrumbs and the selected menu item). */
+const PART_OF: Record<string, string> = {
+  '/lab-submissions': '/cases',
+  '/laboratory': '/cases',
+  '/disease-monitoring': '/cases',
+  '/ownership': '/animals',
+  '/scan-log': '/animals',
+  '/checks': '/farms',
+};
 
 /** Breadcrumb info for a pathname. */
 export function crumbsFor(pathname: string): { trail: { label: string; to?: string }[]; title: string } {

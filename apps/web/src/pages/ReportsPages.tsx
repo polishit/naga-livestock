@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {} from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
   BARANGAYS,
   MIN_DATE,
@@ -11,23 +11,9 @@ import {
   type ReportResult,
 } from '@livestock/shared';
 import { useApi } from '@/lib/hooks';
-import { casesLink, populationLink, qs, servicesLink } from '@/lib/utils';
-import {
-  BarangayBars,
-  CasesLine,
-  ChartCard,
-  CoverageBars,
-  DiseaseBars,
-  FarmTypeDonut,
-  LargestFarmsBars,
-  SpeciesDonut,
-  StatusPie,
-  ServiceTrendBars,
-  TrendBars,
-} from '@/components/charts';
+import { qs } from '@/lib/utils';
 import { DataTable } from '@/components/DataTable';
 import { ExportButtons } from '@/components/ExportButtons';
-import { CompareKpis, DataQualityCard, HotspotsCard, TargetsCard } from '@/components/insights';
 import { MapView } from '@/components/MapView';
 import {
   ErrorBox,
@@ -40,141 +26,7 @@ import {
 } from '@/components/page';
 import MonthlyReportPage from './MonthlyReportPage';
 import { Card, Field, Input, Tabs } from '@/components/ui';
-import type { CaseRow, FarmSummary, Overview } from './types';
-
-/* ---------------- Analytics ---------------- */
-
-export function AnalyticsPage() {
-  const navigate = useNavigate();
-  const [barangay, setBarangay] = useState('');
-  const [species, setSpecies] = useState('');
-  const [months, setMonths] = useState('6');
-  const { data, isLoading, error } = useApi<Overview>(`/api/analytics${qs({ barangay, species, months })}`);
-  return (
-    <div>
-      <PageHeader
-        title="Analytics"
-        subtitle="How the city is doing over the chosen period. Click a bar or slice to open the records behind it."
-        actions={
-          <>
-            <FilterSelect
-              label="Barangay"
-              value={barangay}
-              onChange={setBarangay}
-              options={BARANGAYS}
-              all="All barangays"
-              className="w-full sm:w-48"
-            />
-            <FilterSelect
-              label="Period"
-              value={months}
-              onChange={setMonths}
-              options={[
-                { value: '3', label: 'Last 3 Months' },
-                { value: '6', label: 'Last 6 Months' },
-                { value: '12', label: 'Last 12 Months' },
-              ]}
-              className="w-[calc(50%-4px)] sm:w-40"
-            />
-            <MoreFilters active={species ? 1 : 0} onClear={() => (setSpecies(''))} align="right">
-              <FilterSelect
-                label="Species"
-                value={species}
-                onChange={setSpecies}
-                options={SPECIES}
-                all="All species"
-              />
-            </MoreFilters>
-          </>
-        }
-      />
-      {error ? (
-        <ErrorBox error={error} />
-      ) : isLoading || !data ? (
-        <Loading />
-      ) : (
-        <>
-          <CompareKpis barangay={barangay} species={species} months={months} />
-          <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <HotspotsCard />
-            <TargetsCard />
-            <DataQualityCard barangay={barangay} />
-          </div>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <ChartCard
-              title="Monthly Population Trend"
-              note="Carried-forward values are not field-verified for that month."
-            >
-              <TrendBars data={data.trend} />
-            </ChartCard>
-            <ChartCard title="Livestock by Species" clickable>
-              <SpeciesDonut
-                data={data.bySpecies}
-                onSelect={(r) => navigate(populationLink({ species: r.species, barangay }))}
-              />
-            </ChartCard>
-            <ChartCard title="Population by Barangay" clickable>
-              <BarangayBars
-                data={data.byBarangay}
-                onSelect={(r) => navigate(populationLink({ barangay: r.barangay, species }))}
-              />
-            </ChartCard>
-            <ChartCard title="Disease Cases per Month" clickable>
-              <CasesLine
-                data={data.casesPerMonth}
-                onSelect={(r) => navigate(casesLink({ month: r.month, barangay, state: 'all' }))}
-              />
-            </ChartCard>
-            <ChartCard title="Cases by Status" clickable>
-              <StatusPie
-                data={data.casesByStatus}
-                onSelect={(r) => navigate(casesLink({ status: r.status, barangay, state: 'all' }))}
-              />
-            </ChartCard>
-            <ChartCard title="Cases by Suspected Disease" clickable>
-              <DiseaseBars
-                data={data.casesByDisease}
-                onSelect={(r) => navigate(casesLink({ disease: r.disease, barangay, state: 'all' }))}
-              />
-            </ChartCard>
-            <ChartCard
-              clickable
-              title="Vaccination Coverage by Species"
-              note="Estimated coverage is based on aggregate events; exact applies to tagged animals only."
-            >
-              <CoverageBars
-                data={data.coverage}
-                onSelect={(r) =>
-                  navigate(servicesLink({ type: 'VACCINATION', species: r.species, barangay }))
-                }
-              />
-            </ChartCard>
-            <ChartCard
-              clickable
-              title="Deworming and Veterinary Services"
-              note="Heads served per month (raw totals; the same animal can be served more than once)."
-            >
-              <ServiceTrendBars
-                data={data.vaccinationActivity}
-                bars={['dewormed', 'checkups', 'vaccinated']}
-                onSelect={(r) => navigate(servicesLink({ month: r.month, barangay, species }))}
-              />
-            </ChartCard>
-            <ChartCard title="Farms by Livestock Raised" clickable>
-              <FarmTypeDonut
-                data={data.farmsByRaised}
-                onSelect={(r) => navigate(`/farms${qs({ raised: r.type, barangay })}`)}
-              />
-            </ChartCard>
-            <ChartCard title="Largest Farms (Current Population)" clickable>
-              <LargestFarmsBars data={data.largestFarms} onSelect={(r) => navigate(`/farms/${r.id}`)} />
-            </ChartCard>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
+import type { CaseRow, FarmSummary } from './types';
 
 /* ---------------- Shared report viewer ---------------- */
 

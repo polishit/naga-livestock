@@ -27,6 +27,7 @@ import { assertNotFuture, dateOnly, dateTime, ymd } from '../lib/dates';
 import { ah, badRequest, idParam, notFound, parse, qstr, sent } from '../lib/http';
 import { serializePcic } from './owners';
 import { adjustGroupCount } from './population';
+import { notifyAnimalGone, notifyOwner } from '../services/ownerSide';
 import { serializeCase, serializeTransfer, serializeVaccination } from './serializers';
 import { attachChip, chipHistoryOf, removeChip } from './chips';
 import { settleMissing } from './missing';
@@ -333,6 +334,7 @@ animalsRouter.patch(
           req.user?.name,
         );
       }
+      if (d.status && d.status !== before.status) await notifyAnimalGone(id, d.status, null, tx);
       return updated;
     });
     // The activity log says what changed, field by field.
@@ -572,6 +574,42 @@ transfersRouter.post(
         req.user?.name,
         tx,
       );
+      // Both owners are told (once, if the animal moved between farms of the same owner).
+      const what = `${animal.species} ${animal.code}`;
+      const fromOwnerId = animal.group.farm.ownerId;
+      if (fromOwnerId === toFarm.ownerId) {
+        await notifyOwner(
+          fromOwnerId,
+          {
+            type: 'REGISTRATION',
+            title: `${what} moved to ${toFarm.name}`,
+            body: `The City Veterinary Office recorded ${what} moving from ${animal.group.farm.name} to ${toFarm.name} (${tr.code}).`,
+            link: `/app/livestock`,
+          },
+          tx,
+        );
+      } else {
+        await notifyOwner(
+          fromOwnerId,
+          {
+            type: 'REGISTRATION',
+            title: `${what} transferred to ${toFarm.owner.fullName}`,
+            body: `${what} from ${animal.group.farm.name} is now recorded under ${toFarm.owner.fullName} (${toFarm.name}). Transfer ${tr.code}. If this is wrong, message the office.`,
+            link: `/app/messages`,
+          },
+          tx,
+        );
+        await notifyOwner(
+          toFarm.ownerId,
+          {
+            type: 'REGISTRATION',
+            title: `${what} added to ${toFarm.name}`,
+            body: `${what} from ${animal.group.farm.owner.fullName} is now recorded under your farm ${toFarm.name}. Transfer ${tr.code}.`,
+            link: `/app/livestock`,
+          },
+          tx,
+        );
+      }
       return tr;
     });
     res.status(201).json(t);

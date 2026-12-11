@@ -70,16 +70,16 @@ test('accomplishment report: latest population first, with dates', async ({ page
   await expect(rows.nth(2)).toContainText(/Change in recorded population during the period.*→/);
 });
 
-test('analytics charts open the matching records', async ({ page }) => {
-  await page.goto('/analytics');
-  // Cases by status: closed cases are included (state=all).
-  const status = page.locator('.card').filter({ hasText: 'Cases by Status' });
-  await status.scrollIntoViewIfNeeded();
-  await status.locator('.recharts-legend-item').first().click();
-  await expect(page).toHaveURL(/\/cases\?status=[A-Z_]+&state=all/);
-  // Disease cases per month: a month opens that month's reports.
-  await page.goto('/analytics');
-  const perMonth = page.locator('.card').filter({ hasText: 'Disease Cases per Month' });
+test('dashboard charts open the matching records', async ({ page }) => {
+  await page.goto('/');
+  // Cases by suspected disease: closed cases are included (state=all).
+  const byDisease = page.locator('.card').filter({ hasText: 'Cases by Suspected Disease' });
+  await byDisease.scrollIntoViewIfNeeded();
+  await byDisease.locator('.recharts-bar-rectangle').first().click();
+  await expect(page).toHaveURL(/\/cases\?disease=.+&state=all/);
+  // Disease reports per month: a month opens that month's reports.
+  await page.goto('/');
+  const perMonth = page.locator('.card').filter({ hasText: 'Disease Reports per Month' });
   await perMonth.scrollIntoViewIfNeeded();
   const box = (await perMonth.locator('.recharts-wrapper').boundingBox())!;
   await page.mouse.move(box.x + box.width - 30, box.y + box.height / 2);
@@ -93,7 +93,7 @@ test('a vaccination target opens the vaccination records it counts', async ({ pa
   await page.request.put('/api/insights/vaccination-targets', {
     data: { year, targets: [{ vaccine: 'Hog Cholera Vaccine', species: 'Pig', target: 500 }] },
   });
-  await page.goto('/analytics');
+  await page.goto('/');
   const card = page.locator('.card').filter({ hasText: 'Vaccination targets' });
   await card.getByRole('link', { name: /Hog Cholera Vaccine/i }).click();
   await expect(page).toHaveURL(/tab=records&type=VACCINATION&species=Pig&vaccine=Hog\+Cholera\+Vaccine/);

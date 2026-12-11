@@ -23,6 +23,7 @@ import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useApi } from '@/lib/hooks';
 import { SubmissionsTab } from './LabSubmissionsPages';
+import { DiseaseTabs } from '@/components/PageTabs';
 
 /** One sample as the Laboratory page lists it (GET /api/labs). */
 interface SampleRow extends LabEditRecord {
@@ -184,8 +185,8 @@ export default function LaboratoryPage() {
   return (
     <div>
       <PageHeader
-        title="Laboratory"
-        subtitle="Every sample sent for testing, from disease cases and surveillance batches. Enter results here; the case updates by itself."
+        title="Disease"
+        subtitle="Every sample sent for testing. Enter results here; the case updates by itself."
         actions={
           canEdit && (
             <Button variant="outline" onClick={() => navigate('/lab-submissions/new')}>
@@ -194,6 +195,7 @@ export default function LaboratoryPage() {
           )
         }
       />
+      <DiseaseTabs />
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           label="Waiting for Result"

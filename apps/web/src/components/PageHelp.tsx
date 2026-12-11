@@ -147,7 +147,7 @@ const HELP: Record<string, Help> = {
     ],
   },
   '/ownership': {
-    title: 'Transfers',
+    title: 'Individual Livestock · Transfers',
     purpose: 'Sales and transfers of tagged animals.',
     steps: [
       'Type the ear tag to find the animal, then select "Transfer".',
@@ -165,7 +165,7 @@ const HELP: Record<string, Help> = {
     ],
   },
   '/disease-monitoring': {
-    title: 'Disease Monitoring',
+    title: 'Disease · Map & Zones',
     purpose: 'Disease reports, monitoring zones and the farms around each case, in one place.',
     steps: [
       'Map: tap a case to see the farms inside the radius and record a monitoring visit. Choose the disease and barangay at the top; the radius is under "Filters".',
@@ -178,7 +178,7 @@ const HELP: Record<string, Help> = {
     ],
   },
   '/cases': {
-    title: 'Disease Reports',
+    title: 'Disease · Cases',
     purpose: 'Disease reports for ASF and the other monitored diseases.',
     steps: [
       'Reports sent by owners from the owner app wait in "Pending Reports from Owners" at the top. Open one to validate it (a case is opened), ask a question, or reject it.',
@@ -222,7 +222,7 @@ const HELP: Record<string, Help> = {
     ],
   },
   '/laboratory': {
-    title: 'Laboratory',
+    title: 'Disease · Laboratory',
     purpose: 'Every sample sent for testing, from disease cases and surveillance batches.',
     steps: [
       'A sample added on a disease case (step 3, "Add Sample") appears here at once.',
@@ -232,20 +232,6 @@ const HELP: Record<string, Help> = {
     terms: [
       ['Waiting for Result', 'Sent (or about to be sent); no result yet.'],
       ['Positive / Negative / Inconclusive', 'The laboratory result. A case sample sets the case status.'],
-    ],
-  },
-  '/analytics': {
-    title: 'Analytics',
-    purpose: 'How the city is doing over a period.',
-    steps: [
-      'Choose the period (3, 6 or 12 months), and a barangay or species if you want.',
-      'The top row compares the period with the one before (green = better, red = worse).',
-      'Click a bar or slice in a chart to open the records behind it.',
-      'Check "Record completeness" and select "Fix" to fill in missing details.',
-    ],
-    terms: [
-      ['Hotspot', '2 or more cases in 30 days, at least twice the barangay’s usual number.'],
-      ['Behind schedule', 'Fewer doses given than expected for the part of the year that has passed.'],
     ],
   },
   '/reports': {
@@ -340,19 +326,13 @@ const HELP: Record<string, Help> = {
       ],
     ],
   },
-  '/checks': {
-    title: 'Livestock Checks',
-    purpose: 'Find tagged animals not seen for a long time, and check farms by scanning every tag.',
+  '/scan-log': {
+    title: 'Individual Livestock · Scan Log',
+    purpose: 'Every scan of a chip, ear tag or record QR: who scanned it, when, where, and any warning.',
     steps: [
-      'Unaccounted For lists animals not scanned, served or registered in a long time (set the days in Settings).',
-      'Select "Start Field Audit", pick the farm, and scan every tag there. Finish to see which were not found and report them missing.',
-      'The Scan Log shows every scan: who, when, where, and any warning (missing animal, quarantine area).',
-    ],
-    terms: [
-      [
-        'Checkpoint mode',
-        'On the Scan Tag page: scans at a checkpoint or slaughterhouse are logged with the place, and missing or quarantined animals are flagged in red.',
-      ],
+      'Choose a purpose at the top to see only those scans (service, field audit, look-up…).',
+      'A warning means the animal was reported missing or is inside a monitoring zone.',
+      'Field audits are on each farm’s page (Ear Tags, Chips & Audits). Animals not seen for a long time are in To Do.',
     ],
   },
   '/service-catalog': {

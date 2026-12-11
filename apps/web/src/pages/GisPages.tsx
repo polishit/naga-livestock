@@ -44,6 +44,7 @@ import {} from '@/dialogs/surveillance';
 import { FarmVisitLauncher } from '@/dialogs/services';
 import { LastVisit, RaisedBadge } from '@/components/livestock';
 import type { CaseRow, FarmSummary, RadiusResult } from './types';
+import { DiseaseTabs } from '@/components/PageTabs';
 
 /* ---------------- Livestock Map ---------------- */
 
@@ -498,9 +499,10 @@ export function DiseaseMonitoringPage() {
   return (
     <div>
       <PageHeader
-        title="Disease Monitoring"
-        subtitle="Disease reports, monitoring zones and the farms around each case, on one map, plus a month-by-month replay."
+        title="Disease"
+        subtitle="Cases, monitoring zones and the farms around each case on one map, plus a month-by-month replay."
       />
+      <DiseaseTabs />
       <Tabs
         className="mb-4"
         value={view}

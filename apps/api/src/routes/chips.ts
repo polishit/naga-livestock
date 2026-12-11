@@ -24,6 +24,7 @@ import { assertNotFuture, dateOnly, ymd } from '../lib/dates';
 import { ah, badRequest, idParam, notFound, parse, qstr } from '../lib/http';
 import { getSettings } from '../services/settings';
 import { adjustGroupCount } from './population';
+import { notifyAnimalGone } from '../services/ownerSide';
 
 export const chipsRouter = Router();
 
@@ -544,6 +545,7 @@ animalChipRouter.post(
             req.user?.name,
             tx,
           );
+          await notifyAnimalGone(id, leaving, 'its RFID chip was removed', tx);
         }
       }
       return removed;

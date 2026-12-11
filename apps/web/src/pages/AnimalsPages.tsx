@@ -32,6 +32,7 @@ import {
   type AnimalRecord,
 } from '@/dialogs/animals';
 import type { CaseRow, TransferRow, VaccinationRow } from './types';
+import { LivestockTabs } from '@/components/PageTabs';
 
 type AnimalRow = AnimalRecord & { groupCode: string; barangay: string };
 
@@ -64,6 +65,7 @@ export function AnimalsPage() {
           )
         }
       />
+      <LivestockTabs />
       {error ? (
         <ErrorBox error={error} />
       ) : (
@@ -556,9 +558,10 @@ export function OwnershipPage() {
   return (
     <div>
       <PageHeader
-        title="Transfers"
-        subtitle="Look up an animal by tag, record transfers and print ownership summaries."
+        title="Individual Livestock"
+        subtitle="Animals sold or moved between owners: look up an animal, record a transfer, print ownership summaries."
       />
+      <LivestockTabs />
       <Card className="p-4">
         <form
           className="flex flex-col gap-2 sm:flex-row"

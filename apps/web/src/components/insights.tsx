@@ -191,7 +191,7 @@ export function HotspotBanner() {
         </span>
       </div>
       <Button size="sm" variant="outline" asChild>
-        <Link to="/analytics">See Details</Link>
+        <Link to="/disease-monitoring">See on the Map</Link>
       </Button>
     </div>
   );

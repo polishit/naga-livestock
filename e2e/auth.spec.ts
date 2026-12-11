@@ -18,7 +18,7 @@ test('signs in, shows the dashboard figures and signs out', async ({ page }) => 
   await login(page);
   await expect(page.getByRole('heading', { name: /Dr\. Liza/i })).toBeVisible();
   await expect(page.getByRole('main').getByText('Livestock owners')).toBeVisible();
-  await expect(page.getByRole('main').getByText('3,473')).toBeVisible();
+  await expect(page.getByRole('main').getByText('3,473').first()).toBeVisible();
   await page.getByRole('button', { name: 'Sign Out' }).click();
   await expect(page).toHaveURL(/\/login/);
 });

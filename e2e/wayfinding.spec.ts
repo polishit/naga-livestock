@@ -117,9 +117,9 @@ test('reports open on the monthly report; analytics compares periods and links t
   await expect(page.getByRole('cell', { name: 'Vaccine doses given' })).toBeVisible();
   await shot(page, 'accomplishment');
 
-  await page.goto('/analytics');
+  // The comparison, targets and record completeness moved from Analytics to the Dashboard.
+  await page.goto('/');
   await expect(page.getByText('This period compared with the one before')).toBeVisible();
-  await expect(page.getByText('Disease hotspots (last 30 days)')).toBeVisible();
   await expect(page.getByText('Record completeness')).toBeVisible();
   await shot(page, 'analytics-insights');
 
@@ -148,7 +148,7 @@ test('reports open on the monthly report; analytics compares periods and links t
   await expect(page.getByLabel('RSBSA')).toHaveValue('no');
 
   // Clicking a bar opens the records behind it.
-  await page.goto('/analytics');
+  await page.goto('/');
   const byBarangay = page.locator('.card').filter({ hasText: 'Population by barangay' });
   await byBarangay.locator('.recharts-bar-rectangle').first().click();
   await expect(page).toHaveURL(/\/population\?tab=farms&barangay=/);

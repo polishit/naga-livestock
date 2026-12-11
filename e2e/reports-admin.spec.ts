@@ -40,14 +40,15 @@ test('reports list all 34 report types and filter by barangay (old export link)'
   await expect(page.getByText(/Cases: /)).toBeVisible();
 });
 
-test('analytics renders all charts', async ({ page }) => {
+test('the old Analytics charts are on the Dashboard', async ({ page }) => {
   await page.goto('/analytics');
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('link', { name: 'Analytics' })).toHaveCount(0);
   for (const t of [
     'Monthly population trend',
-    'Cases by status',
-    'Deworming and veterinary services',
+    'Vaccination coverage by species',
+    'Cases by suspected disease',
     'Farms by livestock raised',
-    'Largest farms (current population)',
   ]) {
     await expect(page.getByText(t)).toBeVisible();
   }

@@ -52,7 +52,9 @@ test('disease monitoring: one map of the cases leads to the farms in the radius'
   await expect(page.getByRole('button', { name: /Ground Zero Piggery/ })).toBeVisible();
 
   await page.goto('/disease-monitoring');
-  await expect(page.getByRole('heading', { name: 'Disease Monitoring' })).toBeVisible();
+  // Disease is one page: Cases, Map & Zones, Laboratory.
+  await expect(page.getByRole('heading', { name: 'Disease', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Map & Zones' })).toHaveAttribute('aria-current', 'page');
   await page.getByLabel('Disease', { exact: true }).selectOption('African Swine Fever (ASF)');
   await expect(page.getByRole('heading', { name: /^Disease Reports \(/i })).toBeVisible();
   await page.getByRole('button', { name: /African Swine Fever \(ASF\).*CASE-0001/i }).click();
@@ -124,9 +126,23 @@ test('Registration Management holds owners, farms, individual livestock, herd co
   await page.goto('/');
   const nav = page.getByRole('navigation', { name: 'Main' });
   // Every module of the menu is open; the module name folds it.
-  for (const name of ['Livestock Owners', 'Farms', 'Individual Livestock', 'Herd Counts', 'Transfers'])
+  for (const name of ['Livestock Owners', 'Farms', 'Individual Livestock', 'Herd Counts', 'Disease'])
     await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
-  await expect(nav.getByRole('link', { name: 'Stray Livestock' })).toHaveCount(0);
+  // Merged into other pages as tabs, or moved (To Do, the Dashboard, each farm's page).
+  for (const name of [
+    'Stray Livestock',
+    'Transfers',
+    'Laboratory',
+    'Disease Monitoring',
+    'Livestock Checks',
+    'Analytics',
+  ])
+    await expect(nav.getByRole('link', { name, exact: true })).toHaveCount(0);
+  // Transfers is a tab of Individual Livestock; the menu item stays selected there.
+  await page.goto('/animals');
+  await page.getByRole('link', { name: 'Transfers' }).click();
+  await expect(page).toHaveURL(/\/ownership$/);
+  await expect(nav.getByRole('link', { name: 'Individual Livestock', exact: true })).toHaveClass(/bg-white/);
 });
 
 test("the vaccination schedule is one calendar under the owners' pending requests", async ({ page }) => {

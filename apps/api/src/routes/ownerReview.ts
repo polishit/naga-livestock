@@ -44,6 +44,7 @@ import { getSettings } from '../services/settings';
 import { taskList } from '../services/insights';
 import { stockSummary } from '../services/supplies';
 import { activeZoneProgress } from '../services/outbreak';
+import { unaccounted } from '../services/monitoring';
 
 /**
  * The CVO review queue: everything livestock owners send from the owner app waits here for a
@@ -73,7 +74,7 @@ export function temporaryPassword() {
 /** How many items wait in each queue (for the menu badge and the dashboard). */
 /** One thing an owner sent that waits for the office. */
 interface OwnerItem {
-  kind: 'owner' | 'farm' | 'population' | 'report' | 'service' | 'missing' | 'message';
+  kind: 'owner' | 'farm' | 'population' | 'report' | 'service' | 'cancelled' | 'missing' | 'message';
   id: number;
   title: string;
   sub: string;
@@ -308,18 +309,43 @@ async function zonesAndMissing(): Promise<TodoItem[]> {
   ];
 }
 
+export const NOT_SEEN = 'Animals Not Seen';
+
+/** Tagged animals not scanned, served or updated for a long time, one row per farm. */
+async function notSeen(): Promise<TodoItem[]> {
+  const { days, animals } = await unaccounted();
+  const byFarm = new Map<number, typeof animals>();
+  for (const a of animals) byFarm.set(a.farmId, [...(byFarm.get(a.farmId) ?? []), a]);
+  return [...byFarm.values()].map((list) => {
+    const f = list[0];
+    const codes = list.map((a) => a.code);
+    return {
+      key: `notseen-${f.farmId}`,
+      group: NOT_SEEN,
+      title: `${list.length} animal${list.length === 1 ? '' : 's'} at ${f.farmName} not seen in over ${days} days`,
+      sub: `${f.ownerName} · ${f.barangay} · ${codes.slice(0, 4).join(', ')}${codes.length > 4 ? ` +${codes.length - 4} more` : ''}`,
+      action: 'Start Field Audit',
+      link: `/farms/${f.farmId}?tab=animals&audit=1`,
+      date: null,
+      dateKind: 'due' as const,
+      counts: false,
+    };
+  });
+}
+
 /**
  * The whole To Do list: what owners sent, visits and drives to close, and the office's own
  * follow-ups (site visits, lab results, measures, doses due, head counts, farm locations).
  * Urgent first, then overdue, then what has waited longest or is due soonest.
  */
 export async function todoItems(): Promise<TodoItem[]> {
-  const [owners, closing, tasks, supplies, zones] = await Promise.all([
+  const [owners, closing, tasks, supplies, zones, unseen] = await Promise.all([
     ownerItems(),
     toClose(),
     taskList(),
     suppliesAndChips(),
     zonesAndMissing(),
+    notSeen(),
   ]);
   const items: TodoItem[] = [
     ...owners.map((o) => ({
@@ -348,6 +374,7 @@ export async function todoItems(): Promise<TodoItem[]> {
       counts: t.overdue,
     })),
     ...zones,
+    ...unseen,
     ...supplies,
   ];
   const rank = (x: TodoItem) =>
@@ -359,7 +386,8 @@ export async function todoItems(): Promise<TodoItem[]> {
 
 async function ownerItems(): Promise<OwnerItem[]> {
   const recent = new Date(Date.now() - 14 * DAY);
-  const [owners, regs, pops, reports, services, missing, unread] = await Promise.all([
+  const today = dateOnly(isoDate())!;
+  const [owners, regs, pops, reports, services, missing, unread, cancelled] = await Promise.all([
     prisma.owner.findMany({
       where: { status: 'PENDING', returnReason: null },
       select: { id: true, fullName: true, barangay: true, registeredAt: true },
@@ -426,10 +454,16 @@ async function ownerItems(): Promise<OwnerItem[]> {
       _count: { _all: true },
       _min: { createdAt: true },
     }),
+    // Booked visits the owner cancelled: the team must not go. Shown until the visit day passes.
+    prisma.serviceRequest.findMany({
+      where: { status: 'CANCELLED', cancelledBy: { endsWith: '(owner)' }, scheduledDate: { gte: today } },
+    }),
   ]);
-  const farmIds = [...new Set([...pops, ...reports, ...services].map((x) => x.farmId))];
-  const ownerIds = [...new Set([...pops, ...services, ...missing, ...unread].map((x) => x.ownerId))];
-  const offeringIds = services.map((x) => x.offeringId).filter((x): x is number => !!x);
+  const farmIds = [...new Set([...pops, ...reports, ...services, ...cancelled].map((x) => x.farmId))];
+  const ownerIds = [
+    ...new Set([...pops, ...services, ...missing, ...unread, ...cancelled].map((x) => x.ownerId)),
+  ];
+  const offeringIds = [...services, ...cancelled].map((x) => x.offeringId).filter((x): x is number => !!x);
   const [farms, people, offerings] = await Promise.all([
     prisma.farm.findMany({
       where: { id: { in: farmIds } },
@@ -501,6 +535,22 @@ async function ownerItems(): Promise<OwnerItem[]> {
         action: r.status === 'REQUESTED' ? 'Approve and Set Date' : 'Set the Date',
         link: `/vaccination-schedule?pending=${r.id}`,
         since: (moved ? r.updatedAt : r.createdAt).toISOString(),
+      };
+    }),
+    ...cancelled.map((r) => {
+      const name =
+        offerings.find((o) => o.id === r.offeringId)?.name ??
+        SERVICE_TYPE_LABELS[r.serviceType as keyof typeof SERVICE_TYPE_LABELS] ??
+        r.serviceType;
+      return {
+        kind: 'cancelled' as const,
+        id: r.id,
+        title: `${who(r.ownerId)} cancelled the ${name} visit on ${fmtDate(ymd(r.scheduledDate)!)}`,
+        sub: `${where(r.farmId)} · do not go; it leaves this list after the visit day`,
+        action: 'See the Request',
+        link: `/vaccination-schedule?pending=${r.id}`,
+        since: r.updatedAt.toISOString(),
+        urgent: ymd(r.scheduledDate) === isoDate(),
       };
     }),
     ...missing.map((m) => ({
