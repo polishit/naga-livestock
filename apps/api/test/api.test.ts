@@ -2900,6 +2900,13 @@ describe('the owner app: registration, head counts, reports, alerts', () => {
       .post(`/api/my/activities/${a.body.id}/signup`)
       .send({ farmId: anaFarmId, species: 'Pig', heads: 10 });
     expect(s.status).toBe(201);
+    // The owner is told at once they are on the list, and Home says what to bring today.
+    expect(s.body.message).toMatch(/You are on the list for Hog cholera vaccination.*Bring 10 Pig/);
+    const home = (await ana.get('/api/my/home')).body;
+    expect(home.todo.find((t: { key: string }) => t.key === `activity-${s.body.id}`)).toMatchObject({
+      title: 'Hog cholera vaccination: Today, 8:00 AM',
+      now: true,
+    });
     // Moving it tells the owners; attendance puts the vaccination on the farm's official record.
     const moved = await admin.patch(`/api/activities/${a.body.id}`).send({
       title: 'Hog cholera vaccination',

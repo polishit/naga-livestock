@@ -269,6 +269,45 @@ export const SERVICE_REQUEST_STATUS_LABELS: Record<ServiceRequestStatus, string>
   CANCELLED: 'Cancelled',
   DECLINED: 'Declined',
 };
+/**
+ * The few plain words an owner sees for anything they sent, the same on every screen:
+ * waiting for the office, needs your action, date set, done, not approved.
+ */
+export const OWNER_WORDS = {
+  WAITING: 'Waiting for the Office',
+  YOUR_TURN: 'Needs Your Action',
+  DATE_SET: 'Date Set',
+  DONE: 'Done',
+  NOT_APPROVED: 'Not Approved',
+  CANCELLED: 'Cancelled',
+} as const;
+export const OWNER_REQUEST_LABELS: Record<ServiceRequestStatus, string> = {
+  REQUESTED: OWNER_WORDS.WAITING,
+  APPROVED: OWNER_WORDS.WAITING,
+  SCHEDULED: OWNER_WORDS.DATE_SET,
+  ONGOING: OWNER_WORDS.DATE_SET,
+  DONE: OWNER_WORDS.DONE,
+  CANCELLED: OWNER_WORDS.CANCELLED,
+  DECLINED: OWNER_WORDS.NOT_APPROVED,
+};
+export const OWNER_REGISTRATION_LABELS: Record<RegistrationStatus, string> = {
+  PENDING: OWNER_WORDS.WAITING,
+  RETURNED: OWNER_WORDS.YOUR_TURN,
+  APPROVED: 'Verified',
+  INACTIVE: 'Inactive',
+};
+export const OWNER_POP_LABELS: Record<PopRequestStatus, string> = {
+  PENDING: OWNER_WORDS.WAITING,
+  ACCEPTED: OWNER_WORDS.DONE,
+  CANCELLED: OWNER_WORDS.NOT_APPROVED,
+};
+export const OWNER_SIGNUP_LABELS: Record<SignupStatus, string> = {
+  SIGNED_UP: 'On the List',
+  ATTENDED: OWNER_WORDS.DONE,
+  NO_SHOW: 'Did Not Attend',
+  CANCELLED: OWNER_WORDS.CANCELLED,
+};
+
 /** Still being worked on (not completed, cancelled or declined). */
 export const OPEN_REQUEST_STATUSES = ['REQUESTED', 'APPROVED', 'SCHEDULED', 'ONGOING'] as const;
 /** What the office can move a request to from each status. */

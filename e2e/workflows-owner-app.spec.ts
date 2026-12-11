@@ -96,7 +96,7 @@ test('an owner creates an account and registers a farm with the phone GPS', asyn
   await shot(page, 'owner-farm-form');
   await page.getByRole('button', { name: 'Send for review' }).click();
   await expectToast(page, 'Farm sent for review.');
-  await expect(page.getByText('Pending review')).toBeVisible();
+  await expect(page.getByText('Waiting for the Office').first()).toBeVisible();
   await shot(page, 'owner-farms-pending');
   await ctx.close();
 });
@@ -176,7 +176,7 @@ test('the owner updates the head count: a normal change is accepted at once, a l
   await p.getByRole('button', { name: 'Save update' }).click();
   await expectToast(p, /the office will check it first/);
   await expect(p.getByText('69 head')).toBeVisible();
-  await expect(p.getByText('Waiting for review')).toBeVisible();
+  await expect(p.getByText('Waiting for the Office').first()).toBeVisible();
   await shot(p, 'owner-farm');
   await ctx.close();
 
@@ -332,9 +332,13 @@ test('vaccination schedule and announcements reach the owner; the public page sh
   await shot(p, 'owner-vaccination');
   await p.getByRole('button', { name: 'Sign Up', exact: true }).click();
   await expectToast(p, 'You are signed up.');
-  await expect(p.getByText('You signed up 10 Pig')).toBeVisible();
-  // Announcements are on the home screen.
+  await expect(p.getByText(/You are on the list. Bring 10 Pig/)).toBeVisible();
+  // Home tells the owner what to do: bring the animals today.
   await p.getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(p.getByText('What You Need to Do')).toBeVisible();
+  await expect(p.getByText(/Hog cholera vaccination: Today/)).toBeVisible();
+  await expect(p.getByText(/Bring 10 Pig from/)).toBeVisible();
+  // Announcements are on the home screen.
   await expect(p.getByRole('heading', { name: 'ASF advisory for Pacol' })).toBeVisible();
   await shot(p, 'owner-announcements');
   // The owner cannot open the CVO system.
@@ -462,7 +466,7 @@ test('the owner requests a service from the catalog; it goes through every step'
   await shot(own, 'owner-request-catalog');
   await own.getByRole('button', { name: 'Send Request' }).click();
   await expectToast(own, 'Request sent. The office will tell you the date.');
-  await expect(own.getByText('Pending').first()).toBeVisible();
+  await expect(own.getByText('Waiting for the Office').first()).toBeVisible();
 
   // The office approves it, then schedules it today.
   await login(page);
@@ -486,7 +490,7 @@ test('the owner requests a service from the catalog; it goes through every step'
   // On the visit day the owner sees it scheduled and confirms it was received.
   await own.reload();
   await own.getByRole('tab', { name: /Requests/ }).click();
-  await expect(own.getByText('Scheduled').first()).toBeVisible();
+  await expect(own.getByText('Date Set').first()).toBeVisible();
   await own.getByRole('button', { name: 'Confirm Service Received' }).first().click();
   await expectToast(own, 'Thank you. Confirmed.');
   await expect(own.getByText('You confirmed you received this service.')).toBeVisible();

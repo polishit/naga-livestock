@@ -112,6 +112,10 @@ export default function DashboardPage() {
         <>
           <WelcomeCard />
           <HotspotBanner />
+          {/* What owners sent comes first: the director starts here. */}
+          <div className="mb-4">
+            <OwnerTodoCard limit={5} />
+          </div>
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
             {/* Each box opens the records behind its number (with the barangay chosen above). */}
             <StatCard
@@ -196,9 +200,6 @@ export default function DashboardPage() {
             />
           </div>
 
-          <div className="mt-4">
-            <OwnerTodoCard limit={5} />
-          </div>
           <div className="mt-4">
             <MyTasksCard />
           </div>

@@ -42,8 +42,6 @@ import {
   POP_REASONS,
   POP_REASON_LABELS,
   POP_REASON_SIGN,
-  POP_REQUEST_STATUS_LABELS,
-  REGISTRATION_STATUS_LABELS,
   SPECIES,
   farmRegistrationSchema,
   fmtDate,
@@ -54,6 +52,8 @@ import {
   type RegistrationStatus,
   ZONES,
   isoDate,
+  OWNER_REGISTRATION_LABELS,
+  OWNER_POP_LABELS,
 } from '@livestock/shared';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
@@ -138,7 +138,26 @@ export interface OwnerHome {
   alerts: OwnerAlert[];
   openReports: number;
   pendingPopulation: number;
+  /** Service requests the office has not given a date yet */
+  waitingServices?: number;
+  /** What the owner needs to do, soonest first */
+  todo?: OwnerTodo[];
 }
+export interface OwnerTodo {
+  key: string;
+  kind: 'reply' | 'visit' | 'activity' | 'confirm' | 'fix';
+  title: string;
+  sub: string;
+  to: string;
+  now?: boolean;
+}
+const TODO_ICON: Record<OwnerTodo['kind'], typeof Bell> = {
+  reply: MessageSquare,
+  fix: AlertTriangle,
+  confirm: CheckCircle2,
+  visit: CalendarCheck,
+  activity: Syringe,
+};
 export interface OwnerAlert {
   zoneId: number;
   code: string;
@@ -620,6 +639,40 @@ function HomeScreen() {
             </NavLink>
           )}
 
+          {!!data.todo?.length && (
+            <section aria-labelledby="todo-title">
+              <SectionTitle>
+                <span id="todo-title">What You Need to Do</span>
+              </SectionTitle>
+              <div className="space-y-2">
+                {data.todo.map((t) => {
+                  const Icon = TODO_ICON[t.kind];
+                  return (
+                    <NavLink
+                      key={t.key}
+                      to={t.to}
+                      className={cn(
+                        'flex items-center gap-3 rounded-2xl border p-4 hover:shadow-sm',
+                        t.now
+                          ? 'border-amber-300 bg-amber-50 text-amber-950'
+                          : 'border-slate-200 bg-white text-slate-900',
+                      )}
+                    >
+                      <Icon
+                        className={cn('h-6 w-6 shrink-0', t.now ? 'text-amber-700' : 'text-brand-strong')}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[16px] font-semibold">{t.title}</span>
+                        <span className="block text-[14.5px]">{t.sub}</span>
+                      </span>
+                      <ChevronRight className="h-5 w-5 shrink-0" />
+                    </NavLink>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           {owner.status === 'PENDING' && (
             <Panel tone={owner.returnReason ? 'amber' : 'blue'}>
               <div className="flex items-start gap-3">
@@ -711,7 +764,7 @@ function HomeScreen() {
                     <Badge
                       tone={r.status === 'RETURNED' ? 'amber' : r.status === 'INACTIVE' ? 'slate' : 'blue'}
                     >
-                      {REGISTRATION_STATUS_LABELS[r.status]}
+                      {OWNER_REGISTRATION_LABELS[r.status]}
                     </Badge>
                   }
                 />
@@ -729,13 +782,17 @@ function HomeScreen() {
             </div>
           </div>
 
-          {(data.openReports > 0 || data.pendingPopulation > 0) && (
+          {(data.openReports > 0 || data.pendingPopulation > 0 || !!data.waitingServices) && (
             <Panel>
               <SectionTitle className="mb-1">Waiting for the Office</SectionTitle>
+              <p className="mb-1 text-[14px] text-slate-500">Nothing to do. The office will tell you.</p>
               <ul className="space-y-1 text-[15px] text-slate-700">
-                {data.openReports > 0 && <li>{data.openReports} disease report(s) being reviewed</li>}
+                {data.openReports > 0 && <li>{plural(data.openReports, 'disease report')} being reviewed</li>}
                 {data.pendingPopulation > 0 && (
-                  <li>{data.pendingPopulation} head count update(s) being reviewed</li>
+                  <li>{plural(data.pendingPopulation, 'head count update')} being reviewed</li>
+                )}
+                {!!data.waitingServices && (
+                  <li>{plural(data.waitingServices, 'service request')} waiting for a date</li>
                 )}
               </ul>
             </Panel>
@@ -782,6 +839,8 @@ function HomeScreen() {
     </div>
   );
 }
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function QuickTile({
   to,
@@ -997,7 +1056,7 @@ function FarmsScreen() {
               }
               right={
                 <Badge tone={r.status === 'RETURNED' ? 'amber' : 'blue'}>
-                  {REGISTRATION_STATUS_LABELS[r.status]}
+                  {OWNER_REGISTRATION_LABELS[r.status]}
                 </Badge>
               }
             />
@@ -1440,7 +1499,7 @@ function FarmScreen() {
                   {r.species}: {r.before} → {r.after}
                 </b>
                 <Badge tone={r.status === 'ACCEPTED' ? 'green' : r.status === 'PENDING' ? 'amber' : 'slate'}>
-                  {POP_REQUEST_STATUS_LABELS[r.status]}
+                  {OWNER_POP_LABELS[r.status]}
                 </Badge>
               </div>
               <p className="text-[14px] text-slate-600">

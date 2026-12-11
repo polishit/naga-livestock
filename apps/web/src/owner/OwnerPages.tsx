@@ -1,5 +1,6 @@
 import {
   Bell,
+  CheckCircle2,
   Building2,
   FileDown,
   QrCode,
@@ -44,10 +45,10 @@ import {
   type CaseStage,
   type ClinicalSign,
   type OwnerVaccStatus,
-  SIGNUP_STATUS_LABELS,
   type SignupStatus,
   ZONES,
   missingReportSchema,
+  OWNER_SIGNUP_LABELS,
 } from '@livestock/shared';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -723,6 +724,7 @@ interface VaccData {
     venue: string | null;
     notes: string | null;
     status: string;
+    kind?: string;
     mySignups: { id: number; farmId: number; species: string; heads: number }[];
   }[];
   signups: {
@@ -817,7 +819,10 @@ export function VaccinationScreen() {
                       className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-brand-light px-3 py-2 text-[15px]"
                     >
                       <span>
-                        You signed up <b>{s.heads}</b> {s.species}
+                        <CheckCircle2 className="mr-1 inline h-4 w-4 text-brand-strong" />
+                        You are on the list. Bring <b>
+                          {s.heads}
+                        </b> {s.species} on {fmtDate(a.date)}.
                       </span>
                       <button
                         type="button"
@@ -831,6 +836,14 @@ export function VaccinationScreen() {
                       </button>
                     </p>
                   ))}
+                  {noFarm && a.status === 'SCHEDULED' && (
+                    <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-[14.5px] text-slate-700">
+                      To sign up, your animals must be on a registered farm.{' '}
+                      <NavLink to="/app/farms/new" className="font-medium text-brand-strong underline">
+                        Register a Farm
+                      </NavLink>
+                    </div>
+                  )}
                   {!noFarm && a.status === 'SCHEDULED' && (
                     <Button
                       className={cn(big, 'mt-3 w-full')}
@@ -896,6 +909,11 @@ export function VaccinationScreen() {
               farms={data.farms}
               prefill={open.prefill}
               onDone={() => setOpen(null)}
+              drives={data.activities}
+              onSeeDrives={() => {
+                setOpen(null);
+                setTab('schedule');
+              }}
             />
           )}
           <SectionTitle>My Service Requests</SectionTitle>
@@ -922,7 +940,7 @@ export function VaccinationScreen() {
                     <Badge
                       tone={x.status === 'ATTENDED' ? 'green' : x.status === 'SIGNED_UP' ? 'blue' : 'slate'}
                     >
-                      {SIGNUP_STATUS_LABELS[x.status]}
+                      {OWNER_SIGNUP_LABELS[x.status]}
                     </Badge>
                   </div>
                   <p className="text-[14px] text-slate-600">

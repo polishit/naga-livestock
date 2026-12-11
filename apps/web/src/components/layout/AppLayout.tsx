@@ -8,6 +8,7 @@ import {
   Download,
   KeyRound,
   LayoutGrid,
+  ListFilter,
   LogOut,
   PanelLeft,
   RefreshCw,
@@ -38,7 +39,54 @@ import { ScanTagButton } from '../ScanTag';
 import { Badge, Button, Dialog } from '../ui';
 import { EXACT_PATHS, TABS, crumbsFor, sectionFor, type NavSection } from './nav';
 
+/**
+ * The simple menu: only the pages the director uses most. Kept on this computer or phone, and the
+ * same in the side menu and the phone menu.
+ */
+const SIMPLE_PAGES = new Set([
+  '/',
+  '/todo',
+  '/owners',
+  '/farms',
+  '/vaccination-schedule',
+  '/cases',
+  '/gis-map',
+  '/announcements',
+  '/reports',
+]);
+const SIMPLE_KEY = 'simpleMenu';
+function useSimpleMenu() {
+  const read = () => {
+    try {
+      return localStorage.getItem(SIMPLE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  };
+  const [on, setOn] = useState(read);
+  useEffect(() => {
+    const sync = () => setOn(read());
+    window.addEventListener('simple-menu', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('simple-menu', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+  const set = (v: boolean) => {
+    try {
+      localStorage.setItem(SIMPLE_KEY, v ? '1' : '0');
+    } catch {
+      /* private browsing: keep it for this page only */
+    }
+    setOn(v);
+    window.dispatchEvent(new Event('simple-menu'));
+  };
+  return [on, set] as const;
+}
+
 function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
+  const [simple, setSimple] = useSimpleMenu();
   const { isAdmin, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -119,7 +167,9 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
       </div>
       <nav ref={navRef} className="nav-scroll min-h-0 flex-1 overflow-y-auto px-3 py-3" aria-label="Main">
         {TABS.map((section, i) => {
-          const items = section.items.filter((x) => !x.hidden && (!x.adminOnly || isAdmin));
+          const items = section.items.filter(
+            (x) => !x.hidden && (!x.adminOnly || isAdmin) && (!simple || SIMPLE_PAGES.has(x.to)),
+          );
           if (!items.length) return null;
           const isFolded = !!folded[section.id];
           const waiting = items.reduce((n, x) => n + (pending[x.to] ?? 0), 0);
@@ -147,6 +197,19 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
         })}
       </nav>
       <div className="border-t border-white/10 p-3">
+        <button
+          type="button"
+          aria-pressed={simple}
+          onClick={() => setSimple(!simple)}
+          title={simple ? 'Show every page in the menu' : 'Show only the main pages'}
+          className={cn(
+            'mb-1 flex h-10 w-full items-center gap-3 rounded-lg px-3 text-[14.5px] text-white/80 hover:bg-white/10 hover:text-white',
+            collapsed && 'justify-center',
+          )}
+        >
+          <ListFilter className="h-[18px] w-[18px]" strokeWidth={1.9} />
+          {!collapsed && (simple ? 'Show Full Menu' : 'Show Simple Menu')}
+        </button>
         <button
           type="button"
           onClick={async () => {
@@ -187,7 +250,9 @@ function BottomNav() {
     '/vaccination-schedule': counts?.services ?? 0,
     '/todo': counts?.todo ?? 0,
   };
-  const visible = (m: NavSection) => m.items.filter((i) => !i.hidden && (!i.adminOnly || isAdmin));
+  const [simple] = useSimpleMenu();
+  const visible = (m: NavSection) =>
+    m.items.filter((i) => !i.hidden && (!i.adminOnly || isAdmin) && (!simple || SIMPLE_PAGES.has(i.to)));
   const modules = TABS.filter((s) => s.id !== 'home' && visible(s).length > 0);
   useEffect(() => setSheet(null), [location.pathname]);
   const tab =
@@ -532,6 +597,7 @@ function UserMenu() {
   const navigate = useNavigate();
   const install = useInstallAction();
   const [changingPassword, setChangingPassword] = useState(false);
+  const [simple, setSimple] = useSimpleMenu();
   if (!user) return null;
   return (
     <DropdownMenu.Root>
@@ -562,6 +628,12 @@ function UserMenu() {
             <div className="mt-1 text-xs text-slate-500">Role: {ROLE_LABELS[user.role]}</div>
           </div>
           <DropdownMenu.Separator className="my-1 h-px bg-slate-100" />
+          <DropdownMenu.Item
+            onSelect={() => setSimple(!simple)}
+            className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none data-[highlighted]:bg-slate-50"
+          >
+            <ListFilter className="h-4 w-4" /> {simple ? 'Show Full Menu' : 'Show Simple Menu'}
+          </DropdownMenu.Item>
           {user.role === 'ADMIN' && (
             <DropdownMenu.Item
               onSelect={() => navigate('/users')}

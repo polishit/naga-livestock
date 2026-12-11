@@ -3,12 +3,12 @@ import { useEffect, useState } from 'react';
 import { useWatch } from 'react-hook-form';
 import {
   OWNER_CAN_CHANGE,
-  SERVICE_REQUEST_STATUS_LABELS,
   fmtDate,
   fmtFee,
   isoDate,
   serviceRequestSchema,
   type ServiceRequestStatus,
+  OWNER_REQUEST_LABELS,
 } from '@livestock/shared';
 import { api } from '@/lib/api';
 import { useApi } from '@/lib/hooks';
@@ -78,14 +78,32 @@ export interface RequestPrefill {
   note: string | null;
 }
 
+/** An upcoming free drive the owner could join instead of asking for a visit. */
+export interface DriveInfo {
+  id: number;
+  kind?: string;
+  title: string;
+  species: string;
+  barangay: string;
+  date: string;
+  time: string | null;
+  venue: string | null;
+  status: string;
+}
+
 export function ServiceRequestForm({
   farms,
   onDone,
   prefill,
+  drives = [],
+  onSeeDrives,
 }: {
   farms: FarmInfo[];
   onDone: () => void;
   prefill?: RequestPrefill | null;
+  drives?: DriveInfo[];
+  /** Opens the Activities & Drives tab */
+  onSeeDrives?: () => void;
 }) {
   const offerings = useApi<OwnerOffering[]>('/api/my/offerings');
   const form = useZodForm(serviceRequestSchema, {
@@ -102,6 +120,7 @@ export function ServiceRequestForm({
   const farmId = Number(useWatch({ control: form.control, name: 'farmId' })) || 0;
   const offeringId = Number(useWatch({ control: form.control, name: 'offeringId' as any })) || 0;
   const preferred = useWatch({ control: form.control, name: 'preferredDate' }) as string;
+  const pickedSpecies = (useWatch({ control: form.control, name: 'species' }) as string) ?? '';
   useEffect(() => {
     if (farms.length === 1 && !farmId) form.setValue('farmId', farms[0].id as any);
   }, [farms, farmId, form]);
@@ -177,6 +196,40 @@ export function ServiceRequestForm({
               </option>
             ))}
           </Select>
+          {(() => {
+            // A drive for the same service coming to the owner's barangay: free, and no waiting.
+            const type = offering?.serviceType;
+            const sp = pickedSpecies;
+            const drive =
+              type &&
+              drives.find(
+                (d) =>
+                  d.status === 'SCHEDULED' &&
+                  d.kind === type &&
+                  // The list already holds only drives for the owner's barangays.
+                  (d.species === 'All' || !sp || d.species === sp),
+              );
+            return drive ? (
+              <div
+                role="note"
+                className="mt-2 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-[15px] text-emerald-950"
+              >
+                <p className="font-semibold">
+                  <CalendarClock className="mr-1 inline h-4 w-4" /> There is a drive for this: {drive.title}
+                </p>
+                <p className="mt-0.5">
+                  {fmtDate(drive.date)}
+                  {drive.time ? `, ${drive.time}` : ''}
+                  {drive.venue ? ` at ${drive.venue}` : ''}. Sign up there instead of waiting for a visit.
+                </p>
+                {onSeeDrives && (
+                  <Button type="button" variant="outline" className="mt-2" onClick={onSeeDrives}>
+                    See the Drive and Sign Up
+                  </Button>
+                )}
+              </div>
+            ) : null;
+          })()}
           {offering && (
             <div className="mt-2 rounded-xl border border-slate-200 bg-white p-3 text-[14px]">
               <p className="flex items-center justify-between gap-2">
@@ -276,7 +329,7 @@ export function RequestCard({
     <Panel>
       <div className="flex items-center justify-between gap-2">
         <b className="text-[16px]">{r.serviceLabel}</b>
-        <Badge tone={REQUEST_TONE[r.status] ?? 'slate'}>{SERVICE_REQUEST_STATUS_LABELS[r.status]}</Badge>
+        <Badge tone={REQUEST_TONE[r.status] ?? 'slate'}>{OWNER_REQUEST_LABELS[r.status]}</Badge>
       </div>
       <p className="text-[14px] text-slate-600">
         {r.code} · {r.farmName}

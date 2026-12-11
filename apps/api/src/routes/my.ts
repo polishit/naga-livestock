@@ -239,28 +239,159 @@ async function unreadCount(_userId: number, ownerId: number) {
 
 /* ---------------- home ---------------- */
 
+/** One thing the owner needs to do, in plain words, with where to do it. */
+interface OwnerTodo {
+  key: string;
+  kind: 'reply' | 'visit' | 'activity' | 'confirm' | 'fix';
+  title: string;
+  sub: string;
+  to: string;
+  /** Today or overdue */
+  now?: boolean;
+}
+
+/**
+ * "What You Need to Do" on the owner's Home: answer the office, the visits and drives coming up and
+ * what to prepare, services to confirm, and registrations to correct. Soonest first.
+ */
+async function ownerTodo(ownerId: number): Promise<OwnerTodo[]> {
+  const today = isoDate();
+  const week = isoDate(new Date(Date.now() + 7 * 86_400_000));
+  const twoWeeks = isoDate(new Date(Date.now() + 14 * 86_400_000));
+  const monthAgo = new Date(Date.now() - 30 * 86_400_000);
+  const [asked, returned, visits, toConfirm, signups] = await Promise.all([
+    prisma.diseaseReport.findMany({
+      where: { ownerId, status: 'INFO_REQUESTED' },
+      select: { id: true, code: true, species: true },
+    }),
+    prisma.farmRegistration.findMany({
+      where: { ownerId, status: 'RETURNED' },
+      select: { id: true, name: true, returnReason: true },
+    }),
+    prisma.serviceRequest.findMany({
+      where: {
+        ownerId,
+        status: { in: ['SCHEDULED', 'ONGOING'] },
+        scheduledDate: { gte: dateOnly(today), lte: dateOnly(week) },
+      },
+      orderBy: { scheduledDate: 'asc' },
+    }),
+    prisma.serviceRequest.findMany({
+      where: {
+        ownerId,
+        ownerConfirmedAt: null,
+        OR: [
+          { status: 'DONE', completedAt: { gte: monthAgo } },
+          { status: { in: ['SCHEDULED', 'ONGOING'] }, scheduledDate: { lte: dateOnly(today) } },
+        ],
+      },
+    }),
+    prisma.activitySignup.findMany({
+      where: {
+        ownerId,
+        status: 'SIGNED_UP',
+        activity: {
+          status: { in: ['SCHEDULED', 'ONGOING'] },
+          date: { gte: dateOnly(today), lte: dateOnly(twoWeeks) },
+        },
+      },
+      include: { activity: true },
+      orderBy: { activity: { date: 'asc' } },
+    }),
+  ]);
+  const offeringIds = [...visits, ...toConfirm].map((r) => r.offeringId).filter((x): x is number => !!x);
+  const farmIds = [...visits, ...signups].map((r) => r.farmId);
+  const [offerings, farms] = await Promise.all([
+    prisma.serviceOffering.findMany({
+      where: { id: { in: offeringIds } },
+      select: { id: true, name: true, requirements: true },
+    }),
+    prisma.farm.findMany({ where: { id: { in: farmIds } }, select: { id: true, name: true } }),
+  ]);
+  const name = (r: { offeringId: number | null; serviceType: string }) =>
+    offerings.find((o) => o.id === r.offeringId)?.name ??
+    SERVICE_TYPE_LABELS[r.serviceType as keyof typeof SERVICE_TYPE_LABELS] ??
+    r.serviceType;
+  const farmName = (id: number) => farms.find((f) => f.id === id)?.name ?? 'your farm';
+  const when = (d: Date | null, time?: string | null) => {
+    const day = ymd(d);
+    const label = day === today ? 'Today' : day ? fmtDate(day) : '';
+    return `${label}${time ? `, ${time}` : ''}`;
+  };
+  return [
+    ...asked.map((r) => ({
+      key: `reply-${r.id}`,
+      kind: 'reply' as const,
+      title: 'The office asked about your report',
+      sub: `${r.code} · ${r.species}. Open it and answer the question.`,
+      to: `/app/reports/${r.id}`,
+      now: true,
+    })),
+    ...returned.map((r) => ({
+      key: `fix-${r.id}`,
+      kind: 'fix' as const,
+      title: `Correct your farm registration: ${r.name}`,
+      sub: r.returnReason ? `The office says: ${r.returnReason}` : 'Open it to see what to correct.',
+      to: `/app/farms/registration/${r.id}`,
+      now: true,
+    })),
+    ...toConfirm.map((r) => ({
+      key: `confirm-${r.id}`,
+      kind: 'confirm' as const,
+      title: `Did you receive the ${name(r)}?`,
+      sub: 'Tap "Confirm Service Received" after the team is done.',
+      to: '/app/vaccination',
+      now: true,
+    })),
+    ...visits
+      .filter((r) => !toConfirm.some((c) => c.id === r.id))
+      .map((r) => {
+        const prep = offerings.find((o) => o.id === r.offeringId)?.requirements;
+        return {
+          key: `visit-${r.id}`,
+          kind: 'visit' as const,
+          title: `${name(r)} visit: ${when(r.scheduledDate, r.scheduledTime)}`,
+          sub: `At ${farmName(r.farmId)}.${prep ? ` Please prepare: ${prep}` : ''}`,
+          to: '/app/vaccination',
+          now: ymd(r.scheduledDate) === today,
+        };
+      }),
+    ...signups.map((s) => ({
+      key: `activity-${s.id}`,
+      kind: 'activity' as const,
+      title: `${s.activity.title}: ${when(s.activity.date, s.activity.time)}`,
+      sub: `Bring ${s.heads} ${s.species} from ${farmName(s.farmId)}${s.activity.venue ? ` to ${s.activity.venue}` : ''}. You are on the list.`,
+      to: '/app/vaccination',
+      now: ymd(s.activity.date) === today,
+    })),
+  ];
+}
+
 myRouter.get(
   '/home',
   ah(async (req, res) => {
     const ownerId = me(req);
     await sendReminders(ownerId).catch(() => undefined);
     const settings = await getSettings();
-    const [owner, farms, registrations, unread, alerts, reports, pendingPop] = await Promise.all([
-      prisma.owner.findUnique({ where: { id: ownerId } }),
-      prisma.farm.findMany({
-        where: { ownerId },
-        orderBy: { id: 'asc' },
-        include: { groups: { where: { archived: false }, orderBy: { id: 'asc' } } },
-      }),
-      prisma.farmRegistration.findMany({
-        where: { ownerId, status: { not: 'APPROVED' } },
-        orderBy: { id: 'desc' },
-      }),
-      unreadCount(req.user!.id, ownerId),
-      myAlerts(ownerId),
-      prisma.diseaseReport.count({ where: { ownerId, status: { in: ['REPORTED', 'INFO_REQUESTED'] } } }),
-      prisma.populationRequest.count({ where: { ownerId, status: 'PENDING' } }),
-    ]);
+    const [owner, farms, registrations, unread, alerts, reports, pendingPop, todo, waitingServices] =
+      await Promise.all([
+        prisma.owner.findUnique({ where: { id: ownerId } }),
+        prisma.farm.findMany({
+          where: { ownerId },
+          orderBy: { id: 'asc' },
+          include: { groups: { where: { archived: false }, orderBy: { id: 'asc' } } },
+        }),
+        prisma.farmRegistration.findMany({
+          where: { ownerId, status: { not: 'APPROVED' } },
+          orderBy: { id: 'desc' },
+        }),
+        unreadCount(req.user!.id, ownerId),
+        myAlerts(ownerId),
+        prisma.diseaseReport.count({ where: { ownerId, status: { in: ['REPORTED', 'INFO_REQUESTED'] } } }),
+        prisma.populationRequest.count({ where: { ownerId, status: 'PENDING' } }),
+        ownerTodo(ownerId),
+        prisma.serviceRequest.count({ where: { ownerId, status: { in: ['REQUESTED', 'APPROVED'] } } }),
+      ]);
     if (!owner) throw notFound('Owner');
     res.json({
       owner: {
@@ -303,6 +434,8 @@ myRouter.get(
       alerts,
       openReports: reports,
       pendingPopulation: pendingPop,
+      waitingServices,
+      todo,
     });
   }),
 );
@@ -1713,7 +1846,16 @@ myRouter.post(
       create: { activityId: a.id, ownerId: me(req), farmId: farm.id, species: d.species, heads: d.heads },
       update: { heads: d.heads, status: 'SIGNED_UP' },
     });
-    res.status(201).json(s);
+    // The owner is told right away that they are on the list, and what to bring where.
+    const where = a.venue ? ` at ${a.venue}` : '';
+    const message = `You are on the list for ${a.title}: ${fmtDate(a.date)}${a.time ? `, ${a.time}` : ''}${where}. Bring ${d.heads} ${d.species} from ${farm.name}.`;
+    await notifyOwner(me(req), {
+      type: 'VACCINATION',
+      title: `Signed up: ${a.title}`,
+      body: message,
+      link: '/app/vaccination',
+    });
+    res.status(201).json({ ...s, message });
   }),
 );
 
