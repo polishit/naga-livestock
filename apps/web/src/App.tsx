@@ -6,6 +6,7 @@ import { Loading } from '@/components/page';
 import LoginPage from '@/pages/LoginPage';
 
 const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
+const TodoPage = lazy(() => import('@/pages/TodoPage'));
 const OwnersPage = lazy(() => import('@/pages/OwnersPages').then((m) => ({ default: m.OwnersPage })));
 const OwnerDetailPage = lazy(() =>
   import('@/pages/OwnersPages').then((m) => ({ default: m.OwnerDetailPage })),
@@ -171,6 +172,7 @@ export default function App() {
           }
         >
           <Route index element={<DashboardPage />} />
+          <Route path="todo" element={<TodoPage />} />
           <Route path="owners" element={<OwnersPage />} />
           <Route path="owners/:id" element={<OwnerDetailPage />} />
           <Route path="farms" element={<FarmsPage />} />

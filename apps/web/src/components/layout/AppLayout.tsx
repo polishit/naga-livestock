@@ -53,6 +53,7 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
     '/population': counts?.population ?? 0,
     '/cases': counts?.reports ?? 0,
     '/vaccination-schedule': counts?.services ?? 0,
+    '/todo': counts?.todo ?? 0,
   };
   const navRef = useRef<HTMLElement>(null);
   // Every module is open, like the CVO's printed menu; a module can be folded with its arrow.
@@ -184,6 +185,7 @@ function BottomNav() {
     '/population': counts?.population ?? 0,
     '/cases': counts?.reports ?? 0,
     '/vaccination-schedule': counts?.services ?? 0,
+    '/todo': counts?.todo ?? 0,
   };
   const visible = (m: NavSection) => m.items.filter((i) => !i.hidden && (!i.adminOnly || isAdmin));
   const modules = TABS.filter((s) => s.id !== 'home' && visible(s).length > 0);

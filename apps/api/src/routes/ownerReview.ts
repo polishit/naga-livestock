@@ -70,6 +70,218 @@ export function temporaryPassword() {
 }
 
 /** How many items wait in each queue (for the menu badge and the dashboard). */
+/** One thing an owner sent that waits for the office, as the To Do list shows it. */
+export interface TodoItem {
+  kind: 'owner' | 'farm' | 'population' | 'report' | 'service' | 'claim' | 'missing' | 'message';
+  id: number;
+  /** A plain sentence: who sent what */
+  title: string;
+  sub: string;
+  /** What to do, on the button */
+  action: string;
+  /** Where it is handled (opens the item) */
+  link: string;
+  /** Since when it has waited (ISO) */
+  since: string;
+  urgent?: boolean;
+}
+
+const DAY = 86_400_000;
+
+/**
+ * Everything owners sent that still waits for the office, oldest first, in one list. Each item opens
+ * the page where it is handled, with the item already open.
+ */
+export async function todoItems(): Promise<TodoItem[]> {
+  const recent = new Date(Date.now() - 14 * DAY);
+  const [owners, regs, pops, reports, services, claims, missing, unread] = await Promise.all([
+    prisma.owner.findMany({
+      where: { status: 'PENDING', returnReason: null },
+      select: { id: true, fullName: true, barangay: true, registeredAt: true },
+    }),
+    prisma.farmRegistration.findMany({
+      where: { status: 'PENDING' },
+      select: {
+        id: true,
+        name: true,
+        barangay: true,
+        submittedAt: true,
+        owner: { select: { fullName: true } },
+      },
+    }),
+    prisma.populationRequest.findMany({
+      where: { status: 'PENDING' },
+      select: {
+        id: true,
+        farmId: true,
+        ownerId: true,
+        species: true,
+        reason: true,
+        before: true,
+        after: true,
+        createdAt: true,
+      },
+    }),
+    prisma.diseaseReport.findMany({
+      where: { status: 'REPORTED' },
+      select: {
+        id: true,
+        farmId: true,
+        species: true,
+        affected: true,
+        deaths: true,
+        createdAt: true,
+        owner: { select: { fullName: true } },
+        messages: { where: { fromOwner: true }, select: { id: true }, take: 1 },
+      },
+    }),
+    prisma.serviceRequest.findMany({
+      where: { status: { in: ['REQUESTED', 'APPROVED'] } },
+      select: {
+        id: true,
+        farmId: true,
+        ownerId: true,
+        serviceType: true,
+        offeringId: true,
+        species: true,
+        status: true,
+        preferredDate: true,
+        rescheduleCount: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    }),
+    prisma.animalClaim.findMany({
+      where: { status: 'PENDING' },
+      select: {
+        id: true,
+        species: true,
+        tagCode: true,
+        createdAt: true,
+        ownerId: true,
+      },
+    }),
+    prisma.missingReport.findMany({
+      where: { status: 'MISSING', reportedVia: 'OWNER_APP', createdAt: { gte: recent } },
+      select: { id: true, code: true, species: true, barangay: true, createdAt: true, ownerId: true },
+    }),
+    prisma.ownerMessage.groupBy({
+      by: ['ownerId'],
+      where: { fromOwner: true, readAt: null },
+      _count: { _all: true },
+      _min: { createdAt: true },
+    }),
+  ]);
+  const farmIds = [...new Set([...pops, ...reports, ...services].map((x) => x.farmId))];
+  const ownerIds = [
+    ...new Set([...pops, ...services, ...claims, ...missing, ...unread].map((x) => x.ownerId)),
+  ];
+  const offeringIds = services.map((x) => x.offeringId).filter((x): x is number => !!x);
+  const [farms, people, offerings] = await Promise.all([
+    prisma.farm.findMany({
+      where: { id: { in: farmIds } },
+      select: { id: true, name: true, barangay: true },
+    }),
+    prisma.owner.findMany({ where: { id: { in: ownerIds } }, select: { id: true, fullName: true } }),
+    prisma.serviceOffering.findMany({ where: { id: { in: offeringIds } }, select: { id: true, name: true } }),
+  ]);
+  const farm = (id: number) => farms.find((f) => f.id === id);
+  const who = (id: number) => people.find((o) => o.id === id)?.fullName ?? 'An owner';
+  const where = (id: number) => {
+    const f = farm(id);
+    return f ? `${f.name}, ${f.barangay}` : '';
+  };
+  const items: TodoItem[] = [
+    ...owners.map((o) => ({
+      kind: 'owner' as const,
+      id: o.id,
+      title: `${o.fullName} made an account`,
+      sub: `${o.barangay} · check the ID, then verify the owner`,
+      action: 'Check and Verify',
+      link: `/owners?pending=${o.id}`,
+      since: o.registeredAt.toISOString(),
+    })),
+    ...regs.map((r) => ({
+      kind: 'farm' as const,
+      id: r.id,
+      title: `${r.owner.fullName} registered a farm: ${r.name}`,
+      sub: `${r.barangay} · check the farm, then add it to the masterlist`,
+      action: 'Check the Farm',
+      link: `/farms?pending=${r.id}`,
+      since: r.submittedAt.toISOString(),
+    })),
+    ...pops.map((r) => ({
+      kind: 'population' as const,
+      id: r.id,
+      title: `${who(r.ownerId)} updated the ${r.species.toLowerCase()} count`,
+      sub: `${where(r.farmId)} · ${POP_REASON_LABELS[r.reason as keyof typeof POP_REASON_LABELS] ?? r.reason}: ${r.before} → ${r.after} head`,
+      action: 'Accept or Return',
+      link: `/population?pending=${r.id}`,
+      since: r.createdAt.toISOString(),
+    })),
+    ...reports.map((r) => ({
+      kind: 'report' as const,
+      id: r.id,
+      title: `${r.owner.fullName} reported sick ${r.species.toLowerCase()}`,
+      sub: `${where(r.farmId)} · ${r.affected} sick${r.deaths ? `, ${r.deaths} dead` : ''}${r.messages.length ? ' · the owner replied to your question' : ''}`,
+      action: 'Review the Report',
+      link: `/cases?pending=${r.id}`,
+      since: r.createdAt.toISOString(),
+      urgent: r.deaths > 0,
+    })),
+    ...services.map((r) => {
+      const name =
+        offerings.find((o) => o.id === r.offeringId)?.name ??
+        SERVICE_TYPE_LABELS[r.serviceType as keyof typeof SERVICE_TYPE_LABELS] ??
+        r.serviceType;
+      const pref = r.preferredDate ? `prefers ${fmtDate(ymd(r.preferredDate)!)}` : 'any day';
+      const moved = r.status === 'APPROVED' && r.rescheduleCount > 0;
+      return {
+        kind: 'service' as const,
+        id: r.id,
+        title: moved
+          ? `${who(r.ownerId)} asked for another date: ${name}`
+          : r.status === 'APPROVED'
+            ? `Set the date: ${name} for ${who(r.ownerId)}`
+            : `${who(r.ownerId)} asked for ${name}`,
+        sub: `${where(r.farmId)} · ${r.species ? `${r.species} · ` : ''}${pref}`,
+        action: r.status === 'REQUESTED' ? 'Approve and Set Date' : 'Set the Date',
+        link: `/vaccination-schedule?pending=${r.id}`,
+        since: (moved ? r.updatedAt : r.createdAt).toISOString(),
+      };
+    }),
+    ...claims.map((c) => ({
+      kind: 'claim' as const,
+      id: c.id,
+      title: `${who(c.ownerId)} registered a ${c.species.toLowerCase()} in the app`,
+      sub: `Tag ${c.tagCode} · check it, then register the animal`,
+      action: 'Check the Animal',
+      link: `/animals?claim=${c.id}`,
+      since: c.createdAt.toISOString(),
+    })),
+    ...missing.map((m) => ({
+      kind: 'missing' as const,
+      id: m.id,
+      title: `${who(m.ownerId)} reported a missing ${m.species.toLowerCase()}`,
+      sub: `${m.code} · ${m.barangay} · stays here for 14 days or until found`,
+      action: 'See the Report',
+      link: `/missing`,
+      since: m.createdAt.toISOString(),
+    })),
+    ...unread.map((u) => ({
+      kind: 'message' as const,
+      id: u.ownerId,
+      title: `${who(u.ownerId)} sent ${u._count._all === 1 ? 'a message' : `${u._count._all} messages`}`,
+      sub: 'Read and reply',
+      action: 'Open Messages',
+      link: `/messages?owner=${u.ownerId}`,
+      since: (u._min.createdAt ?? new Date()).toISOString(),
+    })),
+  ];
+  // Urgent first (deaths reported), then whoever has waited the longest.
+  return items.sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent) || a.since.localeCompare(b.since));
+}
+
 export async function reviewCounts() {
   const [owners, farms, population, reports, vaccinations, services] = await Promise.all([
     prisma.owner.count({ where: { status: 'PENDING', returnReason: null } }),
@@ -86,7 +298,9 @@ export async function reviewCounts() {
     reports,
     vaccinations,
     services,
-    total: owners + farms + population + reports + vaccinations + services,
+    // Owner-reported doses no longer have a screen, so they are not counted as waiting.
+    total: owners + farms + population + reports + services,
+    todo: (await todoItems()).length,
   };
 }
 
@@ -94,6 +308,13 @@ reviewRouter.get(
   '/summary',
   ah(async (_req, res) => {
     res.json(await reviewCounts());
+  }),
+);
+
+reviewRouter.get(
+  '/todo',
+  ah(async (_req, res) => {
+    res.json(await todoItems());
   }),
 );
 

@@ -2977,6 +2977,13 @@ describe('the owner app: registration, head counts, reports, alerts', () => {
       .post('/api/my/service-requests')
       .send({ farmId: anaFarmId, serviceType: 'DEWORMING', note: 'Goats are thin' });
     expect(rq.body.code).toMatch(/^SRQ-/);
+    // The new request is on the office To Do list, with a button that opens it.
+    const todo = (await admin.get('/api/review/todo')).body as { kind: string; id: number; link: string }[];
+    expect(todo.find((t) => t.kind === 'service' && t.id === rq.body.id)).toMatchObject({
+      link: `/vaccination-schedule?pending=${rq.body.id}`,
+      action: 'Approve and Set Date',
+    });
+    expect((await admin.get('/api/review/summary')).body.todo).toBe(todo.length);
     expect(
       (await admin.post(`/api/review/service-requests/${rq.body.id}`).send({ status: 'SCHEDULED' })).status,
     ).toBe(400);
@@ -2991,6 +2998,20 @@ describe('the owner app: registration, head counts, reports, alerts', () => {
       status: 'SCHEDULED',
       scheduledDate: tomorrow,
     });
+    // Once it has a date it leaves the To Do list; if the owner asks for another date it comes back.
+    const ids = async () =>
+      ((await admin.get('/api/review/todo')).body as { kind: string; id: number; title: string }[]).filter(
+        (t) => t.kind === 'service' && t.id === rq.body.id,
+      );
+    expect(await ids()).toHaveLength(0);
+    expect(
+      (
+        await ana
+          .post(`/api/my/service-requests/${rq.body.id}/reschedule`)
+          .send({ preferredDate: isoDate(new Date(Date.now() + 4 * 86_400_000)) })
+      ).status,
+    ).toBe(200);
+    expect((await ids())[0].title).toMatch(/asked for another date/);
     // A request is scheduled before it can be marked done.
     const rq2 = await ana
       .post('/api/my/service-requests')

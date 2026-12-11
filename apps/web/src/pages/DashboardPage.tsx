@@ -35,6 +35,7 @@ import {
 import type { MonthlyReportData } from '@/lib/print';
 import { ErrorBox, FilterSelect, Loading, MoreFilters, PageHeader, StatCard } from '@/components/page';
 import { HotspotBanner, MyTasksCard, WelcomeCard } from '@/components/insights';
+import { OwnerTodoCard } from './TodoPage';
 import { Card, CardHeader } from '@/components/ui';
 import type { Overview } from './types';
 
@@ -195,6 +196,9 @@ export default function DashboardPage() {
             />
           </div>
 
+          <div className="mt-4">
+            <OwnerTodoCard limit={5} />
+          </div>
           <div className="mt-4">
             <MyTasksCard />
           </div>

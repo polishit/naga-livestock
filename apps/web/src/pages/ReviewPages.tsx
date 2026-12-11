@@ -261,8 +261,9 @@ const ReviewerOnly = () => (
 );
 
 /**
- * A decision in two steps. Step 1 "Review": tick every checklist item and fill what is needed.
- * Step 2 "Confirm": what will happen and the exact message the owner will receive.
+ * A decision on one screen: the checklist and fields, what will happen and the exact message the
+ * owner will receive, then one button. Only a `danger` decision (decline, reject, cancel) keeps two
+ * steps (Review, then Confirm), so nothing that cannot be undone is done in one click.
  */
 interface Decision {
   title: string;
@@ -304,17 +305,26 @@ function DecisionDialog({ ask, onClose }: { ask: Decision | null; onClose: () =>
   }, [key]);
   if (!ask) return null;
   const needsReview = !!(ask.checks?.length || ask.fields || ask.reasonLabel);
-  const atConfirm = !needsReview || step === 1;
+  // Routine decisions are one screen; only a danger decision has a separate Confirm step.
+  const twoSteps = needsReview && !!ask.danger;
+  const atConfirm = !twoSteps || step === 1;
+  const showReview = needsReview && (!twoSteps || step === 0);
+  const check = () => {
+    if (ask.checks && ticked.length < ask.checks.length) return 'Confirm every item in the checklist first.';
+    if (ask.reasonRequired && !reason.trim()) return 'Give the reason';
+    return ask.validate?.() ?? null;
+  };
   const next = () => {
-    if (ask.checks && ticked.length < ask.checks.length)
-      return setError('Confirm every item in the checklist first.');
-    if (ask.reasonRequired && !reason.trim()) return setError('Give the reason');
-    const v = ask.validate?.();
+    const v = check();
     if (v) return setError(v);
     setError(null);
     setStep(1);
   };
   const submit = async () => {
+    if (!twoSteps) {
+      const v = check();
+      if (v) return setError(v);
+    }
     setBusy(true);
     setError(null);
     try {
@@ -339,7 +349,7 @@ function DecisionDialog({ ask, onClose }: { ask: Decision | null; onClose: () =>
       guardChanges={false}
       footer={
         <>
-          {atConfirm && needsReview ? (
+          {atConfirm && twoSteps ? (
             <Button variant="outline" onClick={() => setStep(0)}>
               Previous
             </Button>
@@ -359,7 +369,7 @@ function DecisionDialog({ ask, onClose }: { ask: Decision | null; onClose: () =>
       }
     >
       <div className="space-y-4 text-[15px] text-slate-700">
-        {needsReview && (
+        {twoSteps && (
           <ol className="flex gap-2 text-[13px]" aria-label="Steps">
             {['Review', 'Confirm'].map((s, i) => (
               <li
@@ -375,7 +385,7 @@ function DecisionDialog({ ask, onClose }: { ask: Decision | null; onClose: () =>
             ))}
           </ol>
         )}
-        {!atConfirm && (
+        {showReview && (
           <>
             {ask.checks && (
               <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3">
@@ -1569,8 +1579,14 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
   const label = r.serviceLabel;
   // The values typed in step 1 are read when the dialog moves on, so keep the dialog in sync.
   const moving = r.status === 'SCHEDULED';
+  // A new request is approved and given its date in one step.
+  const scheduleTitle = moving
+    ? `Move ${r.code} to Another Date`
+    : r.status === 'REQUESTED'
+      ? `Approve ${r.code} and Set the Date`
+      : `Set the Date for ${r.code}`;
   const schedule = (): Decision => ({
-    title: moving ? `Move ${r.code} to Another Date` : `Schedule ${r.code}`,
+    title: scheduleTitle,
     fields: (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="sm:col-span-2">
@@ -1602,12 +1618,17 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
       !date ? 'Enter the visit date' : date < isoDate() ? 'The date cannot be in the past' : null,
     reasonLabel: 'Note for the owner',
     reasonHint: 'Optional. For example: "Keep the goats penned in the morning."',
-    effects: [`The request is scheduled. On the day, start the visit, then mark it completed.`],
+    effects: [
+      r.status === 'REQUESTED'
+        ? 'The request is approved and the visit date is set.'
+        : 'The visit date is set.',
+      'On the visit day, select "Mark Completed" when the team is done.',
+    ],
     preview: (note) => ({
       title: `${label} scheduled`,
       body: `Your request (${r.code}) for ${farm} is scheduled on ${date ? fmtDate(date) : '…'}${time ? `, ${time}` : ''}.${note ? ` ${note}` : ''}`,
     }),
-    confirm: 'Confirm and Notify Owner',
+    confirm: 'Save and Notify Owner',
     done: 'Scheduled. The owner was told.',
     run: (response) =>
       api.post(`/api/review/service-requests/${r.id}`, {
@@ -1618,10 +1639,10 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
       }),
   });
   const approve: Decision = {
-    title: `Approve ${r.code}`,
+    title: `Approve ${r.code} (Set the Date Later)`,
     reasonLabel: 'Note for the owner',
     reasonHint: 'Optional. For example: "We will call you to set the date."',
-    effects: ['The request is approved. Schedule the visit when the date is known.'],
+    effects: ['The request is approved. Select "Set the Date" when the date is known.'],
     preview: (note) => ({
       title: `${label} request approved`,
       body: `Your request (${r.code}) for ${farm} is approved. The office will tell you the date.${note ? ` ${note}` : ''}`,
@@ -1629,19 +1650,6 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
     confirm: 'Confirm: Approve',
     done: 'Approved. The owner was told.',
     run: (response) => api.post(`/api/review/service-requests/${r.id}`, { status: 'APPROVED', response }),
-  };
-  const start: Decision = {
-    title: `Start ${r.code}`,
-    reasonLabel: 'Note for the owner',
-    reasonHint: 'Optional.',
-    effects: ['The visit is marked ongoing. Mark it completed when done.'],
-    preview: (note) => ({
-      title: `${label} started`,
-      body: `The team is now doing your request (${r.code}) at ${farm}.${note ? ` ${note}` : ''}`,
-    }),
-    confirm: 'Confirm: Start',
-    done: 'Marked ongoing.',
-    run: (response) => api.post(`/api/review/service-requests/${r.id}`, { status: 'ONGOING', response }),
   };
   const done: Decision = {
     title: `Mark ${r.code} Completed`,
@@ -1687,11 +1695,7 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
   };
   useEffect(() => {
     // Keep the open schedule dialog showing what is typed.
-    setAsk((a) =>
-      a && (a.title === `Schedule ${r.code}` || a.title === `Move ${r.code} to Another Date`)
-        ? schedule()
-        : a,
-    );
+    setAsk((a) => (a && a.title === scheduleTitle ? schedule() : a));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date, time]);
   const open = ['REQUESTED', 'APPROVED', 'SCHEDULED', 'ONGOING'].includes(r.status);
@@ -1714,21 +1718,16 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
       actions={
         open && canEdit ? (
           <>
+            {r.status === 'REQUESTED' && <Button onClick={openSchedule}>Approve and Set Date</Button>}
+            {r.status === 'APPROVED' && <Button onClick={openSchedule}>Set the Date</Button>}
             {r.status === 'REQUESTED' && (
               <Button variant="outline" onClick={() => setAsk(approve)}>
-                Approve
+                Approve, Date Later
               </Button>
             )}
-            {(r.status === 'REQUESTED' || r.status === 'APPROVED') && (
-              <Button onClick={openSchedule}>Schedule Visit</Button>
-            )}
-            {r.status === 'SCHEDULED' && visitDay && (
-              <Button onClick={() => setAsk(start)}>Start Visit</Button>
-            )}
+            {/* Two steps only: set the date, then mark it completed on the day. */}
             {(r.status === 'ONGOING' || (r.status === 'SCHEDULED' && visitDay)) && (
-              <Button variant={r.status === 'ONGOING' ? 'default' : 'outline'} onClick={() => setAsk(done)}>
-                Mark Completed
-              </Button>
+              <Button onClick={() => setAsk(done)}>Mark Completed</Button>
             )}
             {r.status === 'SCHEDULED' && (
               <Button variant="outline" onClick={openSchedule}>
@@ -1750,6 +1749,22 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
         ) : undefined
       }
     >
+      {r.status === 'APPROVED' && (r.rescheduleCount ?? 0) > 0 && (
+        <p
+          role="status"
+          className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[15px] text-amber-900"
+        >
+          The owner asked for another date
+          {r.preferredDate ? `: ${fmtDate(r.preferredDate)}` : ''}. Select “Set the Date” to give the new
+          date.
+        </p>
+      )}
+      {r.status === 'SCHEDULED' && !visitDay && r.scheduledDate && (
+        <p className="mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[15px] text-slate-700">
+          Visit on {fmtDate(r.scheduledDate)}
+          {r.scheduledTime ? `, ${r.scheduledTime}` : ''}. “Mark Completed” appears on that day.
+        </p>
+      )}
       <Section title="Request">
         <Facts
           rows={[

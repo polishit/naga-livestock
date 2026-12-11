@@ -61,7 +61,15 @@ export const NAV: NavSection[] = [
     label: null,
     short: 'Home',
     icon: LayoutGrid,
-    items: [{ to: '/', label: 'Dashboard', icon: LayoutGrid, hint: 'Summary of the whole city' }],
+    items: [
+      { to: '/', label: 'Dashboard', icon: LayoutGrid, hint: 'Summary of the whole city' },
+      {
+        to: '/todo',
+        label: 'To Do',
+        icon: ClipboardCheck,
+        hint: 'Everything owners sent that waits for the office, in one list',
+      },
+    ],
   },
   {
     id: 'registry',

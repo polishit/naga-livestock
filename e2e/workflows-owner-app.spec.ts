@@ -124,12 +124,12 @@ test('the office verifies the owner and the farm from the review queue', async (
   await expect(page.getByRole('img', { name: 'ID photo 1' })).toBeVisible();
   await shot(page, 'review-registrations');
   await page.getByRole('button', { name: 'Verify', exact: true }).click();
+  // One screen: the checklist, what will happen and the owner's message, then one button.
   const d = dialog(page);
-  await d.getByRole('button', { name: 'Next: Review and Confirm' }).click();
+  await expect(d.getByText('Your registration is verified')).toBeVisible();
+  await d.getByRole('button', { name: 'Confirm and Verify' }).click();
   await expect(d.getByText('Confirm every item in the checklist first.')).toBeVisible();
   for (const box of await d.getByRole('checkbox').all()) await box.check();
-  await d.getByRole('button', { name: 'Next: Review and Confirm' }).click();
-  await expect(d.getByText('Your registration is verified')).toBeVisible();
   await shot(page, 'review-confirm');
   await d.getByRole('button', { name: 'Confirm and Verify' }).click();
   await expectToast(page, 'Lorna Belen verified.');
@@ -138,7 +138,6 @@ test('the office verifies the owner and the farm from the review queue', async (
   await page.getByRole('button', { name: /Belen Piggery/i }).click();
   await page.getByRole('button', { name: 'Verify', exact: true }).click();
   for (const box of await d.getByRole('checkbox').all()) await box.check();
-  await d.getByRole('button', { name: 'Next: Review and Confirm' }).click();
   await d.getByRole('button', { name: 'Confirm and Verify' }).click();
   await expectToast(page, 'Belen Piggery verified.');
   await expect(page.getByRole('button', { name: /Belen Piggery/i })).toHaveCount(0);
@@ -467,37 +466,33 @@ test('the owner requests a service from the catalog; it goes through every step'
 
   // The office approves it, then schedules it today.
   await login(page);
-  await page.goto('/vaccination-schedule');
+  // The request is on the To Do list; its button opens it on the Service Schedule.
+  await page.goto('/todo');
   await page
-    .getByText(/Veterinary Check-up/)
+    .getByRole('listitem')
+    .filter({ hasText: /asked for Veterinary Check-up/ })
     .first()
+    .getByRole('button', { name: /Approve and Set Date/ })
     .click();
-  await page.getByRole('button', { name: 'Approve' }).click();
-  await dialog(page).getByRole('button', { name: 'Next: Review and Confirm' }).click();
-  await dialog(page).getByRole('button', { name: 'Confirm: Approve' }).click();
-  await expectToast(page, 'Approved. The owner was told.');
-  await page.getByRole('button', { name: 'Schedule Visit' }).click();
+  await expect(page).toHaveURL(/\/vaccination-schedule\?pending=\d+/);
+  // One step: approve and set the date together.
+  await page.getByRole('button', { name: 'Approve and Set Date' }).click();
   const today = await page.evaluate(() => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10));
   await dialog(page).getByLabel('Visit date').fill(today);
-  await dialog(page).getByRole('button', { name: 'Next: Review and Confirm' }).click();
-  await dialog(page).getByRole('button', { name: 'Confirm and Notify Owner' }).click();
+  await dialog(page).getByRole('button', { name: 'Save and Notify Owner' }).click();
   await expectToast(page, 'Scheduled. The owner was told.');
-  await page.getByRole('button', { name: 'Start Visit' }).click();
-  await dialog(page).getByRole('button', { name: 'Next: Review and Confirm' }).click();
-  await dialog(page).getByRole('button', { name: 'Confirm: Start' }).click();
-  await expectToast(page, 'Marked ongoing.');
+  await expect(page.getByRole('button', { name: 'Start Visit' })).toHaveCount(0);
 
-  // The owner sees it ongoing and confirms it was received.
+  // On the visit day the owner sees it scheduled and confirms it was received.
   await own.reload();
   await own.getByRole('tab', { name: /Requests/ }).click();
-  await expect(own.getByText('Ongoing').first()).toBeVisible();
+  await expect(own.getByText('Scheduled').first()).toBeVisible();
   await own.getByRole('button', { name: 'Confirm Service Received' }).first().click();
   await expectToast(own, 'Thank you. Confirmed.');
   await expect(own.getByText('You confirmed you received this service.')).toBeVisible();
 
   // The office completes it; the record shows the owner confirmed.
   await page.getByRole('button', { name: 'Mark Completed' }).click();
-  await dialog(page).getByRole('button', { name: 'Next: Review and Confirm' }).click();
   await dialog(page).getByRole('button', { name: 'Confirm: Completed' }).click();
   await expectToast(page, 'Marked completed.');
 
