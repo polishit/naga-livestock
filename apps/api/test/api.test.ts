@@ -3361,6 +3361,24 @@ describe('RFID chips: put on, scan, remove and reuse', () => {
     expect(c.status).toBe(201);
     await admin.patch(`/api/animals/${c.body.id}`).send({ status: 'VOIDED' });
     expect((await admin.get('/api/chips/scan?q=608000000777002')).body.found).toBe('chip');
+    // Removing a chip because the animal died also marks it dead and lowers the head count.
+    const herd = await admin
+      .post('/api/population/groups')
+      .send({ farmId: g.body.farmId, species: 'Cattle', count: 3 });
+    const d = await admin
+      .post('/api/animals')
+      .send({ groupId: herd.body.id, sex: 'Female', chipNumber: '608000000777002', chipDate: today });
+    expect(d.status).toBe(201);
+    const headBefore = (await prisma.populationGroup.findUnique({ where: { id: herd.body.id } }))!.count;
+    const died = await admin
+      .post(`/api/animals/${d.body.id}/chip/remove`)
+      .send({ reason: 'DIED', after: 'REUSE', date: today });
+    expect(died.status).toBe(200);
+    expect((await admin.get(`/api/animals/${d.body.id}`)).body.animal.status).toBe('DECEASED');
+    expect((await prisma.populationGroup.findUnique({ where: { id: herd.body.id } }))!.count).toBe(
+      headBefore - 1,
+    );
+    expect((await admin.get('/api/chips/scan?q=608000000777002')).body.chip.status).toBe('AVAILABLE');
   });
 
   it('can accept Philippine chip numbers only', async () => {
@@ -3401,6 +3419,28 @@ describe('Service Availment: Scan & Serve and suggested dates', () => {
     const st = (await admin.get(`/api/serve/animal/${a1.body.id}`)).body;
     expect(st.lastVaccination).toMatchObject({ date: today, vaccine: 'Hemosep' });
     expect(st.due[0]).toMatchObject({ nextDate: '2027-06-01', serviceType: 'VACCINATION' });
+    // Several services on one visit: each animal gets a record for each service.
+    const many = await admin.post('/api/serve/batch').send({
+      animalIds: [a1.body.id, a2.body.id],
+      date: today,
+      services: [
+        { serviceType: 'DEWORMING', vaccine: 'Ivermectin' },
+        { serviceType: 'VACCINATION', vaccine: 'Hemosep', doseNumber: 2 },
+        { serviceType: 'CHECKUP' },
+      ],
+    });
+    expect(many.status).toBe(201);
+    expect(many.body).toMatchObject({ saved: 6, animals: 2, services: 3 });
+    // A problem in one service is shown on that service, and nothing is saved.
+    const count = await prisma.vaccination.count();
+    const bad = await admin.post('/api/serve/batch').send({
+      animalIds: [a1.body.id],
+      date: today,
+      services: [{ serviceType: 'DEWORMING' }, { serviceType: 'VACCINATION' }],
+    });
+    expect(bad.status).toBe(400);
+    expect(Object.keys(bad.body.fieldErrors)[0]).toMatch(/^services\.1\./);
+    expect(await prisma.vaccination.count()).toBe(count);
     // A missing vaccine is refused for the whole batch; a dead animal stops the batch.
     const noVaccine = await admin
       .post('/api/serve/batch')

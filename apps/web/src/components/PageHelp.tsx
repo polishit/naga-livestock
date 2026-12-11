@@ -318,30 +318,26 @@ const HELP: Record<string, Help> = {
     ],
   },
   '/services': {
-    title: 'Service Records',
-    purpose: 'Every deworming, check-up, vaccination and other field service given. Works without internet.',
+    title: 'Services',
+    purpose:
+      'Record every vaccination, deworming, check-up and other service, and see all services done. Works without internet.',
     steps: [
-      'Select "Record Service": choose the service (Deworming is first), the farm and species, and the number of heads.',
-      'No signal in the field? Keep recording. Entries are saved on this phone, listed as "Waiting to Sync", and sent automatically when the internet returns (or select "Sync Now").',
-      'Select "Record Farm Visit" for a visit to a farm: purpose, findings, head count and services in one form. Visits show in the log as "Farm Visit".',
-      'Choose the activity type at the top; barangay, species and dates are under "Filters". Select "Print List" for a paper copy.',
-      'What is due next is on the Service Schedule.',
+      'Chipped animals (pigs, cattle, carabao with a chip or ear tag): select "Start Scanning". Scan every animal, add every service given on the visit with "+ Add Another Service", then save once. Each animal gets a record for each service.',
+      'Animals without a chip (a herd or flock): select "Record Service". Choose the service, the farm and herd, and how many heads got it.',
+      'Select "Record Farm Visit" for a visit to a farm: purpose, findings, head count and services in one form.',
+      'No signal in the field? Keep recording. Entries wait on this phone ("Waiting to Sync") and are sent when the internet returns.',
+      'Below are all services done. Choose the type at the top; barangay, species and dates are under "Filters". What is due next is on the Service Schedule.',
     ],
     terms: [
+      [
+        'Scan & Serve',
+        'Recording services for scanned (chipped or tagged) animals, one record per animal per service.',
+      ],
       ['Waiting to Sync', 'Saved on this device; it is sent when the connection returns.'],
       [
         'Not Accepted',
         'The server refused the entry (the reason is shown). Record it again, then discard it.',
       ],
-    ],
-  },
-  '/serve': {
-    title: 'Scan & Serve',
-    purpose: 'Record a service for animals by scanning them, one record per animal.',
-    steps: [
-      'Scan each animal (the reader types the number and presses Enter), or type its chip number, ear tag or Animal ID.',
-      'Check what each animal is due for (overdue doses are red).',
-      'Choose the service and product, then "Save for N Animals". The product used comes out of the Inventory.',
     ],
   },
   '/checks': {

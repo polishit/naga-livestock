@@ -1,4 +1,15 @@
-import { Camera, CloudOff, MapPin, Plus, Printer, RefreshCw, Trash2, Wifi } from 'lucide-react';
+import {
+  Camera,
+  ClipboardList,
+  CloudOff,
+  MapPin,
+  Plus,
+  Printer,
+  RefreshCw,
+  ScanLine,
+  Trash2,
+  Wifi,
+} from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
@@ -20,7 +31,7 @@ import { runSync } from '@/lib/api';
 import { useApi, useOnline, useOutbox } from '@/lib/hooks';
 import { db } from '@/lib/offline';
 import { printReport } from '@/lib/export';
-import { monthDays, qs } from '@/lib/utils';
+import { cn, monthDays, qs } from '@/lib/utils';
 import { ChartCard, ServiceTrendBars, SpeciesHeadBars } from '@/components/charts';
 import { DataTable, type Column } from '@/components/DataTable';
 import { useLetterhead } from '@/components/ExportButtons';
@@ -38,6 +49,7 @@ import {
 } from '@/components/page';
 import { Badge, Button, Card, CardHeader, Input, Tabs } from '@/components/ui';
 import { VoidDialog } from '@/dialogs/surveillance';
+import { ScanServe } from './ServePage';
 import {
   FarmVisitDialog,
   FarmVisitLauncher,
@@ -127,6 +139,18 @@ function ActivityLog() {
   const navigate = useNavigate();
   const lh = useLetterhead();
   const [params, setParams] = useSearchParams();
+  // Scan & Serve (chipped animals) opens in place of the records: /services?scan=1.
+  const scanning = params.get('scan') === '1';
+  const setScanning = (on: boolean) =>
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        if (on) n.set('scan', '1');
+        else n.delete('scan');
+        return n;
+      },
+      { replace: false },
+    );
   const raw = params.get('tab') ?? '';
   const tab: Tab =
     OLD_TABS[raw] ?? ((['log', 'coverage', 'summary'] as string[]).includes(raw) ? (raw as Tab) : 'log');
@@ -459,230 +483,238 @@ function ActivityLog() {
   return (
     <div>
       <PageHeader
-        title="Service Records"
-        subtitle="Every deworming, check-up, vaccination, other service and farm visit. Works offline and syncs automatically."
+        title="Services"
+        subtitle="Record vaccinations, deworming, check-ups and other services, and see every service done."
         actions={
           canEdit && (
-            <>
-              <Button variant="outline" onClick={() => setVisitOpen(true)}>
-                <MapPin /> Record Farm Visit
-              </Button>
-              <Button onClick={() => setOpen(true)}>
-                <Plus /> Record Service
-              </Button>
-            </>
+            <Button variant="outline" onClick={() => setVisitOpen(true)}>
+              <MapPin /> Record Farm Visit
+            </Button>
           )
         }
       />
-      <OfflineSyncPanel match={LOG_URLS} />
-      <Tabs
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { id: 'log', label: 'Service Records' },
-          { id: 'coverage', label: 'Vaccination Coverage' },
-          { id: 'summary', label: 'Monthly Summary' },
-        ]}
-      />
-
-      {/* One filtering section per tab: on the Activity Log it is the table's own filter row. */}
-      {tab !== 'log' && (
-        <FilterBar className="mt-4" active={filtered} onClear={clearFilters}>
-          {filterControls}
-        </FilterBar>
+      {canEdit && (
+        <RecordChoice scanning={scanning} onScan={() => setScanning(true)} onHerd={() => setOpen(true)} />
       )}
-      {tab === 'log' && <div className="mt-4" />}
-      <div>
-        {tab === 'summary' &&
-          (summary.error ? (
-            <ErrorBox error={summary.error} />
-          ) : !s ? (
-            <Loading />
-          ) : (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <StatCard
-                  label={`Heads dewormed · ${fmtMonth(month)}`}
-                  value={deworm?.head ?? 0}
-                  sub={`${deworm?.farms ?? 0} farm(s) · ${deworm?.records ?? 0} record(s)`}
-                  tone="blue"
-                />
-                <StatCard
-                  label="Heads Checked (Check-Ups)"
-                  value={svc('CHECKUP')?.head ?? 0}
-                  sub={`${svc('CHECKUP')?.farms ?? 0} farm(s)`}
-                  tone="green"
-                />
-                <StatCard
-                  label="Heads Vaccinated"
-                  value={svc('VACCINATION')?.head ?? 0}
-                  sub={`${svc('VACCINATION')?.farms ?? 0} farm(s)`}
-                  tone="orange"
-                />
-                <StatCard
-                  label="Field Visits"
-                  value={s.visits.total}
-                  sub={`${s.visits.farms} farm(s)${s.visits.sickFound ? ` · ${s.visits.sickFound} with sick animals` : ''}`}
-                  tone={s.visits.sickFound ? 'red' : 'green'}
-                />
-              </div>
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.4fr_1fr]">
-                <ChartCard title="Field Work, Last 6 Months" clickable>
-                  <ServiceTrendBars
-                    data={s.trend}
-                    onSelect={(r) => {
-                      const d = monthDays(r.month);
-                      setFrom(d.from);
-                      setTo(d.to);
-                      setSpecies('');
-                      setType('');
-                      setTab('log');
-                    }}
-                  />
-                </ChartCard>
-                <ChartCard
-                  title={`Deworming by Species · ${s.label}`}
-                  note={deworm?.head ? undefined : 'No deworming recorded for this month.'}
-                  clickable
-                >
-                  <SpeciesHeadBars
-                    name="Heads dewormed"
-                    data={[...(deworm?.bySpecies ?? [])].sort(
-                      (a, b) => speciesRank(a.species) - speciesRank(b.species),
-                    )}
-                    onSelect={(r) => {
-                      const d = monthDays(month);
-                      setFrom(d.from);
-                      setTo(d.to);
-                      setSpecies(r.species);
-                      setType('DEWORMING');
-                      setTab('log');
-                    }}
-                  />
-                </ChartCard>
-              </div>
-              <Card>
-                <CardHeader
-                  title="Due Soon"
-                  actions={
-                    <Button size="xs" variant="outline" onClick={() => navigate('/vaccination-schedule')}>
-                      View Schedule
-                    </Button>
-                  }
-                />
-                <ActivityTimeline
-                  items={(upcoming.data?.rows ?? []).slice(0, 5).map((r) => ({
-                    key: r.id,
-                    date: r.nextDate!,
-                    tone: r.overdue ? 'red' : 'blue',
-                    title: (
-                      <>
-                        {r.serviceLabel} · {r.farmName}
-                      </>
-                    ),
-                    tag: r.overdue ? <Badge tone="red">Overdue</Badge> : undefined,
-                    body: `${r.targetLabel}${r.vaccine ? ` · ${r.vaccine}` : ''}`,
-                  }))}
-                  empty="Nothing scheduled. Enter a next schedule date when recording a service to get a reminder."
-                />
-              </Card>
-            </div>
-          ))}
+      {scanning ? (
+        <ScanServe onBack={() => setScanning(false)} />
+      ) : (
+        <>
+          <OfflineSyncPanel match={LOG_URLS} />
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { id: 'log', label: 'Service Records' },
+              { id: 'coverage', label: 'Vaccination Coverage' },
+              { id: 'summary', label: 'Monthly Summary' },
+            ]}
+          />
 
-        {tab === 'log' &&
-          (records.error ? (
-            <ErrorBox error={records.error} />
-          ) : (
-            <Card>
-              <DataTable
-                rows={rows}
-                mobileTitle="farmName"
-                empty="Nothing logged for this selection. Select “Record Service” after each deworming or field service, or “Record Farm Visit” — it works without internet too."
-                loading={records.isLoading || visits.isLoading}
-                rowKey={(r) => r.key}
-                searchText={(r) =>
-                  `${r.label} ${r.farmName ?? ''} ${r.barangay ?? ''} ${r.species ?? ''} ${r.product} ${r.by ?? ''}`
-                }
-                searchPlaceholder="Search farm, barangay or product..."
-                toolbar={filterControls}
-                columns={columns}
-                minWidth={1100}
-                defaultSort={{ key: 'date', dir: 'desc' }}
-                sortable={false}
-                footerNote={
-                  rows.length ? `${heads.toLocaleString()} heads served in the records shown` : undefined
-                }
-              />
-            </Card>
-          ))}
-
-        {tab === 'coverage' &&
-          (!coverage.data ? (
-            <Loading />
-          ) : (
-            <>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {coverage.data.rows.map((c) => (
-                  <Card key={c.species}>
-                    <CardHeader title={c.species} />
-                    <div className="grid grid-cols-2 gap-3 p-4">
-                      <div className="rounded-lg bg-brand-light p-3">
-                        <div className="text-[12px] text-brand-dark">Exact — tagged animals</div>
-                        <div className="mt-1 text-[24px] font-semibold text-slate-900">
-                          {c.exactPct == null ? '—' : `${c.exactPct}%`}
-                        </div>
-                        <div className="text-[13px] text-slate-500">
-                          {c.exactVaccinated} of {c.tagged} tagged
-                        </div>
-                      </div>
-                      <div className="rounded-lg bg-amber-50 p-3">
-                        <div className="text-[12px] text-amber-700">Estimated — all heads</div>
-                        <div className="mt-1 text-[24px] font-semibold text-slate-900">
-                          ≈ {c.estimatedPct}%
-                        </div>
-                        <div className="text-[13px] text-slate-500">
-                          ≈ {c.estimatedHeads} of {c.population} head
-                        </div>
-                      </div>
-                    </div>
+          {/* One filtering section per tab: on the Activity Log it is the table's own filter row. */}
+          {tab !== 'log' && (
+            <FilterBar className="mt-4" active={filtered} onClear={clearFilters}>
+              {filterControls}
+            </FilterBar>
+          )}
+          {tab === 'log' && <div className="mt-4" />}
+          <div>
+            {tab === 'summary' &&
+              (summary.error ? (
+                <ErrorBox error={summary.error} />
+              ) : !s ? (
+                <Loading />
+              ) : (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <StatCard
+                      label={`Heads dewormed · ${fmtMonth(month)}`}
+                      value={deworm?.head ?? 0}
+                      sub={`${deworm?.farms ?? 0} farm(s) · ${deworm?.records ?? 0} record(s)`}
+                      tone="blue"
+                    />
+                    <StatCard
+                      label="Heads Checked (Check-Ups)"
+                      value={svc('CHECKUP')?.head ?? 0}
+                      sub={`${svc('CHECKUP')?.farms ?? 0} farm(s)`}
+                      tone="green"
+                    />
+                    <StatCard
+                      label="Heads Vaccinated"
+                      value={svc('VACCINATION')?.head ?? 0}
+                      sub={`${svc('VACCINATION')?.farms ?? 0} farm(s)`}
+                      tone="orange"
+                    />
+                    <StatCard
+                      label="Field Visits"
+                      value={s.visits.total}
+                      sub={`${s.visits.farms} farm(s)${s.visits.sickFound ? ` · ${s.visits.sickFound} with sick animals` : ''}`}
+                      tone={s.visits.sickFound ? 'red' : 'green'}
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.4fr_1fr]">
+                    <ChartCard title="Field Work, Last 6 Months" clickable>
+                      <ServiceTrendBars
+                        data={s.trend}
+                        onSelect={(r) => {
+                          const d = monthDays(r.month);
+                          setFrom(d.from);
+                          setTo(d.to);
+                          setSpecies('');
+                          setType('');
+                          setTab('log');
+                        }}
+                      />
+                    </ChartCard>
+                    <ChartCard
+                      title={`Deworming by Species · ${s.label}`}
+                      note={deworm?.head ? undefined : 'No deworming recorded for this month.'}
+                      clickable
+                    >
+                      <SpeciesHeadBars
+                        name="Heads dewormed"
+                        data={[...(deworm?.bySpecies ?? [])].sort(
+                          (a, b) => speciesRank(a.species) - speciesRank(b.species),
+                        )}
+                        onSelect={(r) => {
+                          const d = monthDays(month);
+                          setFrom(d.from);
+                          setTo(d.to);
+                          setSpecies(r.species);
+                          setType('DEWORMING');
+                          setTab('log');
+                        }}
+                      />
+                    </ChartCard>
+                  </div>
+                  <Card>
+                    <CardHeader
+                      title="Due Soon"
+                      actions={
+                        <Button size="xs" variant="outline" onClick={() => navigate('/vaccination-schedule')}>
+                          View Schedule
+                        </Button>
+                      }
+                    />
+                    <ActivityTimeline
+                      items={(upcoming.data?.rows ?? []).slice(0, 5).map((r) => ({
+                        key: r.id,
+                        date: r.nextDate!,
+                        tone: r.overdue ? 'red' : 'blue',
+                        title: (
+                          <>
+                            {r.serviceLabel} · {r.farmName}
+                          </>
+                        ),
+                        tag: r.overdue ? <Badge tone="red">Overdue</Badge> : undefined,
+                        body: `${r.targetLabel}${r.vaccine ? ` · ${r.vaccine}` : ''}`,
+                      }))}
+                      empty="Nothing scheduled. Enter a next schedule date when recording a service to get a reminder."
+                    />
                   </Card>
-                ))}
-              </div>
-              <p className="mt-3 text-[13px] text-slate-500">
-                Vaccinations only. Estimated coverage is based on recorded vaccination events; individual
-                animals are not identified. Period: {fmtDate(coverage.data.from)} –{' '}
-                {fmtDate(coverage.data.to)}.
-              </p>
-            </>
-          ))}
-      </div>
+                </div>
+              ))}
 
-      <ServiceDialog open={open} onOpenChange={setOpen} defaultType={(type as ServiceType) || 'DEWORMING'} />
-      <ServiceEditDialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} record={editing} />
-      <FarmVisitLauncher open={visitOpen} onOpenChange={setVisitOpen} />
-      {editVisit && (
-        <FarmVisitDialog
-          open
-          onOpenChange={(o) => !o && setEditVisit(null)}
-          farm={{ id: editVisit.farmId, name: editVisit.farmName ?? '' }}
-          visit={editVisit}
-        />
-      )}
-      {voidVisit && (
-        <VoidDialog
-          open
-          onOpenChange={(o) => !o && setVoidVisit(null)}
-          url={`/api/farm-visits/${voidVisit.id}/void`}
-          what={`farm visit ${voidVisit.code}`}
-        />
-      )}
-      {voiding && (
-        <VoidDialog
-          open
-          onOpenChange={(o) => !o && setVoiding(null)}
-          url={`/api/vaccinations/${voiding.id}/void`}
-          what={`${voiding.serviceLabel.toLowerCase()} record ${voiding.code}`}
-        />
+            {tab === 'log' &&
+              (records.error ? (
+                <ErrorBox error={records.error} />
+              ) : (
+                <Card>
+                  <DataTable
+                    rows={rows}
+                    mobileTitle="farmName"
+                    empty="Nothing logged for this selection. Select “Record Service” after each deworming or field service, or “Record Farm Visit” — it works without internet too."
+                    loading={records.isLoading || visits.isLoading}
+                    rowKey={(r) => r.key}
+                    searchText={(r) =>
+                      `${r.label} ${r.farmName ?? ''} ${r.barangay ?? ''} ${r.species ?? ''} ${r.product} ${r.by ?? ''}`
+                    }
+                    searchPlaceholder="Search farm, barangay or product..."
+                    toolbar={filterControls}
+                    columns={columns}
+                    minWidth={1100}
+                    defaultSort={{ key: 'date', dir: 'desc' }}
+                    sortable={false}
+                    footerNote={
+                      rows.length ? `${heads.toLocaleString()} heads served in the records shown` : undefined
+                    }
+                  />
+                </Card>
+              ))}
+
+            {tab === 'coverage' &&
+              (!coverage.data ? (
+                <Loading />
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {coverage.data.rows.map((c) => (
+                      <Card key={c.species}>
+                        <CardHeader title={c.species} />
+                        <div className="grid grid-cols-2 gap-3 p-4">
+                          <div className="rounded-lg bg-brand-light p-3">
+                            <div className="text-[12px] text-brand-dark">Exact — tagged animals</div>
+                            <div className="mt-1 text-[24px] font-semibold text-slate-900">
+                              {c.exactPct == null ? '—' : `${c.exactPct}%`}
+                            </div>
+                            <div className="text-[13px] text-slate-500">
+                              {c.exactVaccinated} of {c.tagged} tagged
+                            </div>
+                          </div>
+                          <div className="rounded-lg bg-amber-50 p-3">
+                            <div className="text-[12px] text-amber-700">Estimated — all heads</div>
+                            <div className="mt-1 text-[24px] font-semibold text-slate-900">
+                              ≈ {c.estimatedPct}%
+                            </div>
+                            <div className="text-[13px] text-slate-500">
+                              ≈ {c.estimatedHeads} of {c.population} head
+                            </div>
+                          </div>
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
+                  <p className="mt-3 text-[13px] text-slate-500">
+                    Vaccinations only. Estimated coverage is based on recorded vaccination events; individual
+                    animals are not identified. Period: {fmtDate(coverage.data.from)} –{' '}
+                    {fmtDate(coverage.data.to)}.
+                  </p>
+                </>
+              ))}
+          </div>
+
+          <ServiceDialog
+            open={open}
+            onOpenChange={setOpen}
+            defaultType={(type as ServiceType) || 'DEWORMING'}
+          />
+          <ServiceEditDialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} record={editing} />
+          <FarmVisitLauncher open={visitOpen} onOpenChange={setVisitOpen} />
+          {editVisit && (
+            <FarmVisitDialog
+              open
+              onOpenChange={(o) => !o && setEditVisit(null)}
+              farm={{ id: editVisit.farmId, name: editVisit.farmName ?? '' }}
+              visit={editVisit}
+            />
+          )}
+          {voidVisit && (
+            <VoidDialog
+              open
+              onOpenChange={(o) => !o && setVoidVisit(null)}
+              url={`/api/farm-visits/${voidVisit.id}/void`}
+              what={`farm visit ${voidVisit.code}`}
+            />
+          )}
+          {voiding && (
+            <VoidDialog
+              open
+              onOpenChange={(o) => !o && setVoiding(null)}
+              url={`/api/vaccinations/${voiding.id}/void`}
+              what={`${voiding.serviceLabel.toLowerCase()} record ${voiding.code}`}
+            />
+          )}
+        </>
       )}
     </div>
   );
@@ -728,6 +760,57 @@ function DateRange({
  * Connection status and the entries saved on this device while offline. They are sent on their own
  * when the internet returns (and every 30 seconds while online); "Sync Now" sends them at once.
  */
+/**
+ * The two ways to record a service, side by side with what each is for: scan chipped animals one by
+ * one, or record a whole herd or flock without chips.
+ */
+function RecordChoice({
+  scanning,
+  onScan,
+  onHerd,
+}: {
+  scanning: boolean;
+  onScan: () => void;
+  onHerd: () => void;
+}) {
+  return (
+    <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+      <Card
+        className={cn('flex flex-col gap-2 p-4', scanning && 'border-brand-strong ring-1 ring-brand-strong')}
+      >
+        <div className="flex items-center gap-2">
+          <ScanLine className="h-5 w-5 text-brand-strong" />
+          <h2 className="text-[16px] font-semibold text-slate-900">Chipped Animals: Scan & Serve</h2>
+        </div>
+        <p className="text-[14.5px] text-slate-600">
+          For pigs, cattle and carabao with an RFID chip or ear tag. Scan every animal, add every service
+          given on the visit (vaccine, deworming, vitamins…), then save once. Each animal gets its own record.
+        </p>
+        <div className="mt-auto pt-1">
+          <Button onClick={onScan} disabled={scanning}>
+            <ScanLine /> {scanning ? 'Scanning Now' : 'Start Scanning'}
+          </Button>
+        </div>
+      </Card>
+      <Card className="flex flex-col gap-2 p-4">
+        <div className="flex items-center gap-2">
+          <ClipboardList className="h-5 w-5 text-brand-strong" />
+          <h2 className="text-[16px] font-semibold text-slate-900">Animals Without a Chip: Record Service</h2>
+        </div>
+        <p className="text-[14.5px] text-slate-600">
+          For a whole herd or flock (chickens, goats, a pen of pigs…). Pick the farm and the herd, then how
+          many heads got the service. One record for the whole herd.
+        </p>
+        <div className="mt-auto pt-1">
+          <Button variant="outline" onClick={onHerd}>
+            <Plus /> Record Service
+          </Button>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
 export function OfflineSyncPanel({ match }: { match: string[] }) {
   const online = useOnline();
   const pending = useOutbox(match);

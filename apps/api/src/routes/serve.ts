@@ -107,9 +107,22 @@ serveRouter.get(
   ah(async (req, res) => res.json(await animalServiceStatus(idParam(req)))),
 );
 
+/** The fields each service row can have; the date, staff, remarks and photos are shared. */
+const SERVICE_FIELDS = [
+  'serviceType',
+  'vaccine',
+  'serviceOther',
+  'result',
+  'nextDate',
+  'doseNumber',
+  'batch',
+  'supplyId',
+] as const;
+
 /**
- * One service for every scanned animal (e.g. 12 cattle vaccinated in a row). Every animal is checked
- * first, so nothing is saved when one of them cannot get the service.
+ * One or more services for every scanned animal (e.g. 12 cattle given a vaccine, deworming and
+ * vitamins in one visit). Every animal and every service is checked first, so nothing is saved when
+ * one of them cannot be given. Each animal gets its own record for each service.
  */
 serveRouter.post(
   '/batch',
@@ -118,30 +131,66 @@ serveRouter.post(
     const ids = [...new Set(animalIds)];
     const animals = await prisma.animal.findMany({ where: { id: { in: ids } }, include: { group: true } });
     if (animals.length !== ids.length) throw badRequest('One of the scanned animals was not found.');
-    const serviceType = String(req.body.serviceType ?? '') as ServiceType;
-    const problems = animals.flatMap((a) =>
-      a.status !== 'ACTIVE'
-        ? [`${a.code} is ${a.status.toLowerCase()}`]
-        : LARGE_RUMINANT_SERVICES.includes(serviceType) && !isLargeRuminant(a.species)
-          ? [`${a.code} is a ${a.species.toLowerCase()} (this service is for cattle and carabao)`]
-          : [],
-    );
-    if (problems.length) throw badRequest(`Remove these from the list first: ${problems.join('; ')}.`);
-    // The same checks as the Record Service form, for each animal.
-    const inputs = animals.map((a) =>
-      parse(vaccinationCreateSchema, {
-        ...req.body,
-        farmId: a.group.farmId,
-        target: 'ANIMAL',
-        animalId: a.id,
-        groupId: undefined,
-        count: 1,
-      }),
-    );
+    // "services" is the list of services; an older client sends one service in the body itself.
+    const rows: Record<string, unknown>[] = Array.isArray(req.body.services)
+      ? req.body.services
+      : [Object.fromEntries(SERVICE_FIELDS.map((k) => [k, req.body[k]]))];
+    if (!rows.length) throw badRequest('Add at least one service.');
+    if (rows.length > 10) throw badRequest('At most 10 services at a time.');
+    const shared = {
+      date: req.body.date,
+      administeredBy: req.body.administeredBy,
+      remarks: req.body.remarks,
+      photoKeys: req.body.photoKeys,
+    };
+    const dead = animals.filter((a) => a.status !== 'ACTIVE');
+    if (dead.length)
+      throw badRequest(
+        `Remove these from the list first: ${dead.map((a) => `${a.code} is ${a.status.toLowerCase()}`).join('; ')}.`,
+      );
+    // The same checks as the Record Service form, for each service and each animal. A problem is
+    // shown on the service it belongs to (services.0.vaccine, services.1.nextDate…).
+    const inputs = rows.flatMap((row, i) => {
+      const where = rows.length > 1 ? `Service ${i + 1}: ` : '';
+      const serviceType = String(row.serviceType ?? '') as ServiceType;
+      const wrong = LARGE_RUMINANT_SERVICES.includes(serviceType)
+        ? animals.filter((a) => !isLargeRuminant(a.species))
+        : [];
+      if (wrong.length)
+        throw badRequest(
+          `${where}${SERVICE_TYPE_LABELS[serviceType]} is for cattle and carabao. Remove ${wrong
+            .map((a) => a.code)
+            .join(', ')} or this service.`,
+        );
+      return animals.map((a) => {
+        try {
+          return parse(vaccinationCreateSchema, {
+            ...shared,
+            ...row,
+            farmId: a.group.farmId,
+            target: 'ANIMAL',
+            animalId: a.id,
+            groupId: undefined,
+            count: 1,
+          });
+        } catch (e) {
+          const fe = (e as { details?: { fieldErrors?: Record<string, string[]> } }).details?.fieldErrors;
+          if (!fe || !Array.isArray(req.body.services)) throw e;
+          const sharedKeys = new Set(['date', 'administeredBy', 'remarks', 'photoKeys']);
+          throw badRequest('Validation failed', {
+            fieldErrors: Object.fromEntries(
+              Object.entries(fe).map(([k, v]) => [sharedKeys.has(k) ? k : `services.${i}.${k}`, v]),
+            ),
+          });
+        }
+      });
+    });
     const saved = [];
     for (const d of inputs) saved.push(await createServiceRecord(d, req.user?.name));
     res.status(201).json({
       saved: saved.length,
+      animals: animals.length,
+      services: rows.length,
       codes: saved.map((v) => v.code),
       // The last record shows whether the stock ran out along the way.
       supplyWarning:

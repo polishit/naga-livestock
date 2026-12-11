@@ -227,6 +227,11 @@ function ChipOffDialog({
     onDone: () => onOpenChange(false),
   });
   const e = form.formState.errors;
+  const picked = form.watch('reason');
+  // Removing the chip because the animal died or was slaughtered also records that on the animal.
+  const marks =
+    (picked === 'DIED' || picked === 'SLAUGHTERED') &&
+    (animal.status === 'ACTIVE' || animal.status === 'MISSING');
   return (
     <Dialog
       open={open}
@@ -261,6 +266,15 @@ function ChipOffDialog({
             ))}
           </Select>
         </Field>
+        {marks && (
+          <p
+            role="note"
+            className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[14px] text-amber-900"
+          >
+            {animal.code} will also be marked {picked === 'DIED' ? 'dead' : 'slaughtered'}: it leaves the
+            active list and its farm&apos;s head count goes down by 1.
+          </p>
+        )}
         <Field
           label="What Happens to the Chip? *"
           error={err(e, 'after')}

@@ -103,10 +103,14 @@ test('a wrong or unknown number is explained, not silently ignored', async ({ pa
   await expect(dialog(page).getByRole('button', { name: 'Register This Chip' })).toBeVisible();
 });
 
-test('Scan & Serve: scan two animals and record one deworming for both', async ({ page }) => {
+test('Scan & Serve on the Services page: two animals, two services, saved once', async ({ page }) => {
   await login(page);
+  // The old Scan & Serve address opens the Services page with scanning on.
   await page.goto('/serve');
-  await expect(page.getByRole('heading', { name: 'Scan & Serve' })).toBeVisible();
+  await expect(page).toHaveURL(/\/services\?scan=1/);
+  await expect(page.getByRole('heading', { name: 'Services', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Chipped Animals: Scan & Serve/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Animals Without a Chip: Record Service/ })).toBeVisible();
   const box = page.getByLabel('QR code, chip number, ear tag or ID');
   // An ear tag works the same as a chip (the reader types it and presses Enter).
   await box.fill('ET-2401');
@@ -119,8 +123,17 @@ test('Scan & Serve: scan two animals and record one deworming for both', async (
   await box.fill('ET-2402');
   await box.press('Enter');
   await expectToast(page, 'Already on the list.');
-  await page.getByRole('combobox', { name: 'Service' }).selectOption('DEWORMING');
-  await page.getByRole('button', { name: 'Save for 2 Animals' }).click();
-  await expectToast(page, 'Deworming recorded for 2 animals.');
+  // Service 1: deworming. Service 2: a vaccine. One save for both animals.
+  await page.getByRole('combobox', { name: 'Service' }).first().selectOption('DEWORMING');
+  await page.getByRole('button', { name: 'Add Another Service' }).click();
+  await page.getByRole('combobox', { name: 'Service' }).nth(1).selectOption('VACCINATION');
+  await page.getByRole('combobox', { name: /^Vaccine Used/i }).selectOption({ index: 1 });
+  await expect(page.getByText('2 animals × 2 services = 4 records')).toBeVisible();
+  await page.getByRole('button', { name: 'Save 4 Records' }).click();
+  await expectToast(page, '4 records saved: 2 animals × 2 services.');
   await expect(page.getByText('Scanned animals appear here.')).toBeVisible();
+  // Back to the records: both services are listed.
+  await page.getByRole('button', { name: 'Back to Service Records' }).click();
+  await expect(page).toHaveURL(/\/services$/);
+  await expect(page.getByRole('tab', { name: 'Service Records' })).toBeVisible();
 });

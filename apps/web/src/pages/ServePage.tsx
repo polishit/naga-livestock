@@ -1,14 +1,17 @@
 import {
   AlertTriangle,
+  ArrowLeft,
   Camera,
   ListChecks,
-  Package,
+  Plus,
   ScanLine,
   Stethoscope,
+  Trash2,
   UserRound,
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useFieldArray } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { z } from 'zod';
 import { toast } from 'sonner';
@@ -31,7 +34,6 @@ import { FormSection } from '@/components/FormLayout';
 import { GeoBadge, GeoPhotoField, checkGeoPhoto, useGeoRule } from '@/components/GeoPhotoPicker';
 import { ScanAnswer, ScanBox, type ScanResult } from '@/components/ScanTag';
 import { err, useZodForm } from '@/components/forms';
-import { PageHeader } from '@/components/page';
 import { Badge, Button, Card, CardHeader, Field, Input, Select } from '@/components/ui';
 import { PRODUCT_LABEL, ServiceTypePicker, productsFor } from '@/dialogs/services';
 
@@ -67,11 +69,31 @@ interface ServeStatus {
 // The server checks every field (the same rules as the Record Service form).
 const looseSchema = z.object({}).passthrough();
 
+interface ServiceRow {
+  serviceType: string;
+  vaccine: string;
+  serviceOther: string;
+  result: string;
+  nextDate: string;
+  doseNumber: string;
+  batch: string;
+}
+const blankService = (serviceType = 'VACCINATION'): ServiceRow => ({
+  serviceType,
+  vaccine: '',
+  serviceOther: '',
+  result: '',
+  nextDate: '',
+  doseNumber: '1',
+  batch: '',
+});
+
 /**
- * Scan & Serve (Service Availment): scan each animal getting the service, see what it is due for,
- * then record the service once for all of them. Every animal gets its own record.
+ * Scan & Serve, for chipped or tagged animals (on the Services page): scan each animal, add every
+ * service given on the visit (a vaccine, deworming, vitamins…), then save once. Each animal gets
+ * its own record for each service.
  */
-export function ServePage() {
+export function ScanServe({ onBack }: { onBack?: () => void }) {
   const { user, canEdit } = useAuth();
   const [list, setList] = useState<ServeStatus[]>([]);
   const [answer, setAnswer] = useState<ScanResult | null>(null);
@@ -81,20 +103,16 @@ export function ServePage() {
   const geo = useGeoRule();
   const [photos, setPhotos] = useState<File[]>([]);
   const form = useZodForm(looseSchema, {
-    serviceType: 'VACCINATION',
-    vaccine: '',
-    serviceOther: '',
-    result: '',
+    services: [blankService()],
     date: isoDate(),
-    nextDate: '',
-    doseNumber: '1',
-    batch: '',
     administeredBy: user?.name ?? '',
     remarks: '',
   });
-  const type = (form.watch('serviceType') ?? 'VACCINATION') as ServiceType;
-  const isVax = type === 'VACCINATION';
+  const services = useFieldArray({ control: form.control, name: 'services' as never });
+  const rows = (form.watch('services') ?? []) as ServiceRow[];
+  const types = rows.map((r) => (r.serviceType || 'VACCINATION') as ServiceType);
   const e = form.formState.errors;
+  const rowErr = (i: number, k: keyof ServiceRow) => err(e, `services.${i}.${k}`);
 
   const add = async (id: number) => {
     if (list.some((x) => x.animal.id === id)) {
@@ -124,21 +142,29 @@ export function ServePage() {
     files: () => photos,
     photoField: 'photoKeys',
     offline: false,
-    label: () => `${SERVICE_TYPE_LABELS[type]} for ${list.length} animal(s)`,
+    label: () => `${types.length} service(s) for ${list.length} animal(s)`,
     onDone: (r) => {
-      const res = r as { saved: number; supplyWarning?: string | null };
-      const n = res.saved;
-      toast.success(`${SERVICE_TYPE_LABELS[type]} recorded for ${n} animal${n === 1 ? '' : 's'}.`);
+      const res = r as { saved: number; animals?: number; services?: number; supplyWarning?: string | null };
+      const a = res.animals ?? list.length;
+      const sv = res.services ?? types.length;
+      toast.success(
+        `${res.saved} record${res.saved === 1 ? '' : 's'} saved: ${a} animal${a === 1 ? '' : 's'} × ${sv} service${sv === 1 ? '' : 's'}.`,
+      );
       if (res.supplyWarning) toast.warning(res.supplyWarning, { duration: 10000 });
       setList([]);
       setPhotos([]);
       form.setValue('remarks', '');
+      form.setValue('services', [blankService()] as never);
     },
   });
 
-  const wrongSpecies = LARGE_RUMINANT_SERVICES.includes(type)
-    ? list.filter((x) => !x.animal.largeRuminant)
-    : [];
+  // Services for cattle and carabao only, with the scanned animals that cannot get them.
+  const wrongFor = (t: ServiceType) =>
+    LARGE_RUMINANT_SERVICES.includes(t) ? list.filter((x) => !x.animal.largeRuminant) : [];
+  const wrongSpecies = types.flatMap((t, i) => {
+    const w = wrongFor(t);
+    return w.length ? [{ i, t, codes: w.map((x) => x.animal.code) }] : [];
+  });
   const matches = useMemo(() => {
     const q = find.trim().toLowerCase();
     if (q.length < 2) return [];
@@ -150,15 +176,32 @@ export function ServePage() {
       .slice(0, 6)
       .map((a) => ({ ...a, farmName: farms.get(a.farmId) ?? '' }));
   }, [find, lookups]);
-  // Animals due for the chosen service (helps pick the vaccine and the next date).
-  const dueForType = list.flatMap((x) => x.due.filter((d) => d.serviceType === type));
+  // Animals due for a service (helps pick the vaccine and the next date).
+  const dueFor = (t: ServiceType) => list.flatMap((x) => x.due.filter((d) => d.serviceType === t));
 
   return (
     <div>
-      <PageHeader
-        title="Scan & Serve"
-        subtitle="Scan each animal getting the service, check what it is due for, then record the service once for all of them."
-      />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <ol
+          className="flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-slate-700"
+          aria-label="How Scan & Serve works"
+        >
+          <li>
+            <b>1.</b> Scan every animal
+          </li>
+          <li>
+            <b>2.</b> Add every service given
+          </li>
+          <li>
+            <b>3.</b> Save once
+          </li>
+        </ol>
+        {onBack && (
+          <Button variant="outline" size="sm" onClick={onBack}>
+            <ArrowLeft /> Back to Service Records
+          </Button>
+        )}
+      </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-start">
         <Card>
           <CardHeader title={`1. Scan the Animals${list.length ? ` (${list.length})` : ''}`} />
@@ -256,7 +299,7 @@ export function ServePage() {
         </Card>
 
         <Card className={cn(!list.length && 'opacity-60')}>
-          <CardHeader title="2. Record the Service" />
+          <CardHeader title={`2. Add the Services${types.length > 1 ? ` (${types.length})` : ''}`} />
           <form
             noValidate
             className="space-y-4 p-4"
@@ -266,83 +309,140 @@ export function ServePage() {
                 return;
               }
               if (wrongSpecies.length) {
+                const w = wrongSpecies[0];
                 toast.error(
-                  `${SERVICE_TYPE_LABELS[type]} is for cattle and carabao. Remove ${wrongSpecies.map((x) => x.animal.code).join(', ')}.`,
+                  `Service ${w.i + 1}: ${SERVICE_TYPE_LABELS[w.t]} is for cattle and carabao. Remove ${w.codes.join(', ')} or this service.`,
                 );
                 return;
               }
-              if (!checkGeoPhoto(form, geo.required, photos.length, 'this service')) return;
+              if (!checkGeoPhoto(form, geo.required, photos.length, 'these services')) return;
+              const list2 = ((v as { services: ServiceRow[] }).services ?? []).map((r) => ({
+                ...r,
+                ...(r.serviceType === 'VACCINATION' ? {} : { doseNumber: 1, batch: null }),
+              }));
               save.mutate({
-                ...v,
+                date: v.date,
+                administeredBy: v.administeredBy,
+                remarks: v.remarks,
+                services: list2,
                 animalIds: list.map((x) => x.animal.id),
                 photoKeys: [],
-                ...(isVax ? {} : { doseNumber: 1, batch: null }),
               });
             })}
           >
             <fieldset disabled={!canEdit || !list.length} className="space-y-4">
-              <FormSection icon={Stethoscope} title="Service">
-                <Field label="Service *">
-                  <ServiceTypePicker
-                    value={type}
-                    onChange={(t) => form.setValue('serviceType', t as any, { shouldDirty: true })}
-                  />
-                </Field>
-                <Field label="Date Given *" error={err(e, 'date')}>
+              {services.fields.map((f, i) => {
+                const t = types[i] ?? 'VACCINATION';
+                const isVax = t === 'VACCINATION';
+                const due = dueFor(t);
+                const wrong = wrongFor(t);
+                const name = (k: keyof ServiceRow) => `services.${i}.${k}` as const;
+                return (
+                  <FormSection
+                    key={f.id}
+                    icon={Stethoscope}
+                    title={`Service ${i + 1}${types.length > 1 ? ` · ${SERVICE_TYPE_LABELS[t]}` : ''}`}
+                    aside={
+                      services.fields.length > 1 ? (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          className="text-red-700"
+                          onClick={() => services.remove(i)}
+                          aria-label={`Remove service ${i + 1}`}
+                        >
+                          <Trash2 /> Remove
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    <Field label="Service *">
+                      <ServiceTypePicker
+                        value={t}
+                        onChange={(nt) =>
+                          form.setValue(name('serviceType'), nt as never, { shouldDirty: true })
+                        }
+                      />
+                    </Field>
+                    <Field label={PRODUCT_LABEL[t]} error={rowErr(i, 'vaccine')}>
+                      <FormChoice
+                        form={form}
+                        name={name('vaccine')}
+                        options={productsFor(t)}
+                        invalid={!!rowErr(i, 'vaccine')}
+                      />
+                    </Field>
+                    {t === 'OTHER' && (
+                      <Field label="Service Given *" error={rowErr(i, 'serviceOther')}>
+                        <Input {...form.register(name('serviceOther'))} />
+                      </Field>
+                    )}
+                    {t === 'PREGNANCY_DIAGNOSIS' && (
+                      <Field label="Result *" error={rowErr(i, 'result')}>
+                        <Select {...form.register(name('result'))}>
+                          <option value="">Select...</option>
+                          {PD_RESULTS.map((r) => (
+                            <option key={r} value={r}>
+                              {PD_RESULT_LABELS[r]}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+                    )}
+                    <Field
+                      label={isVax ? 'Next Dose' : `Next ${SERVICE_TYPE_LABELS[t]}`}
+                      error={rowErr(i, 'nextDate')}
+                      hint={
+                        due.length
+                          ? `${due.length} of the scanned animals ${due.length === 1 ? 'is' : 'are'} due for this. Optional — adds a reminder.`
+                          : 'Optional — adds a reminder'
+                      }
+                    >
+                      <Input
+                        type="date"
+                        min={form.watch('date') || isoDate()}
+                        {...form.register(name('nextDate'))}
+                      />
+                    </Field>
+                    {isVax && (
+                      <>
+                        <Field label="Dose Number" error={rowErr(i, 'doseNumber')}>
+                          <Input type="number" min={1} {...form.register(name('doseNumber'))} />
+                        </Field>
+                        <Field label="Batch / Lot No." error={rowErr(i, 'batch')}>
+                          <Input {...form.register(name('batch'))} />
+                        </Field>
+                      </>
+                    )}
+                    {wrong.length > 0 && (
+                      <p className="col-span-full flex items-start gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-[13.5px] text-amber-900">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                        {SERVICE_TYPE_LABELS[t]} is for cattle and carabao. Remove{' '}
+                        {wrong.map((x) => x.animal.code).join(', ')} from the list, or remove this service.
+                      </p>
+                    )}
+                  </FormSection>
+                );
+              })}
+              {services.fields.length < 10 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full border-dashed"
+                  onClick={() => services.append(blankService('DEWORMING') as never)}
+                >
+                  <Plus /> Add Another Service
+                </Button>
+              )}
+              <FormSection icon={UserRound} title="Date, Done By and Remarks">
+                <Field
+                  label="Date Given *"
+                  error={err(e, 'date')}
+                  hint="The same for every service on this visit."
+                >
                   <Input type="date" min={MIN_DATE} max={isoDate()} {...form.register('date')} />
                 </Field>
-                {type === 'OTHER' && (
-                  <Field label="Service Given *" error={err(e, 'serviceOther')}>
-                    <Input {...form.register('serviceOther')} />
-                  </Field>
-                )}
-                {type === 'PREGNANCY_DIAGNOSIS' && (
-                  <Field label="Result *" error={err(e, 'result')}>
-                    <Select {...form.register('result')}>
-                      <option value="">Select...</option>
-                      {PD_RESULTS.map((r) => (
-                        <option key={r} value={r}>
-                          {PD_RESULT_LABELS[r]}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
-                )}
-              </FormSection>
-              {wrongSpecies.length > 0 && (
-                <p className="flex items-start gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-[13.5px] text-amber-900">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                  {SERVICE_TYPE_LABELS[type]} is for cattle and carabao. Remove{' '}
-                  {wrongSpecies.map((x) => x.animal.code).join(', ')} from the list.
-                </p>
-              )}
-              <FormSection icon={Package} title="Product and Next Schedule">
-                <Field label={PRODUCT_LABEL[type]} error={err(e, 'vaccine')}>
-                  <FormChoice form={form} name="vaccine" options={productsFor(type)} invalid={!!e.vaccine} />
-                </Field>
-                <Field
-                  label={isVax ? 'Next Dose' : `Next ${SERVICE_TYPE_LABELS[type]}`}
-                  error={err(e, 'nextDate')}
-                  hint={
-                    dueForType.length
-                      ? `${dueForType.length} of the scanned animals ${dueForType.length === 1 ? 'is' : 'are'} due for this. Optional — adds a reminder.`
-                      : 'Optional — adds a reminder'
-                  }
-                >
-                  <Input type="date" min={form.watch('date') || isoDate()} {...form.register('nextDate')} />
-                </Field>
-                {isVax && (
-                  <>
-                    <Field label="Dose Number" error={err(e, 'doseNumber')}>
-                      <Input type="number" min={1} {...form.register('doseNumber')} />
-                    </Field>
-                    <Field label="Batch / Lot No." error={err(e, 'batch')}>
-                      <Input {...form.register('batch')} />
-                    </Field>
-                  </>
-                )}
-              </FormSection>
-              <FormSection icon={UserRound} title="Done By and Remarks">
                 <Field label="Done By" error={err(e, 'administeredBy')}>
                   <FormChoice form={form} name="administeredBy" options={staff} placeholder="Select staff…" />
                 </Field>
@@ -366,17 +466,19 @@ export function ServePage() {
                   required={geo.required}
                   warnMeters={geo.warnMeters}
                   error={err(e, 'photoKeys')}
-                  title={`${SERVICE_TYPE_LABELS[type]} · Scan & Serve`}
+                  title={`${types.map((t) => SERVICE_TYPE_LABELS[t]).join(', ')} · Scan & Serve`}
                   farm={null}
                 />
               </FormSection>
             </fieldset>
             <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
               <p className="flex items-center gap-1.5 text-[13.5px] text-slate-600">
-                <ListChecks className="h-4 w-4" /> One record is saved for each animal.
+                <ListChecks className="h-4 w-4" /> {list.length || 0} animal{list.length === 1 ? '' : 's'} ×{' '}
+                {types.length} service{types.length === 1 ? '' : 's'} = {list.length * types.length} record
+                {list.length * types.length === 1 ? '' : 's'}
               </p>
               <Button type="submit" loading={save.isPending} disabled={!canEdit || !list.length}>
-                Save for {list.length || 0} Animal{list.length === 1 ? '' : 's'}
+                Save {list.length * types.length || ''} Record{list.length * types.length === 1 ? '' : 's'}
               </Button>
             </div>
           </form>

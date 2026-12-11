@@ -15,7 +15,6 @@ const FarmsPage = lazy(() => import('@/pages/FarmsPages').then((m) => ({ default
 const FarmDetailPage = lazy(() => import('@/pages/FarmsPages').then((m) => ({ default: m.FarmDetailPage })));
 const PopulationPage = lazy(() => import('@/pages/PopulationPage'));
 const AnimalsPage = lazy(() => import('@/pages/AnimalsPages').then((m) => ({ default: m.AnimalsPage })));
-const ServePage = lazy(() => import('@/pages/ServePage').then((m) => ({ default: m.ServePage })));
 const InventoryPage = lazy(() => import('@/pages/SuppliesPages').then((m) => ({ default: m.InventoryPage })));
 const ForecastPage = lazy(() => import('@/pages/SuppliesPages').then((m) => ({ default: m.ForecastPage })));
 const ManpowerPage = lazy(() => import('@/pages/SuppliesPages').then((m) => ({ default: m.ManpowerPage })));
@@ -183,7 +182,8 @@ export default function App() {
           <Route path="checks" element={<ChecksPage />} />
           <Route path="checks/audits/:id" element={<AuditPage />} />
           <Route path="scan" element={<ScanPage />} />
-          <Route path="serve" element={<ServePage />} />
+          {/* Scan & Serve is part of the Services page now. */}
+          <Route path="serve" element={<Navigate to="/services?scan=1" replace />} />
           <Route path="supplies" element={<InventoryPage />} />
           <Route path="supplies/forecast" element={<ForecastPage />} />
           <Route path="manpower" element={<ManpowerPage />} />

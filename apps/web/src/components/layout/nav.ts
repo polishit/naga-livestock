@@ -123,12 +123,6 @@ export const NAV: NavSection[] = [
         hidden: true,
       },
       {
-        to: '/serve',
-        label: 'Scan & Serve',
-        icon: ScanLine,
-        hint: 'Scan the animals getting a service and record it once for all',
-      },
-      {
         to: '/vaccination-schedule',
         label: 'Service Schedule',
         icon: CalendarDays,
@@ -136,9 +130,9 @@ export const NAV: NavSection[] = [
       },
       {
         to: '/services',
-        label: 'Service Records',
+        label: 'Services',
         icon: ClipboardCheck,
-        hint: 'Vaccinations, deworming, check-ups and farm visits done',
+        hint: 'Record services (scan chipped animals, or a whole herd) and see every service done',
       },
     ],
   },

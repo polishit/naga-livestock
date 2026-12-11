@@ -39,8 +39,8 @@ test('inventory: add, receive, used by a service, forecast and manpower', async 
   await expect(page.getByRole('heading', { name: '1. Scan the Animals (2)' })).toBeVisible();
   await page.getByRole('combobox', { name: 'Service' }).selectOption('DEWORMING');
   await page.getByRole('combobox', { name: /^Dewormer Used/i }).selectOption('Ivermectin');
-  await page.getByRole('button', { name: 'Save for 2 Animals' }).click();
-  await expectToast(page, 'Deworming recorded for 2 animals.');
+  await page.getByRole('button', { name: 'Save 2 Records' }).click();
+  await expectToast(page, '2 records saved: 2 animals × 1 service.');
 
   await page.goto('/supplies');
   await page.getByRole('cell', { name: /Ivermectin 1% \(e2e\)/ }).click();

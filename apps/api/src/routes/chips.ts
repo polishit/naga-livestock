@@ -23,6 +23,7 @@ import { logActivity } from '../lib/activity';
 import { assertNotFuture, dateOnly, ymd } from '../lib/dates';
 import { ah, badRequest, idParam, notFound, parse, qstr } from '../lib/http';
 import { getSettings } from '../services/settings';
+import { adjustGroupCount } from './population';
 
 export const chipsRouter = Router();
 
@@ -518,7 +519,35 @@ animalChipRouter.post(
     const id = idParam(req);
     const d = parse(chipRemoveSchema, req.body);
     assertNotFuture({ date: d.date });
-    const chip = await prisma.$transaction((tx) => removeChip(tx, id, d, req.user?.name));
+    const chip = await prisma.$transaction(async (tx) => {
+      const removed = await removeChip(tx, id, d, req.user?.name);
+      // "Animal died" or "Animal slaughtered" also records it on the animal: it leaves the
+      // registry and its herd count goes down by one, the same as editing its status.
+      const leaving = d.reason === 'DIED' ? 'DECEASED' : d.reason === 'SLAUGHTERED' ? 'SLAUGHTERED' : null;
+      if (leaving) {
+        const a = await tx.animal.findUnique({ where: { id } });
+        if (a && (a.status === 'ACTIVE' || a.status === 'MISSING')) {
+          await tx.animal.update({ where: { id }, data: { status: leaving } });
+          if (a.status === 'ACTIVE')
+            await adjustGroupCount(
+              tx,
+              a.groupId,
+              -1,
+              `${a.code} marked ${leaving.toLowerCase()} (chip removed)`,
+              req.user?.name,
+            );
+          await logActivity(
+            'animal',
+            id,
+            'status changed',
+            `${a.code} marked ${leaving.toLowerCase()} when its chip was removed`,
+            req.user?.name,
+            tx,
+          );
+        }
+      }
+      return removed;
+    });
     res.json({ id: chip.id, number: chip.number });
   }),
 );

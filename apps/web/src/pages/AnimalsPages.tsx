@@ -68,7 +68,7 @@ export function AnimalsPage() {
         <ErrorBox error={error} />
       ) : (
         <Card>
-          <div className="flex flex-wrap items-end gap-3 border-b-2 border-slate-700/80 px-3 py-3">
+          <div className="flex flex-wrap items-end gap-3 px-3 pt-3">
             <FilterSelect
               label="Status"
               value={status}

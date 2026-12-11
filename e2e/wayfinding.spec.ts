@@ -19,11 +19,13 @@ test('dashboard shows the guide and a To Do line; a task opens the right form', 
   await expect(page.locator('.card').filter({ hasText: 'My tasks' })).toHaveCount(0);
   await page.getByRole('link', { name: /Open To Do/ }).click();
   await expect(page).toHaveURL(/\/todo$/);
-  const tasks = page.locator('.card').filter({ hasText: /to do/ });
-  await expect(tasks.getByRole('button', { name: /^Field visits/i })).toBeVisible();
+  // The filter bar is like Herd Counts: search, a type list, Filters and Print.
+  await expect(page.getByLabel('Search the To Do list')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Print/ })).toBeVisible();
   await shot(page, 'todo-list');
   // Only field visits, then do the first one: the case opens with the visit form.
-  await tasks.getByRole('button', { name: /^Field visits/i }).click();
+  await page.getByRole('combobox', { name: 'Type' }).selectOption('Field visits');
+  const tasks = page.locator('.card').filter({ hasText: /to do/ });
   await tasks
     .getByRole('button', { name: /Record visit/i })
     .first()
