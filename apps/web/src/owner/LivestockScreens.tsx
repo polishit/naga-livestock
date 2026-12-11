@@ -1,15 +1,14 @@
-import { Camera, CheckCircle2, Loader2, QrCode, ScanLine, Search, Tag } from 'lucide-react';
+import { Camera, CheckCircle2, Loader2, QrCode, ScanLine, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { SPECIES, animalClaimSchema, breedsFor, fmtDate, scanCode } from '@livestock/shared';
+import { fmtDate, scanCode } from '@livestock/shared';
 import { ApiError, api } from '@/lib/api';
 import { useApi } from '@/lib/hooks';
 import { cn, fileUrl } from '@/lib/utils';
-import { PhotoPicker, err, useZodForm } from '@/components/forms';
-import { Badge, Button, Field, Input, Select, Textarea } from '@/components/ui';
+import { Badge, Button, Input } from '@/components/ui';
 import { CameraScanner, QrCard, QrImage } from '@/components/Qr';
 import { Loading } from '@/components/page';
-import { Panel, Screen, SectionTitle, big, uploadAll, useSubmit } from './kit';
+import { Panel, Screen, SectionTitle, big, useSubmit } from './kit';
 import { useHome } from './OwnerApp';
 
 interface MyAnimal {
@@ -28,38 +27,24 @@ interface MyAnimal {
   farmId: number;
   farmName: string;
 }
-interface MyClaim {
-  id: number;
-  code: string;
-  tagCode: string;
-  species: string;
-  sex: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
-  statusLabel: string;
-  reason: string | null;
-  farmName: string;
-  animalId: number | null;
-  createdAt: string;
-}
 interface ScanAnswer {
-  found: 'mine' | 'blank' | 'claimed' | 'other' | 'none' | 'me';
+  found: 'mine' | 'other' | 'none' | 'me';
   animalId?: number;
   code?: string;
   message?: string;
 }
 
-/** My Livestock: every tagged animal with its QR, scanning a tag, and registering an animal. */
+/** My Livestock: every chipped or tagged animal with its record QR, and scanning to open one. */
 export function LivestockRoutes() {
   return (
     <Routes>
       <Route index element={<MyLivestockScreen />} />
-      <Route path="register" element={<ClaimForm />} />
       <Route path=":id" element={<MyAnimalScreen />} />
     </Routes>
   );
 }
 
-/** The owner's scan box: camera for QR tags, or type the number on the tag. */
+/** The owner's scan box: camera for a record QR, or type the chip or tag number. */
 function OwnerScanBox({ onAnswer }: { onAnswer: (a: ScanAnswer, code: string) => void }) {
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
@@ -121,8 +106,6 @@ function useScanAnswer() {
   const handle = (a: ScanAnswer) => {
     setMessage(null);
     if (a.found === 'mine' && a.animalId) navigate(`/app/livestock/${a.animalId}`);
-    else if (a.found === 'blank' && a.code)
-      navigate(`/app/livestock/register?tag=${encodeURIComponent(a.code)}`);
     else if (a.found === 'me') navigate('/app/more/profile');
     else setMessage(a.message ?? 'This tag is not one of your animals.');
   };
@@ -130,22 +113,19 @@ function useScanAnswer() {
 }
 
 function MyLivestockScreen() {
-  const { data, isLoading } = useApi<{ animals: MyAnimal[]; claims: MyClaim[] }>('/api/my/livestock');
+  const { data, isLoading } = useApi<{ animals: MyAnimal[] }>('/api/my/livestock');
   const home = useHome();
   const verified = home.data?.owner.status === 'ACTIVE';
   const { message, handle } = useScanAnswer();
-  const { busy, run } = useSubmit();
-  const pending = data?.claims.filter((c) => c.status === 'PENDING') ?? [];
-  const recent = data?.claims.filter((c) => c.status !== 'PENDING').slice(0, 5) ?? [];
   return (
-    <Screen title="My Livestock" sub="Animals with a tag from the City Veterinary Office">
+    <Screen title="My Livestock" sub="Animals chipped or tagged by the City Veterinary Office">
       <Panel tone="blue">
         <h2 className="mb-1 flex items-center gap-2 text-[17px] font-semibold">
           <ScanLine className="h-5 w-5" /> Scan a Tag
         </h2>
         <p className="mb-3 text-[14px] text-slate-600">
-          Scan your animal&apos;s tag to see its record. Scan a new blank tag from the office to register an
-          animal.
+          Scan your animal&apos;s chip or the QR on its record card to see its record. New animals are added
+          by the office when it chips them; for other animals, update your head count.
         </p>
         {verified ? (
           <OwnerScanBox onAnswer={(a) => handle(a)} />
@@ -159,46 +139,13 @@ function MyLivestockScreen() {
         )}
       </Panel>
 
-      {pending.length > 0 && (
-        <div>
-          <SectionTitle>Waiting for the Office</SectionTitle>
-          <div className="space-y-2">
-            {pending.map((c) => (
-              <Panel key={c.id} tone="amber">
-                <div className="flex items-center justify-between gap-2">
-                  <b className="text-[16px]">
-                    {c.species} ({c.sex}) · <span className="font-mono">{c.tagCode}</span>
-                  </b>
-                  <Badge tone="amber">{c.statusLabel}</Badge>
-                </div>
-                <p className="text-[14px] text-slate-600">
-                  {c.code} · {c.farmName} · sent {fmtDate(c.createdAt)}
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="mt-2"
-                  disabled={busy}
-                  onClick={() => {
-                    if (confirm('Cancel this registration?'))
-                      void run(null, () => api.post(`/api/my/claims/${c.id}/cancel`), 'Cancelled.');
-                  }}
-                >
-                  Cancel
-                </Button>
-              </Panel>
-            ))}
-          </div>
-        </div>
-      )}
-
       <div>
         <SectionTitle>My Tagged Animals</SectionTitle>
         {isLoading ? (
           <Loading />
         ) : !data?.animals.length ? (
           <p className="text-[15px] text-slate-500">
-            No tagged animals yet. The office tags cattle, carabao and breeders, or scan a blank tag above.
+            No chipped animals yet. The office chips pigs, cattle and carabao at chipping drives.
           </p>
         ) : (
           <div className="space-y-2">
@@ -232,27 +179,6 @@ function MyLivestockScreen() {
           </div>
         )}
       </div>
-
-      {recent.length > 0 && (
-        <div>
-          <SectionTitle>Past Registrations</SectionTitle>
-          <div className="space-y-2">
-            {recent.map((c) => (
-              <Panel key={c.id} tone={c.status === 'REJECTED' ? 'red' : undefined}>
-                <div className="flex items-center justify-between gap-2">
-                  <b className="text-[15px]">
-                    {c.species} · <span className="font-mono">{c.tagCode}</span>
-                  </b>
-                  <Badge tone={c.status === 'APPROVED' ? 'green' : c.status === 'REJECTED' ? 'red' : 'slate'}>
-                    {c.statusLabel}
-                  </Badge>
-                </div>
-                {c.reason && <p className="text-[14px] text-slate-700">{c.reason}</p>}
-              </Panel>
-            ))}
-          </div>
-        </div>
-      )}
     </Screen>
   );
 }
@@ -366,162 +292,6 @@ function MyAnimalScreen() {
   );
 }
 
-/** Register an animal with a blank tag from the office: the office checks it before it is recorded. */
-function ClaimForm() {
-  const [params] = useSearchParams();
-  const navigate = useNavigate();
-  const home = useHome();
-  const farms = (home.data?.farms ?? []).filter((f) => f.status === 'VERIFIED');
-  const [photos, setPhotos] = useState<File[]>([]);
-  const [camera, setCamera] = useState(false);
-  const { busy, run } = useSubmit();
-  const form = useZodForm(animalClaimSchema, {
-    tagCode: params.get('tag') ?? '',
-    farmId: '',
-    species: '',
-    sex: '',
-    breed: '',
-    estimatedAge: '',
-    markings: '',
-  } as any);
-  const e = form.formState.errors;
-  const species = form.watch('species') as string;
-  const farmId = form.watch('farmId') as unknown as string;
-  useEffect(() => {
-    if (farms.length === 1 && !farmId) form.setValue('farmId', String(farms[0].id) as any);
-  }, [farms, farmId, form]);
-  const farm = farms.find((f) => String(f.id) === String(farmId));
-  const kinds = farm?.livestock.length
-    ? [...new Set([...farm.livestock.map((l) => l.species)])]
-    : [...SPECIES];
-  const breeds = breedsFor(species || null);
-  return (
-    <Screen
-      title="Register an Animal"
-      back="/app/livestock"
-      sub="With a blank tag from the City Veterinary Office"
-    >
-      <Panel>
-        <form
-          noValidate
-          className="space-y-3"
-          onSubmit={form.handleSubmit(async (v) => {
-            const ok = await run(
-              form,
-              async () => {
-                const photoKeys = photos.length ? await uploadAll(photos, 'animals') : [];
-                await api.post('/api/my/claims', { ...v, photoKeys });
-              },
-              'Sent. The office will check it and tell you.',
-            );
-            if (ok) navigate('/app/livestock');
-          })}
-        >
-          <Field
-            label="Tag Number *"
-            htmlFor="claim-tag"
-            error={err(e, 'tagCode')}
-            hint="Scan the tag or type the number under the QR code."
-          >
-            <div className="flex gap-2">
-              <Input
-                id="claim-tag"
-                className={cn(big, 'flex-1 font-mono uppercase')}
-                {...form.register('tagCode', {
-                  setValueAs: (x: string) => scanCode(x),
-                })}
-                placeholder="QT-000001"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                className={big}
-                onClick={() => setCamera(true)}
-                aria-label="Scan the tag"
-              >
-                <Camera />
-              </Button>
-            </div>
-          </Field>
-          <Field label="Farm *" error={err(e, 'farmId')}>
-            <Select className={big} {...form.register('farmId')}>
-              <option value="">Select…</option>
-              {farms.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Animal *" error={err(e, 'species')}>
-              <Select className={big} {...form.register('species')}>
-                <option value="">Select…</option>
-                {kinds.map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Sex *" error={err(e, 'sex')}>
-              <Select className={big} {...form.register('sex')}>
-                <option value="">Select…</option>
-                <option>Female</option>
-                <option>Male</option>
-              </Select>
-            </Field>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Breed" error={err(e, 'breed')}>
-              <Select className={big} {...form.register('breed')} disabled={!species}>
-                <option value="">Not sure</option>
-                {breeds.map((b) => (
-                  <option key={b}>{b}</option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Age" error={err(e, 'estimatedAge')}>
-              <Select className={big} {...form.register('estimatedAge')}>
-                <option value="">Not sure</option>
-                {[
-                  'Below 6 months',
-                  '6–12 months',
-                  '1 year',
-                  '2 years',
-                  '3 years',
-                  '4 years',
-                  '5 years or older',
-                ].map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-          <Field label="Color and Markings" error={err(e, 'markings')}>
-            <Textarea
-              rows={2}
-              {...form.register('markings')}
-              placeholder="e.g. black with a white forehead"
-            />
-          </Field>
-          <Field label="Photo of the Animal With Its Tag" hint="Helps the office check it quickly.">
-            <PhotoPicker files={photos} onFilesChange={setPhotos} max={3} />
-          </Field>
-          <Button type="submit" loading={busy} className={cn(big, 'w-full')}>
-            <Tag /> Send to the Office
-          </Button>
-        </form>
-      </Panel>
-      <CameraScanner
-        open={camera}
-        onOpenChange={setCamera}
-        title="Scan the Tag"
-        onCode={(t) => form.setValue('tagCode', scanCode(t), { shouldValidate: true, shouldDirty: true })}
-      />
-    </Screen>
-  );
-}
-
-/** /app/scan?q=… — a QR link opened with the phone camera lands here. */
 export function OwnerScanScreen() {
   const [params] = useSearchParams();
   const q = params.get('q') ?? '';

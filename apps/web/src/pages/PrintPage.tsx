@@ -6,7 +6,7 @@ import { Button } from '@/components/ui';
 import { QrImage } from '@/components/Qr';
 
 interface Label {
-  kind: 'tag' | 'animal' | 'owner' | 'supply';
+  kind: 'animal' | 'owner' | 'supply';
   code: string;
   title: string;
   lines: string[];
@@ -19,11 +19,11 @@ interface Label {
 export function PrintPage() {
   const [params] = useSearchParams();
   const q = new URLSearchParams();
-  for (const k of ['tagIds', 'batch', 'animalIds', 'farmId', 'ownerId', 'supplyIds']) {
+  for (const k of ['animalIds', 'farmId', 'ownerId', 'supplyIds']) {
     const v = params.get(k);
     if (v) q.set(k, v);
   }
-  const { data, isLoading, error } = useApi<Label[]>(`/api/tags/labels?${q.toString()}`);
+  const { data, isLoading, error } = useApi<Label[]>(`/api/labels?${q.toString()}`);
   const card = data?.length === 1 && data[0].kind === 'owner';
   return (
     <div className="min-h-screen bg-slate-100 print:bg-white">

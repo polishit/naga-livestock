@@ -31,7 +31,6 @@ import { serializeCase, serializeTransfer, serializeVaccination } from './serial
 import { attachChip, chipHistoryOf, removeChip } from './chips';
 import { settleMissing } from './missing';
 import { getSettings } from '../services/settings';
-import { bindQrTag, checkQrTag, releaseQrTag } from './tags';
 
 export const animalsRouter = Router();
 export const transfersRouter = Router();
@@ -196,7 +195,6 @@ animalsRouter.post(
         });
     }
     // An office QR tag must be a blank tag from the stock.
-    await checkQrTag(d.earTag);
     // An RFID chip can be put on while registering (scanned or typed).
     if (d.chipNumber) {
       const problem = chipProblem(d.chipNumber, (await getSettings()).chipPhOnly);
@@ -244,7 +242,6 @@ animalsRouter.post(
         req.user?.name,
         tx,
       );
-      await bindQrTag(tx, a.earTag, a.id, req.user?.name);
       if (d.chipNumber)
         await attachChip(
           tx,
@@ -281,8 +278,6 @@ animalsRouter.patch(
     }
     const before = await prisma.animal.findUnique({ where: { id }, include: { group: true } });
     if (!before) throw notFound('Animal');
-    const tagChanged = 'earTag' in req.body && (d.earTag ?? null) !== before.earTag;
-    if (tagChanged) await checkQrTag(d.earTag, id);
     // A tagged animal is counted inside its group: leaving (sold, deceased…) removes one head,
     // coming back to Active adds it again.
     const wasActive = before.status === 'ACTIVE';
@@ -316,11 +311,6 @@ animalsRouter.patch(
           ...(d.status ? { status: d.status } : {}),
         },
       });
-      // A new QR ear tag: the old office tag is voided (paper tags are not reused).
-      if (tagChanged) {
-        await releaseQrTag(tx, before.earTag, `Replaced on ${before.code}`, req.user?.name);
-        await bindQrTag(tx, updated.earTag, id, req.user?.name);
-      }
       // An animal registered by mistake gives its chip back to stock.
       if (d.status === 'VOIDED' && before.status !== 'VOIDED') {
         const chip = await tx.rfidChip.findUnique({ where: { animalId: id } });

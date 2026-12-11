@@ -936,30 +936,6 @@ model ActivitySignup {
   @@index([ownerId])
 }
 
-/// A vaccination given outside a CVO activity (for example by a private veterinarian), submitted by
-/// the owner with proof. It becomes an official record only when the CVO verifies it.
-model OwnerVaccination {
-  id            Int       @id @default(autoincrement())
-  ownerId       Int
-  farmId        Int
-  species       String    @db.VarChar(40)
-  vaccine       String    @db.VarChar(120)
-  date          DateTime  @db.Date
-  heads         Int
-  givenBy       String    @db.VarChar(120)
-  proofKeys     Json?
-  /// SUBMITTED, VERIFIED, REJECTED
-  status        String    @default("SUBMITTED") @db.VarChar(20)
-  reason        String?   @db.VarChar(300)
-  vaccinationId Int?
-  decidedBy     String?   @db.VarChar(120)
-  decidedAt     DateTime?
-  createdAt     DateTime  @default(now())
-
-  @@index([status])
-  @@index([ownerId])
-}
-
 /// A veterinary service requested by an owner.
 model ServiceRequest {
   id            Int       @id @default(autoincrement())
@@ -1177,52 +1153,6 @@ model MissingReport {
 
   @@index([status])
   @@index([ownerId])
-}
-
-/// A QR ear tag printed by the office. Blank tags are printed in batches and bound to an animal
-/// when it is registered (the code becomes the animal's ear tag).
-model QrTag {
-  id         Int       @id @default(autoincrement())
-  code       String    @unique @db.VarChar(20)
-  /// AVAILABLE | USED | VOID
-  status     String    @default("AVAILABLE") @db.VarChar(12)
-  animalId   Int?
-  batch      String?   @db.VarChar(60)
-  usedAt     DateTime?
-  voidReason String?   @db.VarChar(200)
-  createdBy  String?   @db.VarChar(120)
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
-
-  @@index([status])
-  @@index([animalId])
-}
-
-/// An animal an owner registered in the app by scanning a blank QR tag; the office checks it.
-model AnimalClaim {
-  id           Int       @id @default(autoincrement())
-  code         String    @unique @db.VarChar(20)
-  ownerId      Int
-  farmId       Int
-  tagCode      String    @db.VarChar(20)
-  species      String    @db.VarChar(40)
-  sex          String    @db.VarChar(10)
-  breed        String?   @db.VarChar(80)
-  estimatedAge String?   @db.VarChar(40)
-  markings     String?   @db.VarChar(200)
-  photoKeys    Json?
-  /// PENDING | APPROVED | REJECTED | CANCELLED
-  status       String    @default("PENDING") @db.VarChar(12)
-  reason       String?   @db.VarChar(300)
-  animalId     Int?
-  reviewedBy   String?   @db.VarChar(120)
-  reviewedAt   DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-
-  @@index([status])
-  @@index([ownerId])
-  @@index([tagCode])
 }
 
 /// A service in the Service Catalog: what the office offers owners, with requirements and fee.

@@ -8,9 +8,6 @@ import {
   requestCancelSchema,
   requestRescheduleSchema,
   type ServiceRequestStatus,
-  SPECIES,
-  animalClaimSchema,
-  isQrTagCode,
   SERVICE_TYPE_LABELS,
   diseaseReportSchema,
   atRiskSpecies,
@@ -25,7 +22,6 @@ import {
   ownerMessageSchema,
   ownerProfileSchema,
   ownerVerificationSchema,
-  ownerVaccinationSchema,
   monthlyCountSchema,
   zoneCheckSchema,
   populationRequestSchema,
@@ -42,7 +38,6 @@ import { audit, prisma } from '../db';
 import { ownerSuggest } from './serve';
 import { createMissing, serializeMissing } from './missing';
 import { scanLookupAll } from './chips';
-import { serializeClaim } from './tags';
 import { checkOffering, offeringsFor } from './offerings';
 import { displayCode, logActivity, tempCode } from '../lib/activity';
 import { dateOnly, ymd } from '../lib/dates';
@@ -807,24 +802,16 @@ myRouter.get(
   '/livestock',
   ah(async (req, res) => {
     const ownerId = me(req);
-    const [animals, claims] = await Promise.all([
-      prisma.animal.findMany({
-        where: { status: { in: ['ACTIVE', 'MISSING'] }, group: { farm: { ownerId } } },
-        include: { chip: true, group: { include: { farm: true } } },
-        orderBy: { id: 'asc' },
-      }),
-      prisma.animalClaim.findMany({ where: { ownerId }, orderBy: { createdAt: 'desc' }, take: 50 }),
-    ]);
-    const farms = await prisma.farm.findMany({
-      where: { id: { in: claims.map((c) => c.farmId) } },
-      select: { id: true, name: true },
+    const animals = await prisma.animal.findMany({
+      where: { status: { in: ['ACTIVE', 'MISSING'] }, group: { farm: { ownerId } } },
+      include: { chip: true, group: { include: { farm: true } } },
+      orderBy: { id: 'asc' },
     });
-    const fBy = new Map(farms.map((f) => [f.id, f.name]));
     res.json({
       animals: animals.map((a) => ({
         id: a.id,
         code: a.code,
-        qrCode: a.earTag && isQrTagCode(a.earTag) ? a.earTag : a.code,
+        qrCode: a.code,
         earTag: a.earTag,
         chip: a.chip ? fmtChip(a.chip.number) : null,
         species: a.species,
@@ -837,7 +824,6 @@ myRouter.get(
         farmId: a.group.farm.id,
         farmName: a.group.farm.name,
       })),
-      claims: claims.map((c) => serializeClaim(c, { farmName: fBy.get(c.farmId) })),
     });
   }),
 );
@@ -873,7 +859,7 @@ myRouter.get(
     res.json({
       id: a.id,
       code: a.code,
-      qrCode: a.earTag && isQrTagCode(a.earTag) ? a.earTag : a.code,
+      qrCode: a.code,
       earTag: a.earTag,
       chip: a.chip ? fmtChip(a.chip.number) : null,
       species: a.species,
@@ -906,8 +892,8 @@ myRouter.get(
 );
 
 /**
- * What the owner scanned: one of their animals, a blank office tag they can register an animal
- * with, or something that is not theirs (no details are shown about other owners' animals).
+ * What the owner scanned (the RFID chip, ear tag or the QR on an animal's record): one of their
+ * animals, or something that is not theirs (no details are shown about other owners' animals).
  */
 myRouter.get(
   '/scan',
@@ -919,101 +905,11 @@ myRouter.get(
         return res.json({ found: 'mine', animalId: r.animal.id, code: r.animal.code });
       return res.json({ found: 'other', message: 'This animal is registered to another owner.' });
     }
-    if (r.found === 'tag') {
-      const t = r.tag;
-      if (t.status !== 'AVAILABLE')
-        return res.json({
-          found: 'none',
-          message: `Tag ${t.code} is already used or voided. Ask the office for a new tag.`,
-        });
-      if (t.pendingClaim) {
-        const mine = await prisma.animalClaim.findFirst({ where: { id: t.pendingClaim.id, ownerId } });
-        return res.json(
-          mine
-            ? {
-                found: 'claimed',
-                code: t.code,
-                message: `You already sent this tag (${mine.code}). The office is checking it.`,
-              }
-            : { found: 'none', message: `Tag ${t.code} was already used by another owner.` },
-        );
-      }
-      return res.json({ found: 'blank', code: t.code });
-    }
     if (r.found === 'owner' && r.owner?.id === ownerId) return res.json({ found: 'me' });
     res.json({
       found: 'none',
-      message: r.problem ?? 'This code is not one of your animals or a blank tag from the office.',
+      message: r.problem ?? 'This code is not one of your animals.',
     });
-  }),
-);
-
-/** Register an animal by scanning a blank tag: the office checks it before it is recorded. */
-myRouter.post(
-  '/claims',
-  ah(async (req, res) => {
-    const d = parse(animalClaimSchema, req.body);
-    const ownerId = me(req);
-    const farm = await myFarm(req, d.farmId);
-    if (farm.archived)
-      throw badRequest('Validation failed', { fieldErrors: { farmId: ['Pick a verified farm'] } });
-    if (!(SPECIES as readonly string[]).includes(d.species))
-      throw badRequest('Validation failed', { fieldErrors: { species: ['Select the kind of animal'] } });
-    const tag = await prisma.qrTag.findUnique({ where: { code: d.tagCode } });
-    if (!tag)
-      throw badRequest('Validation failed', {
-        fieldErrors: { tagCode: [`${d.tagCode} is not a tag from the office`] },
-      });
-    if (tag.status !== 'AVAILABLE')
-      throw badRequest('Validation failed', {
-        fieldErrors: { tagCode: [`${d.tagCode} is already used. Ask the office for a new tag.`] },
-      });
-    if (await prisma.animalClaim.findFirst({ where: { tagCode: d.tagCode, status: 'PENDING' } }))
-      throw badRequest('Validation failed', {
-        fieldErrors: { tagCode: [`${d.tagCode} was already sent and is being checked`] },
-      });
-    const c = await prisma.$transaction(async (tx) => {
-      const created = await tx.animalClaim.create({
-        data: {
-          code: tempCode(),
-          ownerId,
-          farmId: farm.id,
-          tagCode: d.tagCode,
-          species: d.species,
-          sex: d.sex,
-          breed: d.breed ?? null,
-          estimatedAge: d.estimatedAge ?? null,
-          markings: d.markings ?? null,
-          photoKeys: d.photoKeys ?? [],
-        },
-      });
-      const c = await tx.animalClaim.update({
-        where: { id: created.id },
-        data: { code: displayCode('CLM', created.id) },
-      });
-      await logActivity(
-        'animalClaim',
-        c.id,
-        'sent',
-        `${d.species} with tag ${d.tagCode} on ${farm.name}`,
-        req.user?.name,
-        tx,
-      );
-      return c;
-    });
-    res.status(201).json(serializeClaim(c, { farmName: farm.name }));
-  }),
-);
-
-myRouter.post(
-  '/claims/:id/cancel',
-  ah(async (req, res) => {
-    const c = await prisma.animalClaim.findFirst({ where: { id: idParam(req), ownerId: me(req) } });
-    if (!c) throw notFound('Registration');
-    if (c.status !== 'PENDING')
-      throw badRequest('Only a registration still waiting for the office can be cancelled.');
-    await prisma.animalClaim.update({ where: { id: c.id }, data: { status: 'CANCELLED' } });
-    res.json({ ok: true });
   }),
 );
 
@@ -1732,7 +1628,7 @@ myRouter.get(
     const barangays = [
       ...new Set([...farms.map((f) => f.barangay), ...(owner?.barangay ? [owner.barangay] : [])]),
     ];
-    const [activities, signups, submitted, records, requests] = await Promise.all([
+    const [activities, signups, records, requests] = await Promise.all([
       prisma.vaccinationActivity.findMany({
         where: {
           status: { in: ['SCHEDULED', 'ONGOING'] },
@@ -1746,7 +1642,6 @@ myRouter.get(
         include: { activity: true },
         orderBy: { id: 'desc' },
       }),
-      prisma.ownerVaccination.findMany({ where: { ownerId }, orderBy: { id: 'desc' } }),
       prisma.vaccination.findMany({
         where: { farmId: { in: farms.map((f) => f.id) }, voidedAt: null },
         orderBy: [{ date: 'desc' }, { id: 'desc' }],
@@ -1780,12 +1675,6 @@ myRouter.get(
         heads: s.heads,
         status: s.status,
         activityStatus: s.activity.status,
-      })),
-      submitted: submitted.map((v) => ({
-        ...v,
-        date: ymd(v.date),
-        farmName: farmName(v.farmId),
-        proof: fileUrls(v.proofKeys),
       })),
       records: records.map((v) => ({
         id: v.id,
@@ -1867,28 +1756,6 @@ myRouter.post(
     if (s.status !== 'SIGNED_UP') throw badRequest('This sign-up can no longer be cancelled.');
     await prisma.activitySignup.update({ where: { id: s.id }, data: { status: 'CANCELLED' } });
     res.json({ ok: true });
-  }),
-);
-
-/** A vaccination given outside a CVO activity, sent with proof for the office to verify. */
-myRouter.post(
-  '/vaccinations',
-  ah(async (req, res) => {
-    const d = parse(ownerVaccinationSchema, req.body);
-    const farm = await myFarm(req, d.farmId);
-    const v = await prisma.ownerVaccination.create({
-      data: {
-        ownerId: me(req),
-        farmId: farm.id,
-        species: d.species,
-        vaccine: d.vaccine,
-        date: dateOnly(d.date)!,
-        heads: d.heads,
-        givenBy: d.givenBy,
-        proofKeys: d.proofKeys,
-      },
-    });
-    res.status(201).json(v);
   }),
 );
 

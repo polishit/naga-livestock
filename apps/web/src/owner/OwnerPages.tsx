@@ -34,7 +34,6 @@ import {
   CLINICAL_SIGNS,
   CLINICAL_SIGN_LABELS,
   OPTIONAL_NOTIFICATION_TYPES,
-  OWNER_VACC_STATUS_LABELS,
   SPECIES,
   diseaseReportSchema,
   fmtDate,
@@ -44,7 +43,6 @@ import {
   signupSchema,
   type CaseStage,
   type ClinicalSign,
-  type OwnerVaccStatus,
   type SignupStatus,
   ZONES,
   missingReportSchema,
@@ -737,16 +735,6 @@ interface VaccData {
     status: SignupStatus;
     activityStatus: string;
   }[];
-  submitted: {
-    id: number;
-    farmName: string;
-    species: string;
-    vaccine: string;
-    date: string;
-    heads: number;
-    status: OwnerVaccStatus;
-    reason: string | null;
-  }[];
   records: {
     id: number;
     date: string;
@@ -863,22 +851,6 @@ export function VaccinationScreen() {
       )}
       {tab === 'records' && (
         <div className="space-y-3">
-          {data.submitted.map((v) => (
-            <Panel key={`s${v.id}`} tone={v.status === 'SUBMITTED' ? 'amber' : undefined}>
-              <div className="flex items-center justify-between gap-2">
-                <b className="text-[16px]">{v.vaccine}</b>
-                <Badge
-                  tone={v.status === 'VERIFIED' ? 'green' : v.status === 'SUBMITTED' ? 'amber' : 'slate'}
-                >
-                  {OWNER_VACC_STATUS_LABELS[v.status]}
-                </Badge>
-              </div>
-              <p className="text-[14px] text-slate-600">
-                {fmtDate(v.date)} · {v.heads} {v.species} · {v.farmName} · sent by you
-              </p>
-              {v.status === 'REJECTED' && v.reason && <p className="mt-1 text-[14px]">Reason: {v.reason}</p>}
-            </Panel>
-          ))}
           <h2 className="pt-1 text-[17px] font-semibold">Official Records</h2>
           {data.records.length === 0 && <p className="text-[15px] text-slate-500">None yet.</p>}
           {data.records.map((v) => (

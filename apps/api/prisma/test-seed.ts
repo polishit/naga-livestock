@@ -582,8 +582,6 @@ async function wipe() {
   await prisma.supplyLot.deleteMany();
   await prisma.supplyItem.deleteMany();
   await prisma.missingReport.deleteMany();
-  await prisma.animalClaim.deleteMany();
-  await prisma.qrTag.deleteMany();
   // The owner side (registrations, reports, notifications, zones, activities, announcements).
   await prisma.notification.deleteMany();
   await prisma.ownerMessage.deleteMany();
@@ -593,7 +591,6 @@ async function wipe() {
   await prisma.populationRequest.deleteMany();
   await prisma.activitySignup.deleteMany();
   await prisma.vaccinationActivity.deleteMany();
-  await prisma.ownerVaccination.deleteMany();
   await prisma.serviceRequest.deleteMany();
   await prisma.announcement.deleteMany();
   await prisma.monitoringZone.deleteMany();

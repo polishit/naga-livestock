@@ -12,11 +12,16 @@ test.beforeEach(async ({ page }) => {
   await login(page);
 });
 
-test('dashboard shows the guide and My tasks; a task opens the right form', async ({ page }) => {
+test('dashboard shows the guide and a To Do line; a task opens the right form', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'How the system works' })).toBeVisible();
-  const tasks = page.locator('.card').filter({ hasText: 'My tasks' });
+  // The dashboard has the map again and one line to the To Do list (no lists of its own).
+  await expect(page.getByText('Livestock Map', { exact: true }).first()).toBeVisible();
+  await expect(page.locator('.card').filter({ hasText: 'My tasks' })).toHaveCount(0);
+  await page.getByRole('link', { name: /Open To Do/ }).click();
+  await expect(page).toHaveURL(/\/todo$/);
+  const tasks = page.locator('.card').filter({ hasText: /to do/ });
   await expect(tasks.getByRole('button', { name: /^Field visits/i })).toBeVisible();
-  await shot(page, 'dashboard-tasks');
+  await shot(page, 'todo-list');
   // Only field visits, then do the first one: the case opens with the visit form.
   await tasks.getByRole('button', { name: /^Field visits/i }).click();
   await tasks
@@ -32,7 +37,7 @@ test('dashboard shows the guide and My tasks; a task opens the right form', asyn
   await page.getByRole('button', { name: 'Got it, hide this guide' }).click();
   await expect(page.getByRole('heading', { name: 'How the system works' })).toHaveCount(0);
   await page.reload();
-  await expect(page.locator('.card').filter({ hasText: 'My tasks' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Open To Do/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'How the system works' })).toHaveCount(0);
 });
 

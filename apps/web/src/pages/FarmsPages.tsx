@@ -817,7 +817,7 @@ export function FarmDetailPage() {
                 <>
                   {data.animals.some((a) => a.status === 'ACTIVE') && (
                     <Button variant="outline" size="xs" onClick={() => openPrint({ farmId: f.id })}>
-                      <Printer /> Print All QR Tags
+                      <Printer /> Print All Record QRs
                     </Button>
                   )}
                   {editable && (

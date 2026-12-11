@@ -220,7 +220,7 @@ export function OwnerApp() {
     <div className="min-h-[100dvh] bg-slate-50 text-slate-900">
       <header className="sticky top-0 z-30 border-b-[3px] border-sidebar-accent bg-sidebar-ink text-white">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 md:h-16 md:px-6">
-          <LogoGlyph tile className="h-10 w-10 shrink-0 rounded-lg ring-1 ring-white/20" />
+          <LogoGlyph className="h-10 w-10 shrink-0 ring-1 ring-white/20" />
           <div className="min-w-0 flex-1 leading-tight">
             <div className="truncate text-[16px] font-semibold md:text-[17px]">Naga City Livestock</div>
             <div className="truncate text-[12px] text-white/80 md:text-[13px]">
@@ -416,7 +416,7 @@ function ClosedScreen({ data, onSignOut }: { data: OwnerHome; onSignOut: () => v
     <div className="min-h-[100dvh] bg-slate-50">
       <header className="bg-brand-dark text-white">
         <div className="mx-auto flex h-14 max-w-2xl items-center gap-3 px-4">
-          <LogoGlyph tile className="h-10 w-10 shrink-0 rounded-lg ring-1 ring-white/20" />
+          <LogoGlyph className="h-10 w-10 shrink-0 ring-1 ring-white/20" />
           <div className="text-[16px] font-semibold">Naga City Livestock</div>
         </div>
       </header>

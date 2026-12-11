@@ -99,8 +99,8 @@ test('report a disease incident and move it through the surveillance stages', as
 });
 
 test('add a location to a case awaiting geotagging', async ({ page }) => {
-  // The dashboard's task list points to the report without a map location.
-  await page.goto('/');
+  // The To Do list points to the report without a map location.
+  await page.goto('/todo');
   await expect(page.getByText('CASE-0009 has no location')).toBeVisible();
   await page.goto('/cases');
   await page.getByRole('cell', { name: 'CASE-0009' }).click();
@@ -110,7 +110,7 @@ test('add a location to a case awaiting geotagging', async ({ page }) => {
   await clickMap(page, d, 0.5, 0.5);
   await d.getByRole('button', { name: 'Save location' }).click();
   await expectToast(page, 'CASE-0009 location saved.');
-  await page.goto('/');
+  await page.goto('/todo');
   await expect(page.getByText('CASE-0009 has no location')).toHaveCount(0);
 });
 

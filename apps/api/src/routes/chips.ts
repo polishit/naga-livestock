@@ -9,7 +9,6 @@ import {
   chipRemoveSchema,
   chipUpdateSchema,
   fmtChip,
-  isQrTagCode,
   normalizeChip,
   scanCode,
   scanContextSchema,
@@ -382,38 +381,12 @@ export async function scanLookupAll(input: string) {
       };
     }
   }
-  if (isQrTagCode(up)) {
-    const tag = await prisma.qrTag.findUnique({ where: { code: up } });
-    if (!tag)
-      return {
-        found: 'none',
-        number: null,
-        animal: null,
-        problem: `${up} is not a QR tag printed by the office.`,
-      };
-    const claim =
-      tag.status === 'AVAILABLE'
-        ? await prisma.animalClaim.findFirst({ where: { tagCode: up, status: 'PENDING' } })
-        : null;
-    return {
-      found: 'tag',
-      number: null,
-      animal: null,
-      tag: {
-        id: tag.id,
-        code: tag.code,
-        status: tag.status,
-        voidReason: tag.voidReason,
-        pendingClaim: claim ? { id: claim.id, code: claim.code, species: claim.species } : null,
-      },
-    };
-  }
   return {
     found: 'none',
     number: null,
     problem: /^\d+$/.test(raw.replace(/\D/g, ''))
       ? 'A chip number has 15 digits. Check the number and scan again.'
-      : `Nothing is registered under "${raw}" (not an ear tag, Animal ID, owner number or QR tag).`,
+      : `Nothing is registered under "${raw}" (not an ear tag, RFID chip, Animal ID or owner number).`,
     animal: null,
   };
 }

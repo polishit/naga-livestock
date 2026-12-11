@@ -25,8 +25,7 @@ const ChipStockPage = lazy(() => import('@/pages/ChipStockPage').then((m) => ({ 
 const ChecksPage = lazy(() => import('@/pages/ChecksPage').then((m) => ({ default: m.ChecksPage })));
 const AuditPage = lazy(() => import('@/pages/ChecksPage').then((m) => ({ default: m.AuditPage })));
 const CatalogPage = lazy(() => import('@/pages/CatalogPage').then((m) => ({ default: m.CatalogPage })));
-const QrTagsPage = lazy(() => import('@/pages/QrTagsPage').then((m) => ({ default: m.QrTagsPage })));
-const ScanPage = lazy(() => import('@/pages/QrTagsPage').then((m) => ({ default: m.ScanPage })));
+const ScanPage = lazy(() => import('@/pages/ScanPage').then((m) => ({ default: m.ScanPage })));
 const RecordsPage = lazy(() => import('@/owner/RecordsPage').then((m) => ({ default: m.RecordsPage })));
 const PrintPage = lazy(() => import('@/pages/PrintPage').then((m) => ({ default: m.PrintPage })));
 const AnimalDetailPage = lazy(() =>
@@ -180,7 +179,6 @@ export default function App() {
           <Route path="population" element={<PopulationPage />} />
           <Route path="animals" element={<AnimalsPage />} />
           <Route path="chips" element={<ChipStockPage />} />
-          <Route path="tags" element={<QrTagsPage />} />
           <Route path="service-catalog" element={<CatalogPage />} />
           <Route path="checks" element={<ChecksPage />} />
           <Route path="checks/audits/:id" element={<AuditPage />} />

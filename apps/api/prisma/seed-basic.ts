@@ -82,7 +82,6 @@ async function wipe() {
   await prisma.populationRequest.deleteMany();
   await prisma.activitySignup.deleteMany();
   await prisma.vaccinationActivity.deleteMany();
-  await prisma.ownerVaccination.deleteMany();
   await prisma.serviceRequest.deleteMany();
   await prisma.announcement.deleteMany();
   await prisma.monitoringZone.deleteMany();

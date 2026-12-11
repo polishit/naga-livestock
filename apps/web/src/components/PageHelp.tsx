@@ -26,15 +26,30 @@ const REMOVE_TERMS: [string, string][] = [
 const HELP: Record<string, Help> = {
   '/': {
     title: 'Dashboard',
-    purpose: 'The city at a glance, and the list of work waiting for you.',
+    purpose: 'The city at a glance: numbers, the livestock map, charts, and how much is waiting.',
     steps: [
-      'Start with "My tasks": each row is one thing to do. Select its button to open the right page and form.',
+      'Start with "To Do" in the menu: each row is one thing to do. Select its button to open the right page and form.',
       'Use the search box at the top to find any owner, farm, ear tag or disease report.',
       'Use "+ New" for the everyday jobs: record a field visit, record deworming, report a disease incident.',
     ],
     terms: [
       ['Overdue', 'The due date has passed.'],
       ['Counted this month', 'The farm’s head count was updated this month.'],
+    ],
+  },
+  '/todo': {
+    title: 'To Do',
+    purpose:
+      'Everything that needs the office, in one list: what owners sent, visits and drives to close, and follow-ups.',
+    steps: [
+      'Start at the top: urgent and overdue things come first (in red).',
+      'Select the button on a row to open it where it is done. It leaves the list when it is done.',
+      'Select a chip (From Owners, Visits and Drives to Close, Lab results…) to see only that kind.',
+    ],
+    terms: [
+      ['Waiting', 'How long ago an owner sent it.'],
+      ['Due / Overdue', 'When a follow-up should be done; overdue means the date has passed.'],
+      ['Menu number', 'What owners sent, visits and drives to close, and overdue follow-ups.'],
     ],
   },
   '/owners': {
@@ -355,29 +370,12 @@ const HELP: Record<string, Help> = {
     ],
     terms: [['Available / Temporarily Unavailable', 'What owners see. They never see the stock numbers.']],
   },
-  '/tags': {
-    title: 'QR Tag Stock',
-    purpose: 'Blank QR ear tags printed by the office, and the tags already on animals.',
-    steps: [
-      'Select "Print New Tags", enter how many, and print the sheet (12 fit on one A4 page). Laminate or use waterproof sticker paper.',
-      'Put a tag on the animal, then scan it with the camera on "Register Animal" (or from Scan Tag at the top).',
-      'Owners can also scan a blank tag in their app to register an animal; check those on Individual Livestock.',
-      'Void a tag that was lost, damaged or fell off. Reprint a damaged tag from the animal’s page.',
-    ],
-    terms: [
-      ['QT-000001', 'The number printed under each QR code.'],
-      [
-        'Scanning',
-        'Any phone camera opens the system on the tag; the Camera button in the system reads it directly.',
-      ],
-    ],
-  },
   '/scan': {
     title: 'Scan Tag',
-    purpose: 'Find an animal, an owner or a blank tag by scanning its QR code or RFID chip.',
+    purpose: 'Find an animal or an owner by its RFID chip, the QR on its record card, or its number.',
     steps: [
-      'Select "Camera" and point it at the QR code, or let the RFID reader type the chip number.',
-      'Open the animal, farm or owner, or register an animal with a blank tag.',
+      'Let the RFID reader type the chip number, or select "Camera" and point it at a record card QR.',
+      'Open the animal, farm or owner that was found.',
     ],
   },
   '/chips': {

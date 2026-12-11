@@ -89,7 +89,7 @@ export function AnimalDialog({
   animal?: AnimalRecord;
   groupId?: number;
   /** A scanned chip to put on. */ chipNumber?: string;
-  /** A scanned blank QR tag to put on. */ earTag?: string;
+  /** An ear tag number already known. */ earTag?: string;
   /** A scanned owner card: only that owner's herds are listed. */ ownerId?: number;
 }) {
   const navigate = useNavigate();
@@ -311,20 +311,15 @@ export function AnimalDialog({
         )}
         <FormSection icon={Tag} title="Identification" cols={3}>
           <Field
-            label="Ear Tag / QR Tag (Optional, Unique)"
+            label="Ear Tag Number (Optional, Unique)"
             error={err(e, 'earTag')}
             htmlFor="animal-ear-tag"
-            hint="Scan the blank QR tag with the camera, or type the tag number."
+            hint="The number on a plastic ear tag, if the animal has one. The RFID chip is its main ID."
           >
             <div className="flex gap-2">
-              <Input
-                id="animal-ear-tag"
-                {...form.register('earTag')}
-                placeholder="QT-000001"
-                className="flex-1"
-              />
+              <Input id="animal-ear-tag" {...form.register('earTag')} className="flex-1" />
               <CameraButton
-                label="Scan the QR tag"
+                label="Scan with the camera"
                 onCode={(text) =>
                   form.setValue('earTag' as any, scanCode(text), { shouldDirty: true, shouldValidate: true })
                 }

@@ -12,8 +12,6 @@ import {
   MAX_PHOTO_MB,
   OFFICE_NAME,
   REPORT_TYPES,
-  RESPONSE_TYPE_LABELS,
-  SERVICE_TYPE_LABELS,
   fmtDate,
   ROLE_LABELS,
   USER_STATUS_LABELS,
@@ -26,8 +24,6 @@ import {
   settingsSchema,
   userCreateSchema,
   userUpdateSchema,
-  type ResponseType,
-  type ServiceType,
   fmtChip,
 } from '@livestock/shared';
 import { monthlySummary } from '../services/monthly';
@@ -49,15 +45,11 @@ import { runAs } from '../lib/audit';
 import { today, ymd } from '../lib/dates';
 import { HttpError, ah, badRequest, idParam, parse, qstr } from '../lib/http';
 import { storage } from '../storage';
-import { loadCases, loadFarms, overview, summarizeFarm } from '../services/metrics';
+import { overview } from '../services/metrics';
 import { buildOutbreakReport, buildReport } from '../services/reports';
 import { geoPhotosFor, readGeoTag, saveGeoPhoto } from '../services/geoPhotos';
-import { activeZoneProgress, outbreakSweep } from '../services/outbreak';
-import { siteVisitsDue } from '../services/caseVisits';
+import { outbreakSweep } from '../services/outbreak';
 import { getSettings, saveSettings } from '../services/settings';
-import { liveReminder } from './vaccinations';
-import { reviewCounts } from './ownerReview';
-import { stockSummary } from '../services/supplies';
 
 /* ---------------- auth ---------------- */
 
@@ -883,235 +875,67 @@ metricsRouter.get(
   }),
 );
 
+/**
+ * The bell: only what is new and urgent (sick-animal reports from owners, new suspected cases,
+ * confirmed positives and new monitoring zones in the last 14 days). Everything else that needs
+ * doing is on the To Do list.
+ */
 metricsRouter.get(
   '/notifications',
   ah(async (_req, res) => {
     // The system's own follow-up (negative cases that stayed quiet close by themselves).
     await outbreakSweep().catch((e) => console.error('Outbreak follow-up failed', e));
-    const settings = await getSettings();
-    const [visitDue, zones] = await Promise.all([siteVisitsDue(), activeZoneProgress()]);
-    const farms = (await loadFarms()).map(summarizeFarm);
-    // Closed cases no longer need attention.
-    const cases = (await loadCases()).filter((c) => c.closedAt == null);
-    const start = today();
-    const end = new Date(`${start}T00:00:00Z`);
-    end.setUTCDate(end.getUTCDate() + settings.vaccinationUpcomingDays);
-    const due = await prisma.vaccination.findMany({
-      where: {
-        voidedAt: null,
-        reminderDone: false,
-        ...liveReminder,
-        nextDate: { lte: end, gte: new Date(new Date(`${start}T00:00:00Z`).getTime() - 30 * 86400_000) },
-      },
-      include: { farm: true, group: true, animal: true },
-      orderBy: { nextDate: 'asc' },
-    });
-    // Follow-up visits that are due (the latest visit on an open case asked for another one).
-    const visits = await prisma.investigation.findMany({
-      where: { voidedAt: null, case: { closedAt: null } },
-      include: { case: true },
-      orderBy: [{ date: 'desc' }, { id: 'desc' }],
-    });
-    const latestVisit = new Map<number, (typeof visits)[number]>();
-    for (const v of visits) if (!latestVisit.has(v.caseId)) latestVisit.set(v.caseId, v);
-    const followUps = [...latestVisit.values()].filter((v) => v.nextVisit && v.nextVisit <= end);
-    // Planned or ongoing response measures that should have started or are due to end.
-    const measures = await prisma.responseActivity.findMany({
-      where: {
-        voidedAt: null,
-        case: { closedAt: null },
-        OR: [
-          { status: 'PLANNED', date: { lte: end } },
-          { status: 'ONGOING', endDate: { lte: end } },
-        ],
-      },
-      include: { case: true },
-      orderBy: { date: 'asc' },
-    });
-    const caseById = new Map(cases.map((c) => [c.id, c]));
-    // What owners sent from the owner app and still waits for the office.
-    const rc = await reviewCounts();
-    const sent = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-    const fromOwners = [
-      rc.owners && {
-        title: `${sent(rc.owners, 'new owner registration', 'new owner registrations')} to verify`,
-        sub: 'Sent from the owner app · check the ID and approve',
-        href: '/owners',
-      },
-      rc.farms && {
-        title: `${sent(rc.farms, 'farm registration', 'farm registrations')} to verify`,
-        sub: 'Sent from the owner app · check the map pin and livestock',
-        href: '/farms',
-      },
-      rc.reports && {
-        title: `${sent(rc.reports, 'sick-animal report', 'sick-animal reports')} from owners`,
-        sub: 'Review and open a disease case',
-        href: '/cases',
-      },
-      rc.population && {
-        title: `${sent(rc.population, 'head count change', 'head count changes')} to check`,
-        sub: 'Large changes sent by owners wait for the office',
-        href: '/population',
-      },
-      rc.services && {
-        title: `${sent(rc.services, 'service request', 'service requests')} from owners`,
-        sub: 'Schedule or answer them',
-        href: '/vaccination-schedule',
-      },
-    ]
-      .filter((x): x is { title: string; sub: string; href: string } => !!x)
-      .map((x) => ({ kind: 'review', ...x }));
-    // Animals that died or were slaughtered still wearing a chip: collect it so it can be reused.
-    const chipsToCollect = await prisma.rfidChip.count({
-      where: { status: 'IN_USE', animal: { status: { in: ['DECEASED', 'SLAUGHTERED'] } } },
-    });
-    // Supplies running low, out, expired or expiring within 60 days.
-    const stock = await stockSummary();
-    const supplyAlerts = [
-      ...stock
-        .filter((x) => x.status !== 'OK')
-        .map((x) => ({
-          kind: 'supply',
-          title:
-            x.status === 'OUT'
-              ? `${x.name}: out of stock`
-              : `${x.name}: low stock (${x.onHand} ${x.unit} left)`,
-          sub: `Reorder level ${x.reorderLevel} ${x.unit} · see the Supply Forecast`,
-          href: '/supplies',
-        })),
-      ...stock
-        .filter((x) => x.expiredQty > 0)
-        .map((x) => ({
-          kind: 'supply',
-          title: `${x.name}: ${x.expiredQty} ${x.unit} expired`,
-          sub: 'Record it as expired so the stock count is right',
-          href: '/supplies',
-        })),
-      ...stock
-        .filter((x) => x.expiringSoonQty > 0)
-        .map((x) => ({
-          kind: 'supply',
-          title: `${x.name}: ${x.expiringSoonQty} ${x.unit} expire by ${fmtDate(x.nextExpiry)}`,
-          sub: 'Use it first',
-          href: '/supplies',
-        })),
-    ];
-    const missingOpen = await prisma.missingReport.count({ where: { status: 'MISSING' } });
-    const claimsPending = await prisma.animalClaim.count({ where: { status: 'PENDING' } });
+    const since = new Date(Date.now() - 14 * 86_400_000);
+    const week = new Date(Date.now() - 7 * 86_400_000);
+    const [reports, suspected, positives, zones] = await Promise.all([
+      prisma.diseaseReport.findMany({
+        where: { status: 'REPORTED' },
+        include: { owner: { select: { fullName: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.diseaseCase.findMany({
+        where: { status: 'SUSPECTED', closedAt: null, voidedAt: null, reportedAt: { gte: week } },
+        include: { farm: { select: { name: true } } },
+        orderBy: { reportedAt: 'desc' },
+      }),
+      prisma.caseStatusHistory.findMany({
+        where: { status: 'POSITIVE', at: { gte: since }, case: { closedAt: null, voidedAt: null } },
+        include: { case: { include: { farm: { select: { name: true } } } } },
+        orderBy: { at: 'desc' },
+      }),
+      prisma.monitoringZone.findMany({
+        where: { status: 'ACTIVE', createdAt: { gte: since } },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+    const seen = new Set<number>();
     const items = [
-      ...fromOwners,
-      ...(claimsPending
-        ? [
-            {
-              kind: 'review',
-              title: `${claimsPending} animal${claimsPending === 1 ? '' : 's'} registered by owners to check`,
-              sub: 'Owners scanned a blank QR tag in the app',
-              href: '/animals',
-            },
-          ]
-        : []),
-      ...(missingOpen
-        ? [
-            {
-              kind: 'missing',
-              title: `${missingOpen} missing animal${missingOpen === 1 ? '' : 's'} not yet found`,
-              sub: 'Scan found animals to match them with their owners',
-              href: '/missing',
-            },
-          ]
-        : []),
-      ...supplyAlerts,
-      ...(chipsToCollect
-        ? [
-            {
-              kind: 'chip',
-              title: `${chipsToCollect} RFID chip${chipsToCollect === 1 ? '' : 's'} to collect`,
-              sub: 'From animals that died or were slaughtered · remove and return for reuse',
-              href: '/chips?status=COLLECT',
-            },
-          ]
-        : []),
-      // A new report not visited within the set hours.
-      ...[...visitDue.entries()]
-        .filter(([id, v]) => v?.kind === 'INITIAL' && v.due < start && caseById.has(id))
-        .map(([id, v]) => {
-          const c = caseById.get(id)!;
-          return {
-            kind: 'case',
-            title: `${c.code}: first site visit overdue (due ${fmtDate(v!.due)})`,
-            sub: `${c.disease} · ${c.farm.name} · ${c.barangay}`,
-            href: `/cases/${id}`,
-          };
-        }),
-      // Farms in a monitoring zone not checked by their visit-by date.
-      ...zones
-        .filter((z) => z.totals.overdue > 0)
-        .map((z) => ({
-          kind: 'case',
-          title: `${z.code}: ${z.totals.overdue} farm(s) not visited by ${fmtDate(z.visitBy)}`,
-          sub: `${z.disease} monitoring zone — visit them or ask the owners to answer the alert`,
-          href: `/disease-monitoring?view=zones&zone=${z.zoneId}&tab=TO_VISIT`,
-        })),
-      // Waiting period over with no new sick farm or case: one tap lifts the zone.
-      ...zones
-        .filter((z) => z.ready)
-        .map((z) => ({
-          kind: 'case',
-          title: `${z.code} is ready to lift`,
-          sub: `${z.disease}: ${z.liftDays} days with no new sick farm or case, and every farm checked`,
-          href: `/disease-monitoring?view=zones&zone=${z.zoneId}`,
-        })),
-      ...followUps.map((v) => {
-        const nd = ymd(v.nextVisit)!;
-        return {
-          kind: 'case',
-          title: `${v.case.code}: follow-up visit ${nd < start ? 'overdue' : 'due'} ${fmtDate(nd)}`,
-          sub: `${v.case.disease} · ${v.case.barangay}`,
-          href: `/cases/${v.caseId}`,
-        };
-      }),
-      ...measures.map((m) => ({
-        kind: 'case',
-        title:
-          m.status === 'PLANNED'
-            ? `${m.case.code}: ${RESPONSE_TYPE_LABELS[m.type as ResponseType] ?? m.type} planned ${fmtDate(ymd(m.date))}`
-            : `${m.case.code}: ${RESPONSE_TYPE_LABELS[m.type as ResponseType] ?? m.type} ends ${fmtDate(ymd(m.endDate))}`,
-        sub: `${m.case.disease} · ${m.case.barangay} — update its status`,
-        href: `/cases/${m.caseId}?tab=response`,
+      ...reports.map((r) => ({
+        kind: 'review',
+        title: `${r.owner.fullName} reported sick ${r.species.toLowerCase()}`,
+        sub: `${r.affected} sick${r.deaths ? `, ${r.deaths} dead` : ''} · ${fmtDate(ymd(r.createdAt))} · review the report`,
+        href: `/cases?pending=${r.id}`,
       })),
-      ...cases
-        .filter((c) => c.lat == null)
-        .map((c) => ({
-          kind: 'geotag',
-          title: `${c.code} needs a location`,
-          sub: `${c.disease} · ${c.barangay}`,
-          href: `/cases/${c.id}`,
-        })),
-      ...cases
-        .filter((c) => c.status === 'SUSPECTED')
-        .map((c) => ({
+      ...positives
+        .filter((h) => !seen.has(h.caseId) && seen.add(h.caseId))
+        .map((h) => ({
           kind: 'case',
-          title: `${c.code} suspected ${c.disease}`,
-          sub: `${c.farm.name} · reported ${fmtDate(ymd(c.reportedAt))}`,
-          href: `/cases/${c.id}`,
+          title: `${h.case.code}: ${h.case.disease} confirmed`,
+          sub: `${h.case.farm.name} · ${h.case.barangay} · ${fmtDate(ymd(h.at))}`,
+          href: `/cases/${h.caseId}`,
         })),
-      ...due.map((v) => {
-        const nd = ymd(v.nextDate)!;
-        return {
-          kind: 'vaccination',
-          title: `${v.vaccine ?? SERVICE_TYPE_LABELS[v.serviceType as ServiceType] ?? 'Service'} ${nd < start ? 'overdue' : 'due'} ${fmtDate(nd)}`,
-          sub: `${v.farm.name} · ${v.target === 'GROUP' ? `${v.group?.code} · ${v.count} head` : v.animal?.code}`,
-          href: '/vaccination-schedule',
-        };
-      }),
-      ...farms
-        .filter((f) => f.recordStatus === 'overdue' || f.recordStatus === 'outdated')
-        .map((f) => ({
-          kind: 'population',
-          title: `${f.name}: population ${f.recordStatus === 'overdue' ? 'update overdue' : 'record outdated'}`,
-          sub: `${f.code} · ${f.barangay}`,
-          href: `/population?farm=${f.id}`,
-        })),
+      ...suspected.map((c) => ({
+        kind: 'case',
+        title: `${c.code}: suspected ${c.disease}`,
+        sub: `${c.farm.name} · ${c.barangay} · reported ${fmtDate(ymd(c.reportedAt))}`,
+        href: `/cases/${c.id}`,
+      })),
+      ...zones.map((z) => ({
+        kind: 'case',
+        title: `New monitoring zone ${z.code}: ${z.disease}`,
+        sub: `${z.barangay} · ${z.radiusM >= 1000 ? `${z.radiusM / 1000} km` : `${z.radiusM} m`} around the case`,
+        href: `/disease-monitoring?view=zones&zone=${z.id}`,
+      })),
     ];
     res.json({ count: items.length, items });
   }),

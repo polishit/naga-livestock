@@ -104,12 +104,6 @@ export const FARM_CHECK_LABELS: Record<(typeof FARM_CHECKS)[number], string> = {
   LIVESTOCK_OK: 'The livestock and head counts are believable for this farm',
   NO_DUPLICATE: 'This farm is not already registered',
 };
-export const VACC_CHECKS = ['PROOF_OK', 'DETAILS_MATCH', 'HEADS_OK'] as const;
-export const VACC_CHECK_LABELS: Record<(typeof VACC_CHECKS)[number], string> = {
-  PROOF_OK: 'The proof (card, receipt or label) is readable',
-  DETAILS_MATCH: 'The vaccine and date on the proof match the record',
-  HEADS_OK: 'The number of head is not more than the recorded head count',
-};
 export const REPORT_CHECKS = ['PHOTOS_SEEN', 'FARM_CONFIRMED', 'NOT_DUPLICATE'] as const;
 export const REPORT_CHECK_LABELS: Record<(typeof REPORT_CHECKS)[number], string> = {
   PHOTOS_SEEN: 'I read the description and looked at the photos',
@@ -237,13 +231,6 @@ export const SIGNUP_STATUS_LABELS: Record<SignupStatus, string> = {
   ATTENDED: 'Attended',
   NO_SHOW: 'Did Not Attend',
   CANCELLED: 'Cancelled',
-};
-export const OWNER_VACC_STATUSES = ['SUBMITTED', 'VERIFIED', 'REJECTED'] as const;
-export type OwnerVaccStatus = (typeof OWNER_VACC_STATUSES)[number];
-export const OWNER_VACC_STATUS_LABELS: Record<OwnerVaccStatus, string> = {
-  SUBMITTED: 'Waiting for Verification',
-  VERIFIED: 'Verified',
-  REJECTED: 'Not Accepted',
 };
 /**
  * A service request goes Pending → Approved → Scheduled → Ongoing → Completed. It can be Cancelled
@@ -612,19 +599,6 @@ export const signupSchema = z.object({
   heads: intField(1, 'Enter the number of head', 100000),
 });
 export const signupStatusSchema = z.object({ status: z.enum(SIGNUP_STATUSES) });
-
-export const ownerVaccinationSchema = z.object({
-  farmId: intField(1, 'Select a farm'),
-  species,
-  vaccine: reqText(120, 'Enter the vaccine'),
-  date: pastDate().refine((v) => !!v, 'Enter the date'),
-  heads: intField(1, 'Enter the number of head', 100000),
-  givenBy: reqText(120, 'Enter who gave the vaccine'),
-  proofKeys: photoKeys,
-});
-export const decisionSchema = z
-  .object({ decision: z.enum(['VERIFY', 'REJECT']), reason: optText(300), checklist })
-  .refine((d) => d.decision === 'VERIFY' || !!d.reason, { path: ['reason'], message: 'Give the reason' });
 
 export const serviceRequestSchema = z.object({
   farmId: intField(1, 'Select a farm'),

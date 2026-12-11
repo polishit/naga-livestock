@@ -5,7 +5,6 @@ import {
   ANIMAL_STATUSES,
   SPECIES_COLORS,
   fmtDate,
-  isQrTagCode,
   fmtDateTime,
   isLargeRuminant,
   titleCase,
@@ -20,7 +19,6 @@ import { fileUrl, qs } from '@/lib/utils';
 import { DataTable } from '@/components/DataTable';
 import { ChipCard, type ChipHistoryRow } from '@/components/ChipCard';
 import { QrCard } from '@/components/Qr';
-import { PendingClaims } from './QrTagsPage';
 import { useLetterhead } from '@/components/ExportButtons';
 import { DocumentLinks, PhotoGallery } from '@/components/forms';
 import { ErrorBox, FilterSelect, KV, Loading, PageHeader, Timeline } from '@/components/page';
@@ -46,8 +44,7 @@ export function AnimalsPage() {
   const [params, setParams] = useSearchParams();
   const [open, setOpen] = useState(params.get('register') === '1');
   const scannedChip = params.get('chip') ?? undefined;
-  // From Scan Tag: a blank QR tag to put on, or an owner card (only that owner's herds are listed).
-  const scannedTag = params.get('tag') ?? undefined;
+  // From Scan Tag: an owner card (only that owner's herds are listed).
   const scannedOwner = Number(params.get('owner')) || undefined;
   const { data, isLoading, error } = useApi<AnimalRow[]>(`/api/animals${qs({ status })}`);
   const rows = data?.filter((r) =>
@@ -67,7 +64,6 @@ export function AnimalsPage() {
           )
         }
       />
-      {canEdit && <PendingClaims />}
       {error ? (
         <ErrorBox error={error} />
       ) : (
@@ -142,7 +138,6 @@ export function AnimalsPage() {
           }
         }}
         chipNumber={scannedChip}
-        earTag={scannedTag}
         ownerId={scannedOwner}
       />
     </div>
@@ -328,14 +323,10 @@ export function AnimalDetailPage() {
             <AnimalArt species={a.species} label={a.code.replace(/-0+/, '-').replace(/^NC-[A-Z]-?/, 'NC-')} />
           )}
           <div className="mt-4 border-t border-slate-200 pt-4">
-            <p className="mb-2 text-center text-[13px] font-semibold text-slate-700">QR Tag</p>
+            <p className="mb-2 text-center text-[13px] font-semibold text-slate-700">Record QR</p>
             <QrCard
-              code={a.earTag && isQrTagCode(a.earTag) ? a.earTag : a.code}
-              caption={
-                a.earTag && isQrTagCode(a.earTag)
-                  ? 'The tag on the animal. Reprint it if it is hard to read.'
-                  : 'Print and put on the animal, or reissue a lost tag.'
-              }
+              code={a.code}
+              caption="Print it on the animal's record card. Scanning it opens this record."
               print={{ animalIds: a.id }}
               fileName={a.code}
             />

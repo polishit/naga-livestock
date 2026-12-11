@@ -59,7 +59,7 @@ export async function downloadQr(code: string, name?: string) {
   a.remove();
 }
 
-/** Opens the print page for labels (blank tags, animals, a farm's animals or an owner's card). */
+/** Opens the print page for labels (animals, a farm's animals, an owner's card or supplies). */
 export function openPrint(params: Record<string, string | number | (string | number)[]>) {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) p.set(k, Array.isArray(v) ? v.join(',') : String(v));

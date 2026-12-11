@@ -645,7 +645,7 @@ export function WelcomeCard() {
         <div>
           <h2 className="card-title">How the System Works</h2>
           <p className="text-[14px] text-slate-600">
-            Follow these steps in order. &quot;My tasks&quot; below always shows what to do next, and the{' '}
+            Follow these steps in order. &quot;To Do&quot; in the menu always shows what to do next, and the{' '}
             <b>?</b> button at the top of every page explains that page.
           </p>
         </div>

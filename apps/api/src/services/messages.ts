@@ -40,7 +40,7 @@ export async function ownerThread(
 ): Promise<ThreadItem[]> {
   const files = view === 'owner' ? '/api/my/files/' : '/api/files/';
   const account = await prisma.user.findFirst({ where: { ownerId, role: 'OWNER' }, select: { id: true } });
-  const [messages, notes, regs, pops, reports, services, vaccs, signups] = await Promise.all([
+  const [messages, notes, regs, pops, reports, services, signups] = await Promise.all([
     prisma.ownerMessage.findMany({ where: { ownerId }, orderBy: { id: 'desc' }, take: limit }),
     account
       ? prisma.notification.findMany({
@@ -53,7 +53,6 @@ export async function ownerThread(
     prisma.populationRequest.findMany({ where: { ownerId }, orderBy: { id: 'desc' }, take: 50 }),
     prisma.diseaseReport.findMany({ where: { ownerId }, orderBy: { id: 'desc' }, take: 50 }),
     prisma.serviceRequest.findMany({ where: { ownerId }, orderBy: { id: 'desc' }, take: 50 }),
-    prisma.ownerVaccination.findMany({ where: { ownerId }, orderBy: { id: 'desc' }, take: 50 }),
     prisma.activitySignup.findMany({
       where: { ownerId },
       orderBy: { id: 'desc' },
@@ -61,7 +60,7 @@ export async function ownerThread(
       include: { activity: { select: { title: true } } },
     }),
   ]);
-  const farmIds = [...new Set([...pops, ...reports, ...services, ...vaccs].map((x) => x.farmId))];
+  const farmIds = [...new Set([...pops, ...reports, ...services].map((x) => x.farmId))];
   const farms = new Map(
     (await prisma.farm.findMany({ where: { id: { in: farmIds } }, select: { id: true, name: true } })).map(
       (f) => [f.id, f.name],
@@ -128,15 +127,6 @@ export async function ownerThread(
       '/app/vaccination',
       `/vaccination-schedule?pending=${s.id}`,
       farms.get(s.farmId) ?? undefined,
-    );
-  for (const v of vaccs)
-    sent(
-      `ovx${v.id}`,
-      v.createdAt,
-      `Vaccination record sent: ${v.vaccine}`,
-      '/app/vaccination',
-      `/farms/${v.farmId}`,
-      `${v.heads} ${v.species} · ${farms.get(v.farmId) ?? ''}`,
     );
   for (const s of signups)
     sent(

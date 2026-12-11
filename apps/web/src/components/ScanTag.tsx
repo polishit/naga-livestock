@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   Loader2,
   PackageOpen,
-  QrCode,
   ScanLine,
   Search,
   UserRound,
@@ -43,7 +42,7 @@ export interface ScanOwner {
   farms: { id: number; code: string; name: string; barangay: string }[];
 }
 export interface ScanResult {
-  found: 'animal' | 'chip' | 'owner' | 'tag' | 'supply' | 'none';
+  found: 'animal' | 'chip' | 'owner' | 'supply' | 'none';
   /** Warnings: reported missing, inside a quarantine area, dead or sold. */
   alerts?: { level: 'danger' | 'warning'; kind: string; text: string }[];
   number: string | null;
@@ -59,13 +58,6 @@ export interface ScanResult {
     onHand: number;
     status: string | null;
     archived: boolean;
-  };
-  tag?: {
-    id: number;
-    code: string;
-    status: 'AVAILABLE' | 'USED' | 'VOID';
-    voidReason: string | null;
-    pendingClaim: { id: number; code: string; species: string } | null;
   };
 }
 
@@ -193,7 +185,7 @@ export function ScanBox({
       <p className="mt-1.5 text-[12.5px] text-slate-500">
         {busy
           ? busyLabel
-          : 'Use the camera for QR tags. An RFID reader types the chip number here by itself. You can also type it.'}
+          : 'Use the camera for QR codes on record cards. An RFID reader types the chip number here by itself. You can also type it.'}
       </p>
       {error && <p className="mt-1 text-[13px] text-red-600">{error}</p>}
     </div>
@@ -325,47 +317,6 @@ export function ScanAnswer({ r, onAction }: { r: ScanResult; onAction?: () => vo
           )}
           <Button size="sm" variant="outline" onClick={() => go(`/supplies?item=${x.id}`)}>
             Open in Inventory
-          </Button>
-        </div>
-      </div>
-    );
-  }
-  if (r.found === 'tag' && r.tag) {
-    const t = r.tag;
-    const blank = t.status === 'AVAILABLE' && !t.pendingClaim;
-    return (
-      <div
-        className={cn(
-          'rounded-xl border p-4',
-          blank ? 'border-sky-200 bg-sky-50' : 'border-amber-200 bg-amber-50',
-        )}
-      >
-        <p className="flex items-center gap-1.5 text-[13px] font-semibold text-sky-900">
-          <QrCode className="h-4 w-4" /> {blank ? 'Blank QR tag (not on an animal yet)' : 'QR tag'}
-        </p>
-        <p className="mt-1 font-mono text-[17px] font-semibold text-slate-900">{t.code}</p>
-        <p className="text-[14px] text-slate-700">
-          {t.pendingClaim
-            ? `An owner registered a ${t.pendingClaim.species.toLowerCase()} with this tag (${t.pendingClaim.code}). Check it on Individual Livestock.`
-            : t.status === 'VOID'
-              ? `Voided: ${t.voidReason ?? 'no reason given'}. Do not use this tag.`
-              : t.status === 'USED'
-                ? 'Already used.'
-                : 'Put it on an animal and register the animal with it.'}
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {blank && canEdit && (
-            <Button size="sm" onClick={() => go(`/animals?register=1&tag=${t.code}`)}>
-              Register an Animal With This Tag
-            </Button>
-          )}
-          {t.pendingClaim && (
-            <Button size="sm" onClick={() => go(`/animals?claim=${t.pendingClaim!.id}`)}>
-              Check the Owner's Registration
-            </Button>
-          )}
-          <Button size="sm" variant="outline" onClick={() => go(`/tags?q=${t.code}`)}>
-            Open in QR Tag Stock
           </Button>
         </div>
       </div>

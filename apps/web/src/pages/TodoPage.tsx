@@ -1,151 +1,129 @@
-import {
-  ArrowRight,
-  ClipboardCheck,
-  FileWarning,
-  Home,
-  MessageSquare,
-  PawPrint,
-  Search,
-  Syringe,
-  TrendingUp,
-  UserPlus,
-  type LucideIcon,
-} from 'lucide-react';
-import { useState } from 'react';
+import { AlertTriangle, ArrowRight, CheckCircle2, ClipboardCheck } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { fmtDate } from '@livestock/shared';
 import { useAuth } from '@/lib/auth';
 import { useApi } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
-import { Badge, Button, Card, CardHeader } from '@/components/ui';
-import { MyTasksCard } from '@/components/insights';
-import { PageHeader } from '@/components/page';
+import { Badge, Button, Card } from '@/components/ui';
+import { Loading, PageHeader } from '@/components/page';
 
 export interface TodoItem {
-  kind: 'owner' | 'farm' | 'population' | 'report' | 'service' | 'claim' | 'missing' | 'message';
-  id: number;
+  key: string;
+  group: string;
   title: string;
   sub: string;
   action: string;
   link: string;
-  since: string;
+  date: string | null;
+  dateKind: 'waited' | 'due';
+  overdue?: boolean;
   urgent?: boolean;
+  counts: boolean;
 }
 
-const KIND: Record<TodoItem['kind'], { label: string; icon: LucideIcon }> = {
-  service: { label: 'Service Requests', icon: Syringe },
-  report: { label: 'Disease Reports', icon: FileWarning },
-  owner: { label: 'New Owners', icon: UserPlus },
-  farm: { label: 'New Farms', icon: Home },
-  population: { label: 'Head Counts', icon: TrendingUp },
-  claim: { label: 'Animals from the App', icon: PawPrint },
-  missing: { label: 'Missing Animals', icon: Search },
-  message: { label: 'Messages', icon: MessageSquare },
-};
-const ORDER = Object.keys(KIND) as TodoItem['kind'][];
+/** The chips, in this order; any other group follows. */
+const GROUPS = [
+  'From Owners',
+  'Visits and Drives to Close',
+  'Monitoring Zones',
+  'Field visits',
+  'Lab results',
+  'Response measures',
+  'Case locations',
+  'Deworming & vaccinations due',
+  'Head counts',
+  'Farm locations',
+  'Missing Animals',
+  'Supplies and Chips',
+];
 
-/** "Today", "1 day", "5 days" since it was sent. */
-function waited(since: string) {
-  const days = Math.floor((Date.now() - new Date(since).getTime()) / 86_400_000);
-  return days <= 0 ? 'Today' : `${days} day${days === 1 ? '' : 's'}`;
+/** "Waiting: 3 days" for things sent; "Due Dec 15" for follow-ups. */
+function when(t: TodoItem) {
+  if (!t.date) return null;
+  if (t.dateKind === 'waited') {
+    const days = Math.floor((Date.now() - new Date(t.date).getTime()) / 86_400_000);
+    return `Waiting: ${days <= 0 ? 'today' : `${days} day${days === 1 ? '' : 's'}`}`;
+  }
+  return `Due ${fmtDate(t.date.slice(0, 10))}`;
 }
 
 /**
- * Everything owners sent that waits for the office, in one list, oldest first (sick animals with
- * deaths on top). Each row says who sent what and has one button that opens it where it is handled.
+ * The one To Do list: what owners sent, visits and drives to close, and the office's own
+ * follow-ups. Urgent and overdue first. Each row has one button that opens it where it is done.
  */
-export function OwnerTodoCard({ limit }: { limit?: number }) {
+export default function TodoPage() {
   const navigate = useNavigate();
   const { canEdit } = useAuth();
-  const { data } = useApi<TodoItem[]>('/api/review/todo', { refetchInterval: 60_000 });
-  const [kind, setKind] = useState<TodoItem['kind'] | ''>('');
+  const { data, isLoading } = useApi<TodoItem[]>('/api/review/todo', { refetchInterval: 60_000 });
+  const [group, setGroup] = useState('');
   const all = data ?? [];
-  const kinds = ORDER.filter((k) => all.some((x) => x.kind === k));
-  const list = kind ? all.filter((x) => x.kind === kind) : all;
-  const shown = limit ? list.slice(0, limit) : list;
+  const groups = [
+    ...GROUPS.filter((g) => all.some((x) => x.group === g)),
+    ...[...new Set(all.map((x) => x.group))].filter((g) => !GROUPS.includes(g)),
+  ];
+  const list = group ? all.filter((x) => x.group === group) : all;
+  const late = all.filter((x) => x.overdue || x.urgent).length;
   return (
-    <Card>
-      <CardHeader
-        title={
-          <span className="inline-flex items-center gap-2">
-            <ClipboardCheck className="h-5 w-5 text-brand-strong" /> Waiting for You
-            {data && <Badge tone={all.length ? 'red' : 'green'}>{all.length}</Badge>}
-          </span>
-        }
-        actions={
-          limit && all.length > limit ? (
-            <Link to="/todo" className="text-[14px] font-medium text-brand-strong underline">
-              See all {all.length}
-            </Link>
-          ) : undefined
-        }
+    <div>
+      <PageHeader
+        title="To Do"
+        subtitle="Everything that needs the office, in one list. Overdue and urgent first. Select the button to do it."
+        back={false}
       />
-      <p className="px-4 pt-2 text-[14px] text-slate-600">
-        What owners sent from the app. The oldest is first. Select the button to open it.
-      </p>
-      {!limit && kinds.length > 1 && (
-        <div className="flex flex-wrap gap-1.5 px-4 pt-2.5" role="group" aria-label="Show only">
-          <KindChip active={!kind} onClick={() => setKind('')}>
-            All <span className="opacity-70">{all.length}</span>
-          </KindChip>
-          {kinds.map((k) => (
-            <KindChip key={k} active={kind === k} onClick={() => setKind(kind === k ? '' : k)}>
-              {KIND[k].label} <span className="opacity-70">{all.filter((x) => x.kind === k).length}</span>
-            </KindChip>
-          ))}
+      <Card>
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
+          <ClipboardCheck className="h-5 w-5 text-brand-strong" />
+          <span className="text-[16px] font-semibold text-slate-900">{all.length} to do</span>
+          {late > 0 && <Badge tone="red">{late} overdue or urgent</Badge>}
         </div>
-      )}
-      <ul className="mt-2 divide-y divide-slate-100">
-        {data && !all.length && (
-          <li className="px-4 py-6 text-center text-[15px] text-slate-500">
-            All done. Nothing from owners is waiting.
-          </li>
+        {groups.length > 1 && (
+          <div className="flex flex-wrap gap-1.5 px-4 pt-3" role="group" aria-label="Show only">
+            <Chip active={!group} onClick={() => setGroup('')}>
+              All <span className="opacity-70">{all.length}</span>
+            </Chip>
+            {groups.map((g) => (
+              <Chip key={g} active={group === g} onClick={() => setGroup(group === g ? '' : g)}>
+                {g} <span className="opacity-70">{all.filter((x) => x.group === g).length}</span>
+              </Chip>
+            ))}
+          </div>
         )}
-        {shown.map((t) => {
-          const Icon = KIND[t.kind].icon;
-          return (
-            <li key={`${t.kind}-${t.id}`} className="flex items-center justify-between gap-3 px-4 py-3">
-              <div className="flex min-w-0 items-start gap-3">
-                <span
-                  className={cn(
-                    'mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full',
-                    t.urgent ? 'bg-red-50 text-red-600' : 'bg-brand-light text-brand-strong',
-                  )}
-                >
-                  <Icon className="h-[18px] w-[18px]" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[15.5px] font-semibold text-slate-900">{t.title}</p>
-                  <p className="text-[14px] text-slate-600">{t.sub}</p>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[13px] text-slate-500">
-                    Waiting: {waited(t.since)}
-                    {t.urgent && <Badge tone="red">Animals died</Badge>}
-                  </p>
-                </div>
+        {isLoading && <Loading />}
+        <ul className="mt-2 divide-y divide-slate-100">
+          {data && !list.length && (
+            <li className="flex items-center justify-center gap-2 px-4 py-8 text-[15px] text-slate-500">
+              <CheckCircle2 className="h-5 w-5 text-brand-strong" /> All done. Nothing is waiting.
+            </li>
+          )}
+          {list.map((t) => (
+            <li key={t.key} className="flex items-center justify-between gap-3 px-4 py-3">
+              <div className="min-w-0">
+                <p className="text-[15.5px] font-semibold text-slate-900">{t.title}</p>
+                {t.sub && <p className="text-[14px] text-slate-600">{t.sub}</p>}
+                <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[13px] text-slate-500">
+                  <span className="rounded bg-slate-100 px-1.5 py-px text-slate-600">{t.group}</span>
+                  {when(t)}
+                  {t.urgent && <Badge tone="red">Urgent</Badge>}
+                  {!t.urgent && t.overdue && <Badge tone="red">Overdue</Badge>}
+                </p>
               </div>
               <Button
                 className="shrink-0"
-                variant={t.urgent ? 'default' : 'outline'}
+                variant={t.urgent || t.overdue ? 'default' : 'outline'}
                 onClick={() => navigate(t.link)}
               >
                 {canEdit ? t.action : 'View'} <ArrowRight />
               </Button>
             </li>
-          );
-        })}
-      </ul>
-    </Card>
+          ))}
+        </ul>
+      </Card>
+    </div>
   );
 }
 
-function KindChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -163,19 +141,39 @@ function KindChip({
   );
 }
 
-/** The To Do page: what owners sent, then the office's own follow-ups. */
-export default function TodoPage() {
+/** One line on the Dashboard: how much is waiting, with a link to the To Do list. */
+export function TodoReminder() {
+  const counts = useApi<{ todo?: number; todoOverdue?: number }>('/api/review/summary', {
+    refetchInterval: 60_000,
+  }).data;
+  const n = counts?.todo ?? 0;
+  if (!counts) return null;
+  const late = counts.todoOverdue ?? 0;
   return (
-    <div>
-      <PageHeader
-        title="To Do"
-        subtitle="Start here each day. First what owners sent, then the office's own follow-ups."
-        back={false}
-      />
-      <OwnerTodoCard />
-      <div className="mt-4">
-        <MyTasksCard />
-      </div>
-    </div>
+    <Link
+      to="/todo"
+      className={cn(
+        'mb-4 flex items-center gap-3 rounded-xl border px-4 py-3 text-[15px] hover:shadow-sm',
+        late ? 'border-red-200 bg-red-50 text-red-900' : 'border-slate-200 bg-white text-slate-800',
+      )}
+    >
+      {late ? (
+        <AlertTriangle className="h-5 w-5 shrink-0 text-red-600" />
+      ) : (
+        <ClipboardCheck className="h-5 w-5 shrink-0 text-brand-strong" />
+      )}
+      <span className="flex-1">
+        {n ? (
+          <>
+            You have <b>{n}</b> thing{n === 1 ? '' : 's'} waiting{late ? ` (${late} overdue or urgent)` : ''}.
+          </>
+        ) : (
+          'Nothing is waiting. All done.'
+        )}
+      </span>
+      <span className="inline-flex items-center gap-1 font-semibold">
+        Open To Do <ArrowRight className="h-4 w-4" />
+      </span>
+    </Link>
   );
 }
