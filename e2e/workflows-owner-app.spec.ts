@@ -324,6 +324,8 @@ test('vaccination schedule and announcements reach the owner; the public page sh
   const { ctx, page: p } = await phone(browser);
   await ownerLogin(p);
   await p.getByRole('link', { name: 'Vaccination', exact: true }).click();
+  // Requests show first; activities and drives are on their own tab.
+  await p.getByRole('tab', { name: 'Activities & Drives' }).click();
   await expect(p.getByRole('heading', { name: 'Hog cholera vaccination' })).toBeVisible();
   await p.getByRole('button', { name: 'Sign up my animals' }).click();
   await p.getByLabel('Livestock (required)').selectOption('Pig');
@@ -443,12 +445,16 @@ test('the owner requests a service from the catalog; it goes through every step'
   const { ctx, page: own } = await phone(browser);
   await ownerLogin(own);
   await own.goto('/app/vaccination');
-  await own.getByRole('tab', { name: /Requests/ }).click();
-  await expect(own.getByText('Services Offered')).toBeVisible();
+  // Requests is the first tab; the steps explain how a request goes.
+  await expect(own.getByRole('tab', { name: /Requests/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(own.getByText('How to request a service')).toBeVisible();
   await own.getByRole('button', { name: 'Request a Service' }).click();
   await own.getByRole('button', { name: 'Send Request' }).click();
-  await expect(own.getByText('Select the service')).toBeVisible();
-  await own.getByRole('radio', { name: /Veterinary Check-up/ }).click();
+  await expect(own.getByText('Select the service', { exact: true })).toBeVisible();
+  const service = own.getByRole('combobox', { name: 'Service' });
+  await service.selectOption({
+    label: await service.locator('option', { hasText: 'Veterinary Check-up' }).first().innerText(),
+  });
   await expect(own.getByText(/Please prepare:/)).toBeVisible();
   // Tap a suggested day (or the first open day), then send.
   const slot = own.getByRole('button', { name: /^(Mon|Tue|Wed|Thu|Fri)/ }).first();
@@ -497,7 +503,12 @@ test('the owner requests a service from the catalog; it goes through every step'
 
   // A second request: the owner asks for another date, then cancels it.
   await own.getByRole('button', { name: 'Request a Service' }).click();
-  await own.getByRole('radio', { name: /^Deworming/ }).click();
+  await service.selectOption({
+    label: await service
+      .locator('option', { hasText: /^Deworming/ })
+      .first()
+      .innerText(),
+  });
   await own.getByRole('button', { name: 'Send Request' }).click();
   await expectToast(own, 'Request sent. The office will tell you the date.');
   // The newest request is listed first.
@@ -515,6 +526,10 @@ test('the owner requests a service from the catalog; it goes through every step'
   await card.getByRole('button', { name: 'Cancel Request' }).click();
   await expectToast(own, 'Request cancelled.');
   await expect(own.getByText('Cancelled').first()).toBeVisible();
+  // Request Again opens the form with the same service filled in.
+  await card.getByRole('button', { name: 'Request Again' }).first().click();
+  await expect(service).not.toHaveValue('');
+  await expect(service.locator('option:checked')).toContainText('Deworming');
   await ctx.close();
 });
 

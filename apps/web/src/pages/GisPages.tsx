@@ -1,5 +1,4 @@
 import {
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -7,7 +6,6 @@ import {
   Pause,
   Pencil,
   Play,
-  Plus,
   Radar,
   X,
 } from 'lucide-react';
@@ -36,12 +34,12 @@ import { useAuth } from '@/lib/auth';
 import { useApi, useBarangayShapes } from '@/lib/hooks';
 import { cn, qs } from '@/lib/utils';
 import { ExportButtons } from '@/components/ExportButtons';
-import { HEAD_SIZES, MapView } from '@/components/MapView';
+import { MapView } from '@/components/MapView';
 import { RadiusSelect } from '@/components/RadiusSelect';
 import { ErrorBox, FilterField, FilterSelect, MoreFilters, PageHeader, StatCard } from '@/components/page';
 import { LiftZoneDialog, ZoneDialog, type Zone } from './OutreachPages';
 import { CaseLegend, CaseStatusBadge, SpeciesChip } from '@/components/status';
-import { Badge, Button, Card, CardHeader, Checkbox, Input, Tabs } from '@/components/ui';
+import { Badge, Button, Card, CardHeader, Input, Tabs } from '@/components/ui';
 import {} from '@/dialogs/surveillance';
 import { FarmVisitLauncher } from '@/dialogs/services';
 import { LastVisit, RaisedBadge } from '@/components/livestock';
@@ -59,7 +57,6 @@ import type { CaseRow, FarmSummary, RadiusResult } from './types';
  */
 function useLivestockMap(species: string, raised: string) {
   const { data: farms } = useApi<FarmSummary[]>('/api/farms');
-  const { data: cases } = useApi<CaseRow[]>('/api/cases');
   const { data: shapes } = useBarangayShapes();
   const headOf = (f: FarmSummary) =>
     species ? (f.species.find((s) => s.species === species)?.count ?? 0) : f.total;
@@ -67,25 +64,21 @@ function useLivestockMap(species: string, raised: string) {
     (!species || headOf(f) > 0) && (!raised || f.livestockRaised === raised);
   // Figures per barangay (same livestock filters as the farms).
   const stats = useMemo(() => {
-    const out = new Map<string, { farms: number; head: number; openCases: number }>();
-    for (const b of BARANGAYS) out.set(b, { farms: 0, head: 0, openCases: 0 });
+    const out = new Map<string, { farms: number; head: number }>();
+    for (const b of BARANGAYS) out.set(b, { farms: 0, head: 0 });
     for (const f of farms ?? []) {
       const r = out.get(f.barangay);
       if (!r || !matches(f)) continue;
       r.farms += 1;
       r.head += headOf(f);
     }
-    for (const c of cases ?? []) {
-      const r = out.get(c.barangay);
-      if (r && !c.closed && (!species || c.species === species)) r.openCases += 1;
-    }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [farms, cases, species, raised]);
+  }, [farms, species, raised]);
   const popMax = Math.max(0, ...[...stats.values()].map((s) => s.head));
-  const popBreaks = classBreaks(popMax);
-  const popColour = (k: number) =>
-    GREENS()[popBreaks.length === 1 ? 3 : Math.round((k * 4) / Math.max(1, popBreaks.length - 1))];
+  // Three shades: low, medium and high head counts (none = grey).
+  const popBreaks = threeBreaks(popMax);
+  const popColour = (k: number) => THREE_GREENS[k] ?? THREE_GREENS[2];
   const popFill = (b: string) => {
     const v = stats.get(b)?.head ?? 0;
     if (!v) return ZERO_FILL;
@@ -96,144 +89,59 @@ function useLivestockMap(species: string, raised: string) {
       ),
     );
   };
-  // Farms with an open disease case get a red ring; active monitoring zones are drawn as circles.
-  const { data: zones } = useApi<Zone[]>('/api/zones');
-  const caseFarms = useMemo(
-    () => new Set((cases ?? []).filter((c) => !c.closed && !c.voided).map((c) => c.farmId)),
-    [cases],
-  );
-  const zoneCircles = (zones ?? [])
-    .filter((z) => z.status === 'ACTIVE')
-    .map((z) => ({ lat: z.lat, lng: z.lng, radius: z.radiusM, dashed: true }));
-  /** The farms as Livestock Map dots (colour = main livestock, size = heads). */
-  const dots = (list: FarmSummary[]) =>
-    list.map((f) => ({ ...f, total: headOf(f), bySize: true, alert: caseFarms.has(f.id) }));
-  return {
-    farms,
-    shapes,
-    stats,
-    headOf,
-    matches,
-    popMax,
-    popBreaks,
-    popColour,
-    popFill,
-    dots,
-    zoneCircles,
-    caseFarms,
-  };
+  /** The farms as Livestock Map dots (colour = main livestock; counts show on hover). */
+  const dots = (list: FarmSummary[]) => list.map((f) => ({ ...f, total: headOf(f), bySize: true }));
+  return { farms, shapes, stats, headOf, matches, popMax, popBreaks, popColour, popFill, dots };
 }
 
 /** The main livestock of a farm (most heads). */
 const mainSpecies = (f: FarmSummary) =>
   [...f.species].sort((a, b) => b.count - a.count)[0]?.species as Species | undefined;
 
-/**
- * The key of the Livestock Map: what the dot colours, dot sizes, red rings, dashed circles and
- * barangay shading mean. Folded on phones (tap to open), open on wider screens.
- */
+/** The key of the Livestock Map: dot colours (main livestock) and the three barangay shades. */
 function LivestockLegend({
   shade,
   popBreaks,
   popColour,
   farms,
-  zones,
-  alerts,
 }: {
   shade: boolean;
   popBreaks: [number, number][];
   popColour: (k: number) => string;
   farms: FarmSummary[];
-  zones: number;
-  alerts: number;
 }) {
-  const [open, setOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 640);
   const present = SPECIES.filter((sp) => farms.some((f) => mainSpecies(f) === sp));
+  const names = ['Low', 'Medium', 'High'];
   return (
     <div
       role="group"
       aria-label="Map legend"
-      className="mb-2 rounded-xl border border-slate-200 bg-white text-[12.5px] text-slate-700"
+      className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[12.5px] text-slate-700"
     >
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left"
-      >
-        <span className="text-[12px] font-semibold uppercase tracking-wide text-slate-500">Map Legend</span>
-        <ChevronDown className={cn('h-4 w-4 text-slate-400 transition-transform', open && 'rotate-180')} />
-      </button>
-      {open && (
-        <div className="grid gap-3 border-t border-slate-100 px-3 py-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <p className="mb-1 font-semibold text-slate-600">Dot colour: main livestock</p>
-            <div className="flex flex-wrap gap-x-3 gap-y-1">
-              {(present.length ? present : SPECIES.slice(0, 4)).map((sp) => (
-                <span key={sp} className="inline-flex items-center gap-1">
-                  <span
-                    className="h-3 w-3 rounded-full border-2 border-white shadow"
-                    style={{ background: SPECIES_COLORS[sp] }}
-                  />
-                  {sp}
-                </span>
-              ))}
-            </div>
-          </div>
-          <div>
-            <p className="mb-1 font-semibold text-slate-600">Dot size: number of heads</p>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              {HEAD_SIZES.map((h) => (
-                <span key={h.label} className="inline-flex items-center gap-1">
-                  <span
-                    className="rounded-full bg-slate-500"
-                    style={{ width: h.px * 0.8, height: h.px * 0.8 }}
-                  />
-                  {h.label}
-                </span>
-              ))}
-            </div>
-          </div>
-          <div>
-            <p className="mb-1 font-semibold text-slate-600">Disease</p>
-            <div className="flex flex-wrap gap-x-3 gap-y-1">
-              <span className="inline-flex items-center gap-1">
-                <span className="h-3 w-3 rounded-full bg-slate-400 shadow-[0_0_0_2px_#dc2626]" /> Open case on
-                the farm
-                {alerts ? ` (${alerts})` : ''}
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-3 w-4 rounded-full border-2 border-dashed border-red-600 bg-red-50" />{' '}
-                Monitoring zone
-                {zones ? ` (${zones})` : ''}
-              </span>
-            </div>
-          </div>
-          {shade && (
-            <div>
-              <p className="mb-1 font-semibold text-slate-600">Barangay shading: livestock heads</p>
-              <div className="flex items-center gap-1">
-                <span className="text-slate-500">Fewer</span>
-                <span className="h-3 w-4 rounded-sm" style={{ background: ZERO_FILL }} title="0" />
-                {popBreaks.map(([lo, hi], k) => (
-                  <span
-                    key={k}
-                    className="h-3 w-4 rounded-sm"
-                    style={{ background: popColour(k) }}
-                    title={lo === hi ? fmtNumber(lo) : `${fmtNumber(lo)}–${fmtNumber(hi)}`}
-                  />
-                ))}
-                <span className="text-slate-500">More</span>
-              </div>
-              {popBreaks.length > 0 && (
-                <p className="mt-0.5 text-[11.5px] text-slate-500">
-                  0 to {fmtNumber(popBreaks[popBreaks.length - 1][1])} heads per barangay
-                </p>
-              )}
-            </div>
-          )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="font-semibold text-slate-600">Main livestock:</span>
+        {(present.length ? present : SPECIES.slice(0, 4)).map((sp) => (
+          <span key={sp} className="inline-flex items-center gap-1">
+            <span
+              className="h-3 w-3 rounded-full border-2 border-white shadow"
+              style={{ background: SPECIES_COLORS[sp] }}
+            />
+            {sp}
+          </span>
+        ))}
+      </div>
+      {shade && popBreaks.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="font-semibold text-slate-600">Heads per barangay:</span>
+          {popBreaks.map(([lo, hi], k) => (
+            <span key={k} className="inline-flex items-center gap-1">
+              <span className="h-3 w-4 rounded-sm" style={{ background: popColour(k) }} />
+              {names[k]} ({lo === hi ? fmtNumber(lo) : `${fmtNumber(lo)}–${fmtNumber(hi)}`})
+            </span>
+          ))}
         </div>
       )}
+      <span className="text-slate-500">Point at a farm to see its counts.</span>
     </div>
   );
 }
@@ -252,34 +160,17 @@ export function LivestockMapView({
   className?: string;
 }) {
   const navigate = useNavigate();
-  const {
-    farms,
-    shapes,
-    stats,
-    matches,
-    popMax,
-    popBreaks,
-    popColour,
-    popFill,
-    dots,
-    zoneCircles,
-    caseFarms,
-  } = useLivestockMap(species, '');
+  const { farms, shapes, stats, matches, popMax, popBreaks, popColour, popFill, dots } = useLivestockMap(
+    species,
+    '',
+  );
   const shown = (farms ?? []).filter((f) => f.mapped && matches(f) && (!barangay || f.barangay === barangay));
   return (
     <div>
-      <LivestockLegend
-        shade
-        popBreaks={popBreaks}
-        popColour={popColour}
-        farms={shown}
-        zones={zoneCircles.length}
-        alerts={shown.filter((f) => caseFarms.has(f.id)).length}
-      />
+      <LivestockLegend shade popBreaks={popBreaks} popColour={popColour} farms={shown} />
       <MapView
         className={className}
         farms={dots(shown)}
-        circles={zoneCircles}
         areas={
           shapes
             ? {
@@ -307,24 +198,12 @@ export function GisMapPage() {
   const [barangay, setBarangay] = useState(params.get('barangay') ?? '');
   const [species, setSpecies] = useState('');
   const [raised, setRaised] = useState('');
-  const [shade, setShade] = useState(true);
+  const shade = true;
   const [panel, setPanel] = useState<'barangays' | 'farms'>('barangays');
   const [selFarmId, setSelFarmId] = useState<number | null>(null);
   const [visitFarm, setVisitFarm] = useState<number | null>(null);
-  const {
-    farms,
-    shapes,
-    stats,
-    headOf,
-    matches,
-    popMax,
-    popBreaks,
-    popColour,
-    popFill,
-    dots,
-    zoneCircles,
-    caseFarms,
-  } = useLivestockMap(species, raised);
+  const { farms, shapes, stats, headOf, matches, popMax, popBreaks, popColour, popFill, dots } =
+    useLivestockMap(species, raised);
   const shownFarms = useMemo(
     () =>
       (farms ?? [])
@@ -376,41 +255,37 @@ export function GisMapPage() {
           all="All barangays"
           className="w-[calc(50%-4px)] sm:w-48"
         />
-        <MoreFilters
-          active={[species, raised].filter(Boolean).length + (shade ? 0 : 1)}
-          onClear={() => (setSpecies(''), setRaised(''), setShade(true))}
-        >
-          <FilterSelect
-            label="Livestock"
-            value={species}
-            onChange={setSpecies}
-            options={SPECIES}
-            all="All livestock"
-          />
-          <FilterSelect
-            label="Farm (Livestock Raised)"
-            value={raised}
-            onChange={setRaised}
-            options={LIVESTOCK_RAISED}
-            all="All farms"
-          />
-          <Checkbox label="Shade barangays by head count" checked={shade} onChange={setShade} />
-        </MoreFilters>
+        <FilterSelect
+          label="Livestock"
+          value={species}
+          onChange={setSpecies}
+          options={SPECIES}
+          all="All livestock"
+          className="w-[calc(50%-4px)] sm:w-44"
+        />
+        <FilterSelect
+          label="Livestock Raised"
+          value={raised}
+          onChange={setRaised}
+          options={LIVESTOCK_RAISED}
+          all="All farm types"
+          className="w-[calc(50%-4px)] sm:w-48"
+        />
+        {(barangay || species || raised || q) && (
+          <Button
+            variant="ghost"
+            onClick={() => (setBarangay(''), setSpecies(''), setRaised(''), setQ(''), setSelFarmId(null))}
+          >
+            <X /> Clear
+          </Button>
+        )}
       </Card>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_360px]">
         <div>
-          <LivestockLegend
-            shade={shade}
-            popBreaks={popBreaks}
-            popColour={popColour}
-            farms={shownFarms}
-            zones={zoneCircles.length}
-            alerts={shownFarms.filter((f) => caseFarms.has(f.id)).length}
-          />
+          <LivestockLegend shade={shade} popBreaks={popBreaks} popColour={popColour} farms={shownFarms} />
           <MapView
             className="h-[440px] lg:h-[620px]"
             farms={dots(shownFarms).map((f) => ({ ...f, selected: selFarm?.id === f.id }))}
-            circles={zoneCircles}
             areas={
               shapes
                 ? {
@@ -474,13 +349,6 @@ export function GisMapPage() {
                       <Button size="xs" onClick={() => setVisitFarm(selFarm.id)}>
                         <ClipboardCheck /> Record Visit
                       </Button>
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        onClick={() => navigate(`/cases/new?farm=${selFarm.id}`)}
-                      >
-                        <Plus /> Report Disease
-                      </Button>
                     </>
                   )}
                 </div>
@@ -502,7 +370,7 @@ export function GisMapPage() {
                   </button>
                 }
               />
-              <div className="grid grid-cols-3 gap-2 px-4 py-3 text-center">
+              <div className="grid grid-cols-2 gap-2 px-4 py-3 text-center">
                 <div>
                   <div className="text-[20px] font-semibold text-slate-900">{fmtNumber(sel.farms)}</div>
                   <div className="text-[12px] text-slate-500">Farms</div>
@@ -510,17 +378,6 @@ export function GisMapPage() {
                 <div>
                   <div className="text-[20px] font-semibold text-slate-900">{fmtNumber(sel.head)}</div>
                   <div className="text-[12px] text-slate-500">Head</div>
-                </div>
-                <div>
-                  <div
-                    className={cn(
-                      'text-[20px] font-semibold',
-                      sel.openCases ? 'text-red-700' : 'text-slate-900',
-                    )}
-                  >
-                    {sel.openCases}
-                  </div>
-                  <div className="text-[12px] text-slate-500">Open Cases</div>
                 </div>
               </div>
             </Card>
@@ -569,7 +426,6 @@ export function GisMapPage() {
                         </span>
                         <span className="mt-0.5 block text-[12px] text-slate-500">
                           {v.farms} farm{v.farms === 1 ? '' : 's'}
-                          {v.openCases ? ` · ${v.openCases} open case${v.openCases === 1 ? '' : 's'}` : ''}
                         </span>
                       </button>
                     </li>
@@ -1120,19 +976,21 @@ function OutbreakTimeline({ disease, barangay }: { disease: string; barangay: st
 
 /* ---------------- Map colours ---------------- */
 
-function GREENS() {
-  return ['#e5f5e0', '#c7e9c0', '#74c476', '#31a354', '#006d2c'];
-}
-const ZERO_FILL = '#e2e8f0';
-
-/** Five equal classes from 1 to the highest value (0 is shown separately, in grey). */
-function classBreaks(max: number) {
+/** Livestock Map: three shades (low, medium, high). */
+const THREE_GREENS = ['#c7e9c0', '#41ab5d', '#00592a'];
+/** Three equal classes from 1 to the highest value (0 is shown separately, in grey). */
+function threeBreaks(max: number): [number, number][] {
   if (max <= 0) return [];
-  const step = Math.max(1, Math.ceil(max / 5));
-  const out: [number, number][] = [];
-  for (let lo = 1; lo <= max && out.length < 5; lo += step) out.push([lo, Math.min(max, lo + step - 1)]);
-  return out;
+  if (max < 3) return [[1, max]];
+  const step = Math.ceil(max / 3);
+  return [
+    [1, step],
+    [step + 1, Math.min(max, 2 * step)],
+    [2 * step + 1, max],
+  ];
 }
+
+const ZERO_FILL = '#e2e8f0';
 
 /* ---------------- Farms to monitor (radius analysis) ---------------- */
 

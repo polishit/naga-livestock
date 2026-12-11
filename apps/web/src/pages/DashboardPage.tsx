@@ -10,7 +10,7 @@ import {
   Syringe,
   Users,
 } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   BARANGAYS,
@@ -33,10 +33,9 @@ import {
   TrendBars,
 } from '@/components/charts';
 import type { MonthlyReportData } from '@/lib/print';
-const LivestockMapView = lazy(() => import('./GisPages').then((m) => ({ default: m.LivestockMapView })));
 import { ErrorBox, FilterSelect, Loading, MoreFilters, PageHeader, StatCard } from '@/components/page';
 import { HotspotBanner, MyTasksCard, WelcomeCard } from '@/components/insights';
-import { Button, Card, CardHeader } from '@/components/ui';
+import { Card, CardHeader } from '@/components/ui';
 import type { Overview } from './types';
 
 export default function DashboardPage() {
@@ -200,27 +199,7 @@ export default function DashboardPage() {
             <MyTasksCard />
           </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.4fr_1fr]">
-            <Card>
-              <CardHeader
-                title="Livestock Map"
-                actions={
-                  <Button variant="outline" size="xs" asChild>
-                    <Link to="/gis-map">Open Livestock Map</Link>
-                  </Button>
-                }
-              />
-              <div className="p-4">
-                {/* The same map as the Livestock Map page. */}
-                <Suspense fallback={<div className="h-[300px] rounded-lg bg-slate-100 sm:h-[380px]" />}>
-                  <LivestockMapView
-                    barangay={barangay}
-                    species={species}
-                    className="h-[300px] sm:h-[380px]"
-                  />
-                </Suspense>
-              </div>
-            </Card>
+          <div className="mt-4">
             <Card>
               <CardHeader title="Recent Activity" />
               <ul className="space-y-3.5 px-4 py-4">

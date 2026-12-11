@@ -180,7 +180,7 @@ export async function suggestDates(opts: {
     where: { status: 'ACTIVE', role: { in: ['VETERINARIAN', 'TECHNICIAN'] } },
   });
   const capacity = Math.max(1, staff) * (s.visitsPerStaffPerDay ?? 4);
-  const [activities, requests, dueRow] = await Promise.all([
+  const [activities, requests, dueRow, dues] = await Promise.all([
     prisma.vaccinationActivity.findMany({
       where: { status: { in: ['SCHEDULED', 'ONGOING'] }, date: { gte: new Date(start), lte: new Date(end) } },
     }),
@@ -203,6 +203,16 @@ export async function suggestDates(opts: {
           orderBy: { nextDate: 'asc' },
         })
       : null,
+    // Doses due (shown on the Service Schedule calendar): each farm due is a visit for the team.
+    prisma.vaccination.findMany({
+      where: {
+        voidedAt: null,
+        reminderDone: false,
+        nextDate: { gte: new Date(start), lte: new Date(end) },
+        ...liveReminder,
+      },
+      select: { farmId: true, nextDate: true },
+    }),
   ]);
   const reqFarms = new Map(
     (
@@ -221,8 +231,10 @@ export async function suggestDates(opts: {
     if (FIXED_HOLIDAYS[d.slice(5)] || extra.has(d)) continue;
     const acts = activities.filter((a) => ymd(a.date) === d);
     const reqs = requests.filter((r) => ymd(r.scheduledDate) === d);
-    // An activity takes about three farm visits' worth of the team's day.
-    const load = acts.length * 3 + reqs.length;
+    const dueFarms = new Set(dues.filter((v) => ymd(v.nextDate) === d).map((v) => v.farmId)).size;
+    // The same things as the calendar: an activity takes about three farm visits' worth of the
+    // team's day; each scheduled visit and each farm with a dose due is one visit.
+    const load = acts.length * 3 + reqs.length + dueFarms;
     if (load >= capacity) continue;
     const reasons: string[] = [];
     let score = 100 - i * 2 - load * 3;
@@ -251,7 +263,14 @@ export async function suggestDates(opts: {
         );
       } else if (d < dueDate) score -= 10;
     }
-    if (!reasons.length) reasons.push(i === 0 ? 'Earliest working day' : `${dayName(d)}: open`);
+    const busy = [
+      acts.length ? `${acts.length} activit${acts.length === 1 ? 'y' : 'ies'}` : '',
+      reqs.length ? `${reqs.length} visit${reqs.length === 1 ? '' : 's'}` : '',
+      dueFarms ? `${dueFarms} farm${dueFarms === 1 ? '' : 's'} with doses due` : '',
+    ].filter(Boolean);
+    if (busy.length) reasons.push(`On the calendar: ${busy.join(', ')}`);
+    if (!reasons.length)
+      reasons.push(i === 0 ? 'Earliest working day' : `${dayName(d)}: nothing scheduled yet`);
     reasons.push(`${capacity - load} of ${capacity} visit slots free`);
     out.push({ date: d, reasons, load, capacity, score });
   }

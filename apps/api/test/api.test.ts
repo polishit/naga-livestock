@@ -3427,11 +3427,20 @@ describe('Service Availment: Scan & Serve and suggested dates', () => {
       kind: 'CHIPPING',
       title: 'RFID chipping',
       vaccine: 'should be dropped',
-      species: 'All',
+      species: 'Cattle',
       barangay: 'ALL',
       date: today,
     });
     expect(act.status).toBe(201);
+    // Only pigs, cattle and carabao are chipped.
+    const goat = await admin.post('/api/activities').send({
+      kind: 'CHIPPING',
+      title: 'RFID chipping goats',
+      species: 'Goat',
+      barangay: 'ALL',
+      date: today,
+    });
+    expect(goat.status).toBe(400);
     expect(act.body.vaccine).toBeNull();
     const list = (await admin.get('/api/activities')).body;
     expect(list.find((a: { id: number }) => a.id === act.body.id).kindLabel).toBe('RFID Chipping Drive');
@@ -4462,17 +4471,15 @@ describe('Supplies: QR labels, issuing to activities, planned vs used; owner rec
       .post('/api/population/groups')
       .send({ farmId: f.body.id, species: 'Cattle', count: 3 });
     const cow = await admin.post('/api/animals').send({ groupId: g.body.id, sex: 'Female', earTag: 'REC-1' });
-    await admin
-      .post('/api/vaccinations')
-      .send({
-        farmId: f.body.id,
-        target: 'GROUP',
-        groupId: g.body.id,
-        count: 3,
-        serviceType: 'DEWORMING',
-        vaccine: 'Albendazole',
-        date: isoDate(),
-      });
+    await admin.post('/api/vaccinations').send({
+      farmId: f.body.id,
+      target: 'GROUP',
+      groupId: g.body.id,
+      count: 3,
+      serviceType: 'DEWORMING',
+      vaccine: 'Albendazole',
+      date: isoDate(),
+    });
     const bcrypt = (await import('bcryptjs')).default;
     await prisma.user.create({
       data: {

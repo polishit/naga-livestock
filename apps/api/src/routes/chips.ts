@@ -238,9 +238,11 @@ chipsRouter.get(
         // "To collect": still on an animal that died or was slaughtered.
         ...(status === 'COLLECT'
           ? { status: 'IN_USE', animal: { status: { in: ['DECEASED', 'SLAUGHTERED'] as const } } }
-          : status
-            ? { status }
-            : {}),
+          : status === 'BROKEN'
+            ? { status: { in: ['DAMAGED', 'LOST'] } }
+            : status
+              ? { status }
+              : {}),
         ...(q ? { number: { contains: q } } : {}),
       },
       include: { animal: { include: animalWith }, _count: { select: { assignments: true } } },

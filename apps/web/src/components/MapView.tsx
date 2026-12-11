@@ -17,6 +17,7 @@ import {
   CASE_MARKER_COLORS,
   CASE_STATUS_LABELS,
   NAGA_CENTER,
+  fmtNumber,
   SPECIES_COLORS,
   caseMarkerKind,
   type CaseStatus,
@@ -104,7 +105,8 @@ function farmIcon(f: FarmMarker) {
     | Species
     | undefined;
   if (f.bySize) {
-    const px = headSize(f.total ?? 0) + (f.selected ? 6 : 0);
+    // One dot size for every farm; the counts show when the pointer is on the dot.
+    const px = f.selected ? 20 : 14;
     const fill = dominant ? SPECIES_COLORS[dominant] : '#94a3b8';
     const ringPx = f.alert ? 3 : 0;
     const box = px + 2 * ringPx + 4;
@@ -389,6 +391,21 @@ export function MapView({
               icon={farmIcon(f)}
               eventHandlers={onFarmClick ? { click: () => onFarmClick(f) } : undefined}
             >
+              {f.bySize && (
+                <Tooltip direction="top" offset={[0, -8]} opacity={1}>
+                  <div className="text-[12.5px] leading-snug">
+                    <div className="font-semibold">{f.name}</div>
+                    <div>{fmtNumber(f.total ?? 0)} head</div>
+                    {(f.species ?? [])
+                      .filter((s) => s.count > 0)
+                      .map((s) => (
+                        <div key={s.species} className="text-slate-600">
+                          {s.species}: {fmtNumber(s.count)}
+                        </div>
+                      ))}
+                  </div>
+                </Tooltip>
+              )}
               {!onFarmClick && (
                 <Popup>
                   <div className="min-w-[180px] text-[13px]">

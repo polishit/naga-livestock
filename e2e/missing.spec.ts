@@ -10,9 +10,8 @@ test('missing animal reported, then found by scanning its tag', async ({ page })
   await page.getByRole('button', { name: 'Report Missing Animal' }).click();
   const f = dialog(page);
   const owner = f.getByRole('combobox', { name: /^Owner/ });
-  await owner.selectOption({
-    label: await owner.locator('option', { hasText: 'Juan Dela Cruz' }).first().innerText(),
-  });
+  // Two owners are named Juan Dela Cruz (another test adds the second): pick OWN-0001, who owns Hillside Ranch.
+  await owner.selectOption('1');
   const farm = f.getByRole('combobox', { name: /^Farm/ });
   await farm.selectOption({ label: 'Hillside Ranch' });
   const tagged = f.getByRole('combobox', { name: /^Tagged Animal/ });
@@ -34,7 +33,7 @@ test('missing animal reported, then found by scanning its tag', async ({ page })
   await d.getByRole('textbox', { name: 'Where exactly' }).fill('Carolina chapel');
   await d.getByRole('button', { name: 'Save Found Animal' }).click();
   await expectToast(page, /It is the animal reported missing in MIS-\d+; the owner was told/);
-  await page.getByRole('tab', { name: /^Found \(/ }).click();
+  await page.getByRole('button', { name: /Returned to Owner/ }).click();
   await expect(page.getByRole('cell', { name: /1 Carabao · NC-/ })).toBeVisible();
 
   // Decision Support opens and lists items with their next step.

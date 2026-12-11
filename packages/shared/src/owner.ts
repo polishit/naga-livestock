@@ -540,17 +540,29 @@ export const ACTIVITY_KIND_LABELS: Record<ActivityKind, string> = {
   OTHER: 'Other Activity',
 };
 
-export const activitySchema = z.object({
-  kind: z.enum(ACTIVITY_KINDS).default('VACCINATION'),
-  title: reqText(160, 'Enter a title'),
-  vaccine: optText(120),
-  species: z.union([species, z.literal('All')], { errorMap: () => ({ message: 'Select the livestock' }) }),
-  barangay: z.union([barangay, z.literal('ALL')], { errorMap: () => ({ message: 'Select a barangay' }) }),
-  date: reqDate,
-  time: optText(40),
-  venue: optText(200),
-  notes: optText(2000),
-});
+/** An RFID chipping drive is only for the large animals the office chips: pigs, cattle and carabao. */
+export const CHIPPING_SPECIES = ['Pig', 'Cattle', 'Carabao'] as const;
+
+export const activitySchema = z
+  .object({
+    kind: z.enum(ACTIVITY_KINDS).default('VACCINATION'),
+    title: reqText(160, 'Enter a title'),
+    vaccine: optText(120),
+    species: z.union([species, z.literal('All')], { errorMap: () => ({ message: 'Select the livestock' }) }),
+    barangay: z.union([barangay, z.literal('ALL')], { errorMap: () => ({ message: 'Select a barangay' }) }),
+    date: reqDate,
+    time: optText(40),
+    venue: optText(200),
+    notes: optText(2000),
+  })
+  .superRefine((d, ctx) => {
+    if (d.kind === 'CHIPPING' && !(CHIPPING_SPECIES as readonly string[]).includes(d.species))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['species'],
+        message: 'A chipping drive is for Pig, Cattle or Carabao',
+      });
+  });
 export type ActivityInput = z.infer<typeof activitySchema>;
 export const activityStatusSchema = z
   .object({ status: z.enum(ACTIVITY_STATUSES), reason: optText(300), photoKeys })
@@ -623,7 +635,13 @@ export const announcementSchema = z
     eventTime: optText(60),
     venue: optText(160),
     /** The livestock it is for; none = all */
-    species: z.preprocess((v) => (v == null || v === '' ? [] : v), z.array(species).max(SPECIES.length)),
+    /** The livestock it is for (the usual kinds, or others the staff typed in); none = all */
+    species: z.preprocess(
+      (v) => (v == null || v === '' ? [] : v),
+      z
+        .array(z.string().trim().min(1, 'Enter the animal').max(40, 'Too long'))
+        .max(15, 'At most 15 kinds of animals'),
+    ),
     requirements: optText(500),
     contactPerson: optText(120),
     contactNumber: optText(40),

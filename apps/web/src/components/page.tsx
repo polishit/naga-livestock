@@ -448,3 +448,27 @@ const FILTER_DOT: Record<Tone, string> = {
   violet: 'bg-violet-500',
   slate: 'bg-slate-400',
 };
+
+/**
+ * Above a table filtered by the boxes on top: what is shown, and "Show All" to clear it.
+ */
+export function FilterNote({ label, onClear }: { label: string; onClear?: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-2.5 text-[14px] text-slate-600">
+      <span>
+        Showing: <b className="font-semibold text-slate-900">{label}</b>
+      </span>
+      {onClear ? (
+        <button
+          type="button"
+          onClick={onClear}
+          className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium text-brand-strong hover:bg-brand-light"
+        >
+          <X className="h-3.5 w-3.5" /> Show All
+        </button>
+      ) : (
+        <span className="text-slate-400">· select a box above to change it</span>
+      )}
+    </div>
+  );
+}

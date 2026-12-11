@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { addMonths, fmtDate, fmtMonth, isoDate, isoMonth } from '@livestock/shared';
 import { cn } from '@/lib/utils';
-import { Button } from './ui';
+import { Button, Dialog } from './ui';
 
 export interface CalendarItem {
   id: string | number;
@@ -30,7 +30,7 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 /** Chips shown in a day box before "+ n more". */
 const PER_DAY = 3;
 
-/** A month calendar with the schedule on each date; select a day to see its full list below. */
+/** A month calendar with the schedule on each date; select a day to see its full list in a pop-up. */
 export function ScheduleCalendar({ items, empty }: { items: CalendarItem[]; empty?: ReactNode }) {
   const [month, setMonth] = useState(isoMonth());
   const [day, setDay] = useState<string | null>(null);
@@ -162,34 +162,33 @@ export function ScheduleCalendar({ items, empty }: { items: CalendarItem[]; empt
           </div>
         </div>
       </div>
-      <div className="px-4 py-3">
-        {day ? (
-          <>
-            <div className="mb-2 text-[14px] font-semibold text-slate-900">{fmtDate(day)}</div>
-            {list.length ? (
-              <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
-                {list.map((it) => (
-                  <li key={it.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-                    <div className="min-w-0">
-                      <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-medium', CHIP[it.tone])}>
-                        {it.label}
-                      </span>
-                      {it.detail && <div className="mt-1 text-[14px] text-slate-600">{it.detail}</div>}
-                    </div>
-                    {it.action}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-[14px] text-slate-500">Nothing scheduled on this day.</p>
-            )}
-          </>
+      {!items.length && empty && <p className="px-4 py-3 text-[14px] text-slate-500">{empty}</p>}
+      {/* The chosen day opens in a pop-up with everything on it. */}
+      <Dialog
+        open={!!day}
+        onOpenChange={(o) => !o && setDay(null)}
+        title={day ? `${fmtDate(day)} · ${list.length} scheduled` : ''}
+        size="md"
+        guardChanges={false}
+      >
+        {list.length ? (
+          <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+            {list.map((it) => (
+              <li key={it.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+                <div className="min-w-0">
+                  <span className={cn('rounded px-1.5 py-0.5 text-[12px] font-medium', CHIP[it.tone])}>
+                    {it.label}
+                  </span>
+                  {it.detail && <div className="mt-1 text-[14px] text-slate-600">{it.detail}</div>}
+                </div>
+                {it.action && <div onClick={() => setDay(null)}>{it.action}</div>}
+              </li>
+            ))}
+          </ul>
         ) : (
-          <p className="text-[14px] text-slate-500">
-            {items.length ? 'Select a day to see what is scheduled.' : empty}
-          </p>
+          <p className="text-[14px] text-slate-500">Nothing scheduled on this day.</p>
         )}
-      </div>
+      </Dialog>
     </div>
   );
 }

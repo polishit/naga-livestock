@@ -20,7 +20,7 @@ import { getScanMode, scanParams, setScanMode, type ScanMode } from '@/lib/scanC
 import { DataTable } from '@/components/DataTable';
 import { err, useZodForm } from '@/components/forms';
 import { ErrorBox, Loading, PageHeader, StatCard } from '@/components/page';
-import { Badge, Button, Card, Checkbox, Dialog, Field, Input, Select, Tabs, Textarea } from '@/components/ui';
+import { Badge, Button, Card, Checkbox, Dialog, Field, Input, Select, Textarea } from '@/components/ui';
 import { ScanAlerts, ScanBox, type ScanResult } from '@/components/ScanTag';
 
 type Tab = 'unaccounted' | 'audits' | 'log';
@@ -141,16 +141,6 @@ export function ChecksPage() {
           active={tab === 'log'}
         />
       </div>
-      <Tabs<Tab>
-        className="mb-3"
-        value={tab}
-        onChange={(t) => setParams({ tab: t })}
-        tabs={[
-          { id: 'unaccounted', label: 'Unaccounted For' },
-          { id: 'audits', label: 'Field Audits' },
-          { id: 'log', label: 'Scan Log' },
-        ]}
-      />
       {tab === 'unaccounted' && <UnaccountedTab q={lost} />}
       {tab === 'audits' && <AuditsTab q={audits} />}
       {tab === 'log' && <ScanLogTab />}

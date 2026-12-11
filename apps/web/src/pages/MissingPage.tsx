@@ -1,4 +1,4 @@
-import { CheckCircle2, PawPrint, Phone, Plus, ScanLine, Search } from 'lucide-react';
+import { CheckCircle2, CircleOff, PawPrint, Phone, Plus, ScanLine, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -20,19 +20,8 @@ import { useApi, useLookups, useResetOnOpen, useSave } from '@/lib/hooks';
 import { DataTable } from '@/components/DataTable';
 import { ScanBox, type ScanResult } from '@/components/ScanTag';
 import { err, useZodForm } from '@/components/forms';
-import { ErrorBox, PageHeader, StatCard } from '@/components/page';
-import {
-  Badge,
-  Button,
-  Card,
-  Dialog,
-  Field,
-  Input,
-  Select,
-  Tabs,
-  Textarea,
-  type Tone,
-} from '@/components/ui';
+import { ErrorBox, FilterNote, PageHeader, StatCard } from '@/components/page';
+import { Badge, Button, Card, Dialog, Field, Input, Select, Textarea, type Tone } from '@/components/ui';
 
 export interface MissingRow {
   id: number;
@@ -77,7 +66,11 @@ export function MissingPage() {
   const [dlg, setDlg] = useState<null | 'found' | 'report'>(null);
   const [open, setOpen] = useState<MissingRow | null>(null);
   const all = useApi<MissingRow[]>('/api/missing');
-  const strays = useApi<StrayRow[]>(tab === 'strays' ? '/api/strays' : null);
+  const strayQ = useApi<StrayRow[]>('/api/strays');
+  // A found animal that matched a missing report is counted once, as "Returned to Owner";
+  // "Found, Owner Unknown" keeps only the found animals not matched to a report.
+  const matched = new Set((all.data ?? []).map((r) => r.strayId).filter((x): x is number => !!x));
+  const strays = { ...strayQ, data: strayQ.data?.filter((x) => !matched.has(x.id)) };
   const rows = (all.data ?? []).filter((r) => r.status === tab);
   const count = (s: MissingStatus) => all.data?.filter((r) => r.status === s).length ?? 0;
   return (
@@ -98,45 +91,56 @@ export function MissingPage() {
           )
         }
       />
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard
           label="Still Missing"
           value={count('MISSING')}
+          sub="Reported missing, not yet found"
           icon={Search}
           tone="red"
           onClick={() => setTab('MISSING')}
           active={tab === 'MISSING'}
         />
         <StatCard
-          label="Found"
+          label="Returned to Owner"
           value={count('FOUND')}
+          sub="Missing animals that were found"
           icon={CheckCircle2}
           onClick={() => setTab('FOUND')}
           active={tab === 'FOUND'}
         />
         <StatCard
-          label="Found Animals Recorded"
+          label="Found, Owner Unknown"
           value={strays.data?.length ?? '—'}
+          sub="Stray animals the office picked up"
           icon={PawPrint}
           tone="blue"
           onClick={() => setTab('strays')}
           active={tab === 'strays'}
+        />
+        <StatCard
+          label="Closed"
+          value={count('CLOSED')}
+          sub="No longer searched for"
+          icon={CircleOff}
+          tone="orange"
+          onClick={() => setTab('CLOSED')}
+          active={tab === 'CLOSED'}
         />
       </div>
       {all.error ? (
         <ErrorBox error={all.error} />
       ) : (
         <Card>
-          <Tabs
-            className="px-3 pt-2"
-            value={tab}
-            onChange={setTab}
-            tabs={[
-              { id: 'MISSING', label: `Still Missing (${count('MISSING')})` },
-              { id: 'FOUND', label: `Found (${count('FOUND')})` },
-              { id: 'CLOSED', label: `Closed (${count('CLOSED')})` },
-              { id: 'strays', label: 'Found Animals' },
-            ]}
+          <FilterNote
+            label={
+              {
+                MISSING: 'Still missing',
+                FOUND: 'Returned to owner',
+                CLOSED: 'Closed',
+                strays: 'Found, owner unknown',
+              }[tab]
+            }
           />
           {tab === 'strays' ? (
             <DataTable

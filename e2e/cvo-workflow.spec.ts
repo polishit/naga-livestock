@@ -40,11 +40,13 @@ test('record a field visit with head count and deworming in one form', async ({ 
 test('disease monitoring: one map of the cases leads to the farms in the radius', async ({ page }) => {
   await page.goto('/gis-map');
   await expect(page.getByRole('heading', { name: 'Livestock Map' })).toBeVisible();
-  // The legend explains dot colour (livestock), dot size (heads), disease marks and barangay shading.
+  // Livestock only: dot colour is the main livestock, barangays in three shades, counts on hover.
   const legend = page.getByRole('group', { name: 'Map legend' });
-  await expect(legend).toContainText('Dot colour: main livestock');
-  await expect(legend).toContainText('Dot size: number of heads');
-  await expect(legend).toContainText('Monitoring zone');
+  await expect(legend).toContainText('Main livestock');
+  await expect(legend).toContainText('Heads per barangay');
+  await expect(legend).toContainText('Point at a farm to see its counts');
+  await expect(legend).not.toContainText('Monitoring zone');
+  await expect(page.getByRole('button', { name: 'Report Disease' })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: 'Barangay Summary' })).toBeVisible();
   await page.getByRole('tab', { name: /^Farms \(/ }).click();
   await expect(page.getByRole('button', { name: /Ground Zero Piggery/ })).toBeVisible();

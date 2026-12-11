@@ -16,7 +16,7 @@ import { useApi, useResetOnOpen, useSave } from '@/lib/hooks';
 import { qs } from '@/lib/utils';
 import { DataTable } from '@/components/DataTable';
 import { err, useZodForm } from '@/components/forms';
-import { ErrorBox, PageHeader, StatCard } from '@/components/page';
+import { ErrorBox, FilterNote, PageHeader, StatCard } from '@/components/page';
 import {
   Badge,
   Button,
@@ -85,7 +85,14 @@ const STATUS_TONE: Record<ChipRow['status'], Tone> = {
   DAMAGED: 'red',
   LOST: 'slate',
 };
-type View = '' | 'AVAILABLE' | 'IN_USE' | 'COLLECT' | 'DAMAGED' | 'LOST';
+type View = '' | 'AVAILABLE' | 'IN_USE' | 'COLLECT' | 'BROKEN';
+const VIEW_LABEL: Record<View, string> = {
+  '': 'All chips',
+  AVAILABLE: 'Available',
+  IN_USE: 'On animals',
+  COLLECT: 'To collect',
+  BROKEN: 'Damaged or lost',
+};
 
 /**
  * Chip Stock (Logistics): every RFID chip the office has, where it is now, and the chips to collect
@@ -100,7 +107,9 @@ export function ChipStockPage() {
   const summary = useApi<ChipSummary>('/api/chips/summary').data;
   const { data, isLoading, error } = useApi<ChipRow[]>(`/api/chips${qs({ status: view || undefined })}`);
   const q = params.get('q') ?? '';
-  const setView = (v: View) => {
+  // The boxes are the filter: select one to show only those chips, select it again to show all.
+  const setView = (pick: View) => {
+    const v = pick === view ? '' : pick;
     const next = new URLSearchParams(params);
     if (v) next.set('status', v);
     else next.delete('status');
@@ -151,27 +160,15 @@ export function ChipStockPage() {
           value={summary ? summary.damaged + summary.lost : '—'}
           icon={AlertTriangle}
           tone="red"
-          onClick={() => setView('DAMAGED')}
-          active={view === 'DAMAGED' || view === 'LOST'}
+          onClick={() => setView('BROKEN')}
+          active={view === 'BROKEN'}
         />
       </div>
       {error ? (
         <ErrorBox error={error} />
       ) : (
         <Card>
-          <Tabs
-            className="px-3 pt-2"
-            value={view}
-            onChange={setView}
-            tabs={[
-              { id: '', label: 'All' },
-              { id: 'AVAILABLE', label: 'Available' },
-              { id: 'IN_USE', label: 'On Animals' },
-              { id: 'COLLECT', label: 'To Collect' },
-              { id: 'DAMAGED', label: 'Damaged' },
-              { id: 'LOST', label: 'Lost' },
-            ]}
-          />
+          <FilterNote label={VIEW_LABEL[view]} onClear={view ? () => setView(view) : undefined} />
           <DataTable
             rows={data}
             loading={isLoading}

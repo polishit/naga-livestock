@@ -1594,7 +1594,11 @@ myRouter.get(
       where: { ownerId, archived: false },
       include: { groups: { where: { archived: false, count: { gt: 0 } } } },
     });
-    const barangays = [...new Set(farms.map((f) => f.barangay))];
+    // Activities in the barangays of the owner's farms and where the owner lives (or for all barangays).
+    const owner = await prisma.owner.findUnique({ where: { id: ownerId }, select: { barangay: true } });
+    const barangays = [
+      ...new Set([...farms.map((f) => f.barangay), ...(owner?.barangay ? [owner.barangay] : [])]),
+    ];
     const [activities, signups, submitted, records, requests] = await Promise.all([
       prisma.vaccinationActivity.findMany({
         where: {

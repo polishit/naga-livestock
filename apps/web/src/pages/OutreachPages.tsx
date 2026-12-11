@@ -7,6 +7,7 @@ import {
   MessageSquareText,
   Pencil,
   Phone,
+  Plus,
   Send,
   Syringe,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ import {
   VACCINE_PRODUCTS,
   RADIUS_OPTIONS,
   activitySchema,
+  CHIPPING_SPECIES,
   announcementSchema,
   fmtDate,
   fmtDateTime,
@@ -624,9 +626,7 @@ export function ActivitiesPage() {
       <Dialog
         open={!!dlg}
         onOpenChange={(o) => !o && (setDlg(null), setReview(null))}
-        title={
-          editing ? `Edit ${editing.code}` : review ? 'Review and Confirm' : 'Schedule a Vaccination Activity'
-        }
+        title={editing ? `Edit ${editing.code}` : review ? 'Review and Confirm' : 'Schedule an Activity'}
         footer={
           review ? (
             <>
@@ -779,8 +779,8 @@ export function ActivitiesPage() {
             <Field label="For Which Livestock *" error={err(e, 'species')}>
               <Select {...form.register('species')}>
                 <option value="">Select…</option>
-                <option value="All">All livestock</option>
-                {SPECIES.map((s) => (
+                {form.watch('kind') !== 'CHIPPING' && <option value="All">All livestock</option>}
+                {(form.watch('kind') === 'CHIPPING' ? CHIPPING_SPECIES : SPECIES).map((s) => (
                   <option key={s}>{s}</option>
                 ))}
               </Select>
@@ -1057,10 +1057,16 @@ export function AnnouncementsPage() {
               <MultiSelect
                 label="For these animals"
                 placeholder="All livestock"
-                options={SPECIES}
+                options={[...SPECIES, ...picked.filter((x) => !(SPECIES as readonly string[]).includes(x))]}
                 value={picked}
                 onChange={(v) => form.setValue('species', v as any, { shouldDirty: true })}
                 columns={2}
+              />
+              <AddAnimalField
+                onAdd={(x) => {
+                  if (!picked.some((p) => p.toLowerCase() === x.toLowerCase()))
+                    form.setValue('species', [...picked, x] as any, { shouldDirty: true });
+                }}
               />
             </Field>
           </FormSection>
@@ -1296,5 +1302,37 @@ function ScheduleCard({
         ))}
       </div>
     </Card>
+  );
+}
+
+/** Type another kind of animal (e.g. Horse, Dog) to add it to the list. */
+function AddAnimalField({ onAdd }: { onAdd: (name: string) => void }) {
+  const [v, setV] = useState('');
+  const add = () => {
+    const x = v.trim().replace(/\s+/g, ' ');
+    if (!x) return;
+    onAdd(x.charAt(0).toUpperCase() + x.slice(1).slice(0, 39));
+    setV('');
+  };
+  return (
+    <div className="mt-2 flex gap-2">
+      <Input
+        value={v}
+        maxLength={40}
+        onChange={(e) => setV(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            add();
+          }
+        }}
+        placeholder="Another animal (e.g. Horse, Dog)"
+        aria-label="Add another animal"
+        className="flex-1"
+      />
+      <Button type="button" variant="outline" onClick={add} disabled={!v.trim()}>
+        <Plus /> Add
+      </Button>
+    </div>
   );
 }

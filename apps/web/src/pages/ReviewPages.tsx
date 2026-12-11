@@ -1740,9 +1740,12 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
                 Decline
               </Button>
             )}
-            <Button variant="outline" className="text-red-700" onClick={() => setAsk(cancel)}>
-              Cancel Request
-            </Button>
+            {/* Decline already covers new and approved requests; Cancel is for booked visits. */}
+            {(r.status === 'SCHEDULED' || r.status === 'ONGOING') && (
+              <Button variant="outline" className="text-red-700" onClick={() => setAsk(cancel)}>
+                Cancel Request
+              </Button>
+            )}
           </>
         ) : undefined
       }

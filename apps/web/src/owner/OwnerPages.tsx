@@ -1,7 +1,6 @@
 import {
   Bell,
   Building2,
-  Phone,
   FileDown,
   QrCode,
   CalendarDays,
@@ -45,6 +44,7 @@ import {
   type CaseStage,
   type ClinicalSign,
   type OwnerVaccStatus,
+  SIGNUP_STATUS_LABELS,
   type SignupStatus,
   ZONES,
   missingReportSchema,
@@ -64,7 +64,13 @@ import { MultiSelect } from '@/components/FormLayout';
 import { FormChoice } from '@/components/ChoiceInput';
 import { AnnouncementDetails, categoryLabel, type AnnouncementInfo } from '@/components/AnnouncementDetails';
 import { OfficeContact, VerificationSteps, useHome } from './OwnerApp';
-import { RequestCard, ServiceRequestForm, ServicesOffered, type OwnerRequest } from './ServiceScreens';
+import {
+  RequestCard,
+  RequestSteps,
+  ServiceRequestForm,
+  type OwnerRequest,
+  type RequestPrefill,
+} from './ServiceScreens';
 import {
   LocateButton,
   Panel,
@@ -622,17 +628,6 @@ export function MessagesScreen() {
           name={office?.name ?? 'City Veterinary Office'}
           sub="Usually replies during office hours"
           icon={<Building2 className="h-5 w-5" />}
-          action={
-            office?.contact && (
-              <a
-                href={`tel:${office.contact.replace(/[^\d+]/g, '')}`}
-                aria-label={`Call the office, ${office.contact}`}
-                className="flex h-10 w-10 items-center justify-center rounded-full text-brand-strong hover:bg-slate-100"
-              >
-                <Phone className="h-5 w-5" />
-              </a>
-            )
-          }
         />
         <MessageThread
           big
@@ -765,8 +760,11 @@ interface VaccData {
 
 export function VaccinationScreen() {
   const { data, isLoading, error } = useApi<VaccData>('/api/my/vaccination');
-  const [tab, setTab] = useState<'schedule' | 'records' | 'requests'>('schedule');
-  const [open, setOpen] = useState<null | { kind: 'signup'; activityId: number } | { kind: 'request' }>(null);
+  // Requests come first: it is what owners open this screen for most.
+  const [tab, setTab] = useState<'schedule' | 'records' | 'requests'>('requests');
+  const [open, setOpen] = useState<
+    null | { kind: 'signup'; activityId: number } | { kind: 'request'; prefill?: RequestPrefill }
+  >(null);
   const { busy, run } = useSubmit();
   if (isLoading) return <Loading />;
   if (error || !data) return <ErrorBox error={error} />;
@@ -777,9 +775,9 @@ export function VaccinationScreen() {
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: 'schedule', label: 'Schedule' },
-          { id: 'records', label: 'My Records' },
           { id: 'requests', label: 'Requests' },
+          { id: 'schedule', label: 'Activities & Drives' },
+          { id: 'records', label: 'My Records' },
         ]}
       />
       {noFarm && (
@@ -886,19 +884,54 @@ export function VaccinationScreen() {
       )}
       {tab === 'requests' && (
         <div className="space-y-3">
+          {open?.kind !== 'request' && <RequestSteps />}
           {!noFarm && open?.kind !== 'request' && (
             <Button className={cn(big, 'w-full')} onClick={() => setOpen({ kind: 'request' })}>
               <Plus /> Request a Service
             </Button>
           )}
-          {open?.kind === 'request' && <ServiceRequestForm farms={data.farms} onDone={() => setOpen(null)} />}
+          {open?.kind === 'request' && (
+            <ServiceRequestForm
+              key={JSON.stringify(open.prefill ?? {})}
+              farms={data.farms}
+              prefill={open.prefill}
+              onDone={() => setOpen(null)}
+            />
+          )}
+          <SectionTitle>My Service Requests</SectionTitle>
           {data.requests.length === 0 && (
             <p className="text-[15px] text-slate-500">You have not requested any service.</p>
           )}
           {data.requests.map((r) => (
-            <RequestCard key={r.id} r={r} />
+            <RequestCard
+              key={r.id}
+              r={r}
+              onRequestAgain={(prefill) => {
+                setOpen({ kind: 'request', prefill });
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
           ))}
-          <ServicesOffered />
+          {data.signups.length > 0 && (
+            <>
+              <SectionTitle>My Sign-ups to Activities & Drives</SectionTitle>
+              {data.signups.map((x) => (
+                <Panel key={x.id}>
+                  <div className="flex items-center justify-between gap-2">
+                    <b className="text-[16px]">{x.title}</b>
+                    <Badge
+                      tone={x.status === 'ATTENDED' ? 'green' : x.status === 'SIGNED_UP' ? 'blue' : 'slate'}
+                    >
+                      {SIGNUP_STATUS_LABELS[x.status]}
+                    </Badge>
+                  </div>
+                  <p className="text-[14px] text-slate-600">
+                    {fmtDate(x.date)} · {x.heads} {x.species} · {x.farmName}
+                  </p>
+                </Panel>
+              ))}
+            </>
+          )}
         </div>
       )}
     </Screen>
@@ -930,7 +963,7 @@ function FarmAndSpecies({ data, form }: { data: VaccData; form: ReturnType<typeo
           <option value="">Select…</option>
           {(farm?.livestock ?? []).map((l) => (
             <option key={l.species} value={l.species}>
-              {l.species} ({l.count})
+              {l.species}
             </option>
           ))}
         </Select>

@@ -1,4 +1,4 @@
-import { CalendarClock, CheckCircle2, CircleOff, XCircle } from 'lucide-react';
+import { CalendarClock, CheckCircle2, RotateCcw, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useWatch } from 'react-hook-form';
 import {
@@ -47,6 +47,8 @@ export interface OwnerRequest {
   response: string | null;
   requirements: string | null;
   fee: number | null;
+  offeringId?: number | null;
+  note?: string | null;
   ownerConfirmedAt: string | null;
   createdAt: string;
 }
@@ -67,44 +69,32 @@ export const REQUEST_TONE: Record<ServiceRequestStatus, Tone> = {
   DECLINED: 'slate',
 };
 
-/** The services the office offers, as owners see them: Available or Temporarily Unavailable. */
-export function ServicesOffered() {
-  const { data } = useApi<OwnerOffering[]>('/api/my/offerings');
-  if (!data?.length) return null;
-  return (
-    <Panel>
-      <h2 className="mb-2 text-[16px] font-semibold">Services Offered</h2>
-      <ul className="divide-y divide-slate-100">
-        {data.map((o) => (
-          <li key={o.id} className="flex items-center justify-between gap-2 py-2">
-            <span className="min-w-0">
-              <span className="block text-[15px] font-medium">{o.name}</span>
-              <span className="block text-[13px] text-slate-500">
-                {o.feeLabel}
-                {o.species.length ? ` · ${o.species.join(', ')}` : ''}
-              </span>
-            </span>
-            {o.isAvailable ? (
-              <Badge tone="green">Available</Badge>
-            ) : (
-              <Badge tone="amber">Temporarily Unavailable</Badge>
-            )}
-          </li>
-        ))}
-      </ul>
-    </Panel>
-  );
+/** What "Request Again" fills in from a declined or cancelled request. */
+export interface RequestPrefill {
+  farmId: number;
+  offeringId: number | null;
+  serviceType: string;
+  species: string | null;
+  note: string | null;
 }
 
-/** Request a service from the catalog, with a preferred service date. */
-export function ServiceRequestForm({ farms, onDone }: { farms: FarmInfo[]; onDone: () => void }) {
+export function ServiceRequestForm({
+  farms,
+  onDone,
+  prefill,
+}: {
+  farms: FarmInfo[];
+  onDone: () => void;
+  prefill?: RequestPrefill | null;
+}) {
   const offerings = useApi<OwnerOffering[]>('/api/my/offerings');
   const form = useZodForm(serviceRequestSchema, {
-    farmId: '',
-    offeringId: '',
-    serviceType: '',
-    species: '',
-    note: '',
+    farmId: prefill?.farmId ?? '',
+    offeringId: prefill?.offeringId ?? '',
+    serviceType: prefill?.serviceType ?? '',
+    species: prefill?.species ?? '',
+    // The office's earlier note is not copied; the owner's own note is.
+    note: prefill?.note?.split('\n')[0] ?? '',
     preferredDate: '',
   } as any);
   const { busy, run } = useSubmit();
@@ -120,7 +110,12 @@ export function ServiceRequestForm({ farms, onDone }: { farms: FarmInfo[]; onDon
   const kinds = (farm?.livestock ?? [])
     .map((l) => l.species)
     .filter((sp) => !offering?.species.length || offering.species.includes(sp));
-  const pick = (o: OwnerOffering) => {
+  const pick = (o: OwnerOffering | undefined) => {
+    if (!o) {
+      form.setValue('offeringId' as any, '' as any);
+      form.setValue('serviceType', '' as any);
+      return;
+    }
     if (!o.isAvailable) return;
     form.setValue('offeringId' as any, o.id as any, { shouldDirty: true });
     form.setValue('serviceType', o.serviceType as any, { shouldValidate: true });
@@ -130,7 +125,12 @@ export function ServiceRequestForm({ farms, onDone }: { farms: FarmInfo[]; onDon
   };
   return (
     <Panel tone="blue">
-      <h2 className="text-[17px] font-semibold">Request a Service</h2>
+      <h2 className="text-[17px] font-semibold">{prefill ? 'Request Again' : 'Request a Service'}</h2>
+      {prefill && (
+        <p className="mt-1 text-[14px] text-slate-600">
+          Your earlier request is filled in. Check it, choose a date and send it again.
+        </p>
+      )}
       <form
         noValidate
         className="mt-3 space-y-3"
@@ -163,58 +163,45 @@ export function ServiceRequestForm({ farms, onDone }: { farms: FarmInfo[]; onDon
           <p className="mb-1.5 text-[15px] font-medium text-slate-800">
             Service <span className="text-red-600">*</span>
           </p>
-          {offerings.isLoading ? (
-            <p className="text-[14px] text-slate-500">Loading services…</p>
-          ) : (
-            <div className="space-y-2" role="radiogroup" aria-label="Service">
-              {offerings.data?.map((o) => {
-                const on = o.id === offeringId;
-                return (
-                  <button
-                    key={o.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    aria-disabled={!o.isAvailable}
-                    onClick={() => pick(o)}
-                    className={cn(
-                      'w-full rounded-xl border p-3 text-left transition',
-                      on ? 'border-brand-strong bg-white ring-2 ring-brand/30' : 'border-slate-200 bg-white',
-                      !o.isAvailable && 'cursor-not-allowed opacity-60',
-                    )}
-                  >
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="text-[15.5px] font-semibold">{o.name}</span>
-                      {o.isAvailable ? (
-                        <span className="text-[13px] font-medium text-slate-600">{fmtFee(o.fee)}</span>
-                      ) : (
-                        <Badge tone="amber">
-                          <CircleOff className="h-3.5 w-3.5" /> Unavailable
-                        </Badge>
-                      )}
-                    </span>
-                    {!o.isAvailable ? (
-                      <span className="mt-0.5 block text-[13.5px] text-amber-800">
-                        {o.availabilityReason}
-                      </span>
-                    ) : (
-                      <>
-                        {o.species.length > 0 && (
-                          <span className="block text-[13px] text-slate-500">
-                            For {o.species.join(' and ')}
-                          </span>
-                        )}
-                        {on && o.requirements && (
-                          <span className="mt-1 block text-[14px] text-slate-700">
-                            <b className="font-medium">Please prepare:</b> {o.requirements}
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </button>
-                );
-              })}
+          <Select
+            className={big}
+            aria-label="Service"
+            value={offeringId ? String(offeringId) : ''}
+            onChange={(ev) => pick(offerings.data?.find((o) => String(o.id) === ev.target.value))}
+            disabled={offerings.isLoading}
+          >
+            <option value="">{offerings.isLoading ? 'Loading services…' : 'Select the service…'}</option>
+            {offerings.data?.map((o) => (
+              <option key={o.id} value={o.id} disabled={!o.isAvailable}>
+                {o.name} · {o.isAvailable ? fmtFee(o.fee) : 'Temporarily unavailable'}
+              </option>
+            ))}
+          </Select>
+          {offering && (
+            <div className="mt-2 rounded-xl border border-slate-200 bg-white p-3 text-[14px]">
+              <p className="flex items-center justify-between gap-2">
+                <b className="text-[15px]">{offering.name}</b>
+                <Badge tone="green">Available</Badge>
+              </p>
+              <p className="text-slate-600">
+                Fee: {fmtFee(offering.fee)}
+                {offering.species.length ? ` · For ${offering.species.join(' and ')}` : ''}
+              </p>
+              {offering.requirements && (
+                <p className="mt-1 text-slate-700">
+                  <b className="font-medium">Please prepare:</b> {offering.requirements}
+                </p>
+              )}
             </div>
+          )}
+          {offerings.data?.some((o) => !o.isAvailable) && (
+            <p className="mt-1.5 text-[13px] text-slate-500">
+              Not available now:{' '}
+              {offerings.data
+                .filter((o) => !o.isAvailable)
+                .map((o) => `${o.name} (${o.availabilityReason})`)
+                .join('; ')}
+            </p>
           )}
           {(err(e, 'offeringId') || err(e, 'serviceType')) && (
             <p className="mt-1 text-[14px] text-red-600">{err(e, 'offeringId') ?? err(e, 'serviceType')}</p>
@@ -265,7 +252,13 @@ export function ServiceRequestForm({ farms, onDone }: { farms: FarmInfo[]; onDon
 }
 
 /** One request with what the owner can do: confirm, ask for another date, or cancel. */
-export function RequestCard({ r }: { r: OwnerRequest }) {
+export function RequestCard({
+  r,
+  onRequestAgain,
+}: {
+  r: OwnerRequest;
+  onRequestAgain?: (p: RequestPrefill) => void;
+}) {
   const { busy, run } = useSubmit();
   const [moving, setMoving] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -326,6 +319,24 @@ export function RequestCard({ r }: { r: OwnerRequest }) {
           }
         >
           <CheckCircle2 /> Confirm Service Received
+        </Button>
+      )}
+
+      {(r.status === 'DECLINED' || r.status === 'CANCELLED') && onRequestAgain && (
+        <Button
+          variant="outline"
+          className={cn(big, 'mt-2 w-full')}
+          onClick={() =>
+            onRequestAgain({
+              farmId: r.farmId,
+              offeringId: r.offeringId ?? null,
+              serviceType: r.serviceType,
+              species: r.species,
+              note: r.note ?? null,
+            })
+          }
+        >
+          <RotateCcw /> Request Again
         </Button>
       )}
 
@@ -417,6 +428,31 @@ export function RequestCard({ r }: { r: OwnerRequest }) {
           </div>
         </div>
       )}
+    </Panel>
+  );
+}
+
+/** Short steps at the top of Requests, so owners know what happens after they ask. */
+export function RequestSteps() {
+  const steps = [
+    'Tap “Request a Service” and pick the service and your preferred date.',
+    'The office approves it and tells you the visit date.',
+    'Prepare what the service needs. You can ask for another date or cancel before the visit.',
+    'On the day, tap “Confirm Service Received” after the team is done.',
+  ];
+  return (
+    <Panel>
+      <h2 className="mb-1.5 text-[16px] font-semibold">How to request a service</h2>
+      <ol className="space-y-1 text-[14.5px] text-slate-700">
+        {steps.map((x, i) => (
+          <li key={i} className="flex gap-2">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-light text-[12px] font-semibold text-brand-dark">
+              {i + 1}
+            </span>
+            {x}
+          </li>
+        ))}
+      </ol>
     </Panel>
   );
 }
