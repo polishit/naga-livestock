@@ -44,7 +44,8 @@ import { myRouter } from './routes/my';
 import { reviewRouter } from './routes/ownerReview';
 import { activitiesRouter, announcementsRouter, publicRouter, zonesRouter } from './routes/outreach';
 
-export function createApp() {
+/** `quiet`: no request log lines (the demo seed uses the app without a server). */
+export function createApp({ quiet = false }: { quiet?: boolean } = {}) {
   const app = express();
   // Make the audit tables append-only in the database (once; does nothing if already done).
   void ensureAuditLock(env.DATABASE_URL);
@@ -60,7 +61,7 @@ export function createApp() {
   );
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
-  if (env.NODE_ENV !== 'test') app.use(morgan(env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+  if (env.NODE_ENV !== 'test' && !quiet) app.use(morgan(env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 
   /** Uptime check: verifies the process and the database. */
   app.get(['/health', '/api/health'], async (_req, res) => {

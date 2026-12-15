@@ -212,6 +212,8 @@ export function ServiceDialog({
       // The Inventory ran short: tell staff so the stock can be counted.
       const w = (res as { supplyWarning?: string | null }).supplyWarning;
       if (w) toast.warning(w, { duration: 10000 });
+      const closed = (res as { closedRequest?: string | null }).closedRequest;
+      if (closed) toast.info(`Owner request ${closed} marked completed. The owner was told.`, { duration: 8000 });
       rememberLast(form.getValues() as Record<string, unknown>);
       onOpenChange(false);
     },

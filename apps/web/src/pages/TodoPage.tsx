@@ -78,6 +78,8 @@ export default function TodoPage() {
     return !words || text.includes(words);
   });
   const late = all.filter((x) => x.overdue || x.urgent).length;
+  // The number on the menu: things waiting on the office now (the rest are not due yet).
+  const now = all.filter((x) => x.counts).length;
   // Print what is on screen.
   const print = () =>
     printReport(
@@ -174,6 +176,11 @@ export default function TodoPage() {
             {list.length === all.length ? `${all.length} to do` : `${list.length} of ${all.length} to do`}
           </span>
           {late > 0 && <Badge tone="red">{late} overdue or urgent</Badge>}
+          {now > 0 && now < all.length && (
+            <span className="text-[13.5px] text-slate-500">
+              {now} waiting now (the number on the menu) · {all.length - now} not due yet
+            </span>
+          )}
         </div>
         {isLoading && <Loading />}
         <ul className="mt-2 divide-y divide-slate-100">
@@ -184,7 +191,10 @@ export default function TodoPage() {
             </li>
           )}
           {list.map((t) => (
-            <li key={t.key} className="flex items-center justify-between gap-3 px-4 py-3">
+            <li
+              key={t.key}
+              className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+            >
               <div className="min-w-0">
                 <p className="text-[15.5px] font-semibold text-slate-900">{t.title}</p>
                 {t.sub && <p className="text-[14px] text-slate-600">{t.sub}</p>}
@@ -196,7 +206,7 @@ export default function TodoPage() {
                 </p>
               </div>
               <Button
-                className="shrink-0"
+                className="w-full shrink-0 sm:w-auto"
                 variant={t.urgent || t.overdue ? 'default' : 'outline'}
                 onClick={() => navigate(t.link)}
               >

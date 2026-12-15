@@ -786,7 +786,9 @@ function HomeScreen() {
           {(data.openReports > 0 || data.pendingPopulation > 0 || !!data.waitingServices) && (
             <Panel>
               <SectionTitle className="mb-1">Waiting for the Office</SectionTitle>
-              <p className="mb-1 text-[14px] text-slate-500">Nothing to do. The office will tell you.</p>
+              <p className="mb-1 text-[14px] text-slate-500">
+                You do not need to do anything for these. The office will tell you.
+              </p>
               <ul className="space-y-1 text-[15px] text-slate-700">
                 {data.openReports > 0 && <li>{plural(data.openReports, 'disease report')} being reviewed</li>}
                 {data.pendingPopulation > 0 && (

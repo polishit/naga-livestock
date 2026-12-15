@@ -1062,7 +1062,7 @@ function MoreMenuScreen() {
           to="/app/livestock"
           icon={<QrCode className="h-5 w-5" />}
           title="My Livestock"
-          sub="Tagged animals, their QR codes, scan a tag"
+          sub="Your tagged animals and their records"
         />
         <RowLink
           to="/app/missing"

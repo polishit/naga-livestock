@@ -18,6 +18,7 @@ import { ah, badRequest, parse, qstr } from '../lib/http';
 import { vaccinationCoverage } from '../services/metrics';
 import { getSettings } from '../services/settings';
 import { useForService } from '../services/supplies';
+import { notifyOwner } from '../services/ownerSide';
 import { serializeVaccination } from './serializers';
 
 export const vaccinationsRouter = Router();
@@ -231,8 +232,53 @@ export async function createServiceRecord(d: VaccinationCreateInput, by?: string
     // Served: the tagged animal was seen today.
     if (d.target === 'ANIMAL' && d.animalId)
       await tx.animal.update({ where: { id: d.animalId }, data: { lastSeenAt: new Date() } });
-    return { ...vv, supplyWarning: supply?.warning ?? null };
+    const closedRequest = await closeMatchingRequest(tx, vv, farm.name, by);
+    return { ...vv, supplyWarning: supply?.warning ?? null, closedRequest };
   });
+}
+
+/**
+ * Recording a service for a farm closes the owner's open request for the same service (approved,
+ * or scheduled on or before the day it was given), so staff do not also have to press "Mark
+ * Completed". The owner is told, as when staff complete it. Returns the request's code.
+ */
+async function closeMatchingRequest(
+  tx: Prisma.TransactionClient,
+  v: { farmId: number; serviceType: string; species: string; date: Date },
+  farmName: string,
+  by?: string | null,
+): Promise<string | null> {
+  const found = await tx.serviceRequest.findMany({
+    where: {
+      farmId: v.farmId,
+      serviceType: v.serviceType,
+      OR: [{ species: null }, { species: v.species }],
+      AND: [
+        {
+          OR: [
+            { status: 'APPROVED' },
+            { status: { in: ['SCHEDULED', 'ONGOING'] }, scheduledDate: { lte: v.date } },
+          ],
+        },
+      ],
+    },
+    orderBy: { createdAt: 'asc' },
+  });
+  // The best match: a visit booked for this day (or earlier) before one only approved, and the
+  // same animal before a request that named none.
+  const rank = (x: (typeof found)[number]) =>
+    (x.status === 'APPROVED' ? 2 : 0) + (x.species === v.species ? 0 : 1);
+  const r = found.sort((a, b) => rank(a) - rank(b))[0];
+  if (!r) return null;
+  await tx.serviceRequest.update({
+    where: { id: r.id },
+    data: { status: 'DONE', completedAt: new Date(), handledBy: by ?? r.handledBy },
+  });
+  const what = SERVICE_TYPE_LABELS[r.serviceType as ServiceType] ?? 'Service';
+  const body = `Your request (${r.code}) for ${farmName} is completed. Please confirm in the app that you received it.`;
+  await logActivity('serviceRequest', r.id, 'done', `${body} (closed when the service was recorded)`, by, tx);
+  await notifyOwner(r.ownerId, { type: 'VACCINATION', title: `${what} completed`, body, link: '/app/vaccination' }, tx);
+  return r.code;
 }
 
 vaccinationsRouter.post(

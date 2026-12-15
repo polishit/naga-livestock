@@ -151,6 +151,9 @@ export function ScanServe({ onBack }: { onBack?: () => void }) {
         `${res.saved} record${res.saved === 1 ? '' : 's'} saved: ${a} animal${a === 1 ? '' : 's'} × ${sv} service${sv === 1 ? '' : 's'}.`,
       );
       if (res.supplyWarning) toast.warning(res.supplyWarning, { duration: 10000 });
+      const closed = (r as { closedRequests?: string[] }).closedRequests ?? [];
+      if (closed.length)
+        toast.info(`Owner request ${closed.join(', ')} marked completed. The owner was told.`, { duration: 8000 });
       setList([]);
       setPhotos([]);
       form.setValue('remarks', '');

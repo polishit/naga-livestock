@@ -11,14 +11,21 @@ export function today(): string {
   return isoDate(new Date());
 }
 
-/** Date column → 'YYYY-MM-DD' (or null). */
+/**
+ * Date → 'YYYY-MM-DD' (or null). A date column (@db.Date) is stored at UTC midnight and keeps its
+ * day; a timestamp (createdAt, discoveredAt…) is given its day in the app's time zone (Manila), so a
+ * report made at 7:00 AM is not dated the day before.
+ */
 export function ymd(d: Date | null | undefined): string | null {
-  return d ? d.toISOString().slice(0, 10) : null;
+  if (!d) return null;
+  const midnightUtc =
+    d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0 && d.getUTCMilliseconds() === 0;
+  return midnightUtc ? d.toISOString().slice(0, 10) : isoDate(d);
 }
 
 /** Date column → 'YYYY-MM'. */
 export function ym(d: Date | null | undefined): string | null {
-  return d ? d.toISOString().slice(0, 7) : null;
+  return ymd(d)?.slice(0, 7) ?? null;
 }
 
 /** Datetime-local / ISO input → Date (local time when no zone given). */

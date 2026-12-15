@@ -878,8 +878,6 @@ async function wipe() {
     'SupplyLot',
     'SupplyItem',
     'MissingReport',
-    'AnimalClaim',
-    'QrTag',
     'ActivityLog',
     'CaseStatusHistory',
     'Investigation',
@@ -1926,6 +1924,16 @@ async function main() {
   console.log(
     `Done: ${owners.length + 1} owners, ${farms.length + 1} farms, ${groupNo} groups, ${animals.length} animals, ${CASES.length} cases, ${VAX.length + SERVICES.length} service records, ${VISITS.length} field visits, ${strays.length} stray reports, 4 insurance applications, 2 lab submission batches.`,
   );
+  // Every owner ↔ office process (requests, drives, reports, messages…), made by using the system
+  // itself. It needs the development tools, so a production build skips it.
+  try {
+    const flows = ['.', 'demo-flows'].join('/');
+    const m = (await import(/* @vite-ignore */ flows)) as { seedDemoFlows: () => Promise<void> };
+    await m.seedDemoFlows();
+  } catch (e) {
+    if ((e as { code?: string }).code === 'ERR_MODULE_NOT_FOUND') console.log('Owner app demo skipped.');
+    else throw e;
+  }
   console.log('Sign in with admin@nagacityvet.gov.ph / Livestock@2026');
 }
 
@@ -1936,4 +1944,8 @@ main()
     console.error(e);
     process.exit(1);
   })
-  .finally(() => prisma.$disconnect());
+  .finally(async () => {
+    await prisma.$disconnect();
+    // The owner app demo starts the app in this process; its timers would keep it open.
+    process.exit(process.exitCode ?? 0);
+  });

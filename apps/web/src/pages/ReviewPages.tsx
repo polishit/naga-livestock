@@ -2130,10 +2130,19 @@ export function PendingServices() {
             sub={`${x.farm?.name} · ${x.owner?.fullName}`}
             meta={`${x.code} · asked ${fmtDate(x.createdAt)}${x.preferredDate ? ` · prefers ${fmtDate(x.preferredDate)}` : ''}`}
             badge={
-              <Badge tone={SERVICE_TONE[x.status] ?? 'slate'}>
-                {SERVICE_REQUEST_STATUS_LABELS[x.status]}
-                {x.scheduledDate && x.status === 'SCHEDULED' ? `: ${fmtDate(x.scheduledDate)}` : ''}
-              </Badge>
+              <span className="flex flex-wrap items-center justify-end gap-1">
+                {/* Still no visit date and the owner's preferred day has passed. */}
+                {(x.status === 'REQUESTED' || x.status === 'APPROVED') &&
+                  x.preferredDate &&
+                  x.preferredDate < isoDate() && <Badge tone="red">Late</Badge>}
+                {(x.status === 'SCHEDULED' || x.status === 'ONGOING') &&
+                  x.scheduledDate &&
+                  x.scheduledDate < isoDate() && <Badge tone="red">Not closed</Badge>}
+                <Badge tone={SERVICE_TONE[x.status] ?? 'slate'}>
+                  {SERVICE_REQUEST_STATUS_LABELS[x.status]}
+                  {x.scheduledDate && x.status === 'SCHEDULED' ? `: ${fmtDate(x.scheduledDate)}` : ''}
+                </Badge>
+              </span>
             }
           />
         ))}

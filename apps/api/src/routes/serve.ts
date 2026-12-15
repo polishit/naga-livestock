@@ -192,6 +192,8 @@ serveRouter.post(
       animals: animals.length,
       services: rows.length,
       codes: saved.map((v) => v.code),
+      // Owner requests closed because these services were recorded.
+      closedRequests: [...new Set(saved.map((v) => v.closedRequest).filter(Boolean))],
       // The last record shows whether the stock ran out along the way.
       supplyWarning:
         saved

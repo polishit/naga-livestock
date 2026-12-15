@@ -3061,6 +3061,35 @@ describe('the owner app: registration, head counts, reports, alerts', () => {
     expect(after.todo.some((x: { key: string }) => x.key === 'office-message')).toBe(false);
   });
 
+  it('recording the service closes the owner\'s matching request', async () => {
+    const rq = await ana
+      .post('/api/my/service-requests')
+      .send({ farmId: anaFarmId, serviceType: 'DEWORMING', species: 'Pig', note: 'Pigs' });
+    expect(rq.status).toBe(201);
+    await admin
+      .post(`/api/review/service-requests/${rq.body.id}`)
+      .send({ status: 'SCHEDULED', scheduledDate: isoDate() });
+    const g = await admin.post('/api/population/groups').send({ farmId: anaFarmId, species: 'Pig', count: 4 });
+    const v = await admin.post('/api/vaccinations').send({
+      serviceType: 'DEWORMING',
+      vaccine: 'Ivermectin',
+      farmId: anaFarmId,
+      target: 'GROUP',
+      groupId: g.body.id,
+      count: 4,
+      date: isoDate(),
+    });
+    expect(v.status).toBe(201);
+    expect(v.body.closedRequest).toBe(rq.body.code);
+    expect((await prisma.serviceRequest.findUnique({ where: { id: rq.body.id } }))!.status).toBe('DONE');
+    // The owner is told, and can confirm it.
+    const notes = (await ana.get('/api/my/notifications')).body as { title: string }[];
+    expect(notes.some((n) => n.title === 'Deworming completed')).toBe(true);
+    // Leave Ana's farm as the later tests expect it.
+    await prisma.vaccination.deleteMany({ where: { groupId: g.body.id } });
+    await prisma.populationGroup.delete({ where: { id: g.body.id } });
+  });
+
   it('announcements reach their audience, can be muted, and are withdrawn instead of deleted', async () => {
     expect(
       (await viewer.post('/api/announcements').send({ title: 'x', body: 'y', audience: 'ALL' })).status,

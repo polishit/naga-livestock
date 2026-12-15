@@ -318,7 +318,7 @@ function GlobalSearch({
           if (e.key === 'Enter' && data?.[0]) go(data[0]);
           if (e.key === 'Escape') setOpen(false);
         }}
-        placeholder="Search owner, farm, ear tag, case, sample..."
+        placeholder="Search everything..."
         aria-label="Global search"
         className="h-10 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-[15px] placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
       />
@@ -695,7 +695,8 @@ export function AppLayout() {
                 </Fragment>
               ))}
             </nav>
-            <div className="truncate text-[15px] font-semibold text-slate-900">{title}</div>
+            {/* Phones: the page heading below already shows the name (no room for it here). */}
+            <div className="hidden truncate text-[15px] font-semibold text-slate-900 sm:block">{title}</div>
           </div>
           <SyncStatus />
           <GlobalSearch className="hidden w-56 md:block 2xl:w-80" />
@@ -727,7 +728,7 @@ export function AppLayout() {
           </div>
         )}
         <main ref={mainRef} className="app-scroll flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[1400px] px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-10">
+          <div className="mx-auto w-full max-w-[1400px] px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-28">
             <Outlet />
           </div>
         </main>

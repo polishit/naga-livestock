@@ -83,6 +83,8 @@ interface OwnerItem {
   /** Since when it has waited (ISO) */
   since: string;
   urgent?: boolean;
+  /** The owner's preferred date has passed and it still has no visit date */
+  late?: boolean;
 }
 
 /** One row of the To Do list: anything that needs the office, from owners or its own follow-ups. */
@@ -358,6 +360,7 @@ export async function todoItems(): Promise<TodoItem[]> {
       date: o.since,
       dateKind: 'waited' as const,
       urgent: o.urgent,
+      overdue: o.late,
       counts: true,
     })),
     ...closing,
@@ -521,7 +524,10 @@ async function ownerItems(): Promise<OwnerItem[]> {
         offerings.find((o) => o.id === r.offeringId)?.name ??
         SERVICE_TYPE_LABELS[r.serviceType as keyof typeof SERVICE_TYPE_LABELS] ??
         r.serviceType;
-      const pref = r.preferredDate ? `prefers ${fmtDate(ymd(r.preferredDate)!)}` : 'any day';
+      const late = !!r.preferredDate && ymd(r.preferredDate)! < isoDate();
+      const pref = r.preferredDate
+        ? `${late ? 'wanted' : 'prefers'} ${fmtDate(ymd(r.preferredDate)!)}${late ? ' (date passed)' : ''}`
+        : 'any day';
       const moved = r.status === 'APPROVED' && r.rescheduleCount > 0;
       return {
         kind: 'service' as const,
@@ -535,6 +541,7 @@ async function ownerItems(): Promise<OwnerItem[]> {
         action: r.status === 'REQUESTED' ? 'Approve and Set Date' : 'Set the Date',
         link: `/vaccination-schedule?pending=${r.id}`,
         since: (moved ? r.updatedAt : r.createdAt).toISOString(),
+        late,
       };
     }),
     ...cancelled.map((r) => {
