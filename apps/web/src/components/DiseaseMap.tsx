@@ -120,12 +120,13 @@ export function DiseaseMap({
       className={cn('isolate overflow-hidden', bordered && 'rounded-xl border border-slate-200', className)}
     >
       <MapContainer center={NAGA_CENTER} zoom={12} scrollWheelZoom={false} className="h-full w-full">
-        {/* A light grey map, so the disease areas stand out. */}
+        {/* The same free map as the rest of the system, shown in light grey (map-light) so the
+            disease areas stand out. No API key is needed. */}
         <TileLayer
-          url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-          subdomains="abcd"
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           maxZoom={19}
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+          className="map-light"
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         />
         <Fit pts={bounds} fitKey={fitKey} maxZoom={fitMaxZoom} />
         <FlyTo me={me} />

@@ -184,3 +184,8 @@
     display: none !important;
   }
 }
+
+/* The disease maps: the colored street map turned light grey, so cases and zones stand out. */
+.leaflet-layer.map-light {
+  filter: grayscale(1) brightness(1.06) contrast(0.88);
+}

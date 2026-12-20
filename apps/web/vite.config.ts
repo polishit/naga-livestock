@@ -61,15 +61,6 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: /^https:\/\/[abcd]\.basemaps\.cartocdn\.com\/.*/,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'light-tiles',
-              expiration: { maxEntries: 1500, maxAgeSeconds: 30 * 24 * 3600 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-          {
             urlPattern: /^https:\/\/[abc]\.tile\.openstreetmap\.org\/.*/,
             handler: 'CacheFirst',
             options: {
