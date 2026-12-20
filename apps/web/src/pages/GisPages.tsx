@@ -1002,7 +1002,7 @@ const ZERO_FILL = '#e2e8f0';
  * alerted), changes its radius, or lifts it; once a zone is set, each farm shows its alert.
  */
 /** Follow-up of the farms in a monitoring zone: colours, labels and the list tabs. */
-const FOLLOW_RING = { TO_VISIT: '#f59e0b', CLEAR: '#16a34a', SICK: '#dc2626' } as const;
+const FOLLOW_RING = { TO_VISIT: '#f59e0b', CLEAR: '#8AA596', SICK: '#dc2626' } as const;
 const FOLLOW_LABEL = { TO_VISIT: 'To visit', CLEAR: 'Clear', SICK: 'Sick animals' } as const;
 const FOLLOW_TABS = ['TO_VISIT', 'SICK', 'CLEAR', 'ALL'] as const;
 type FollowTab = (typeof FOLLOW_TABS)[number];
@@ -1121,7 +1121,7 @@ export function FarmsAndZones() {
               <div className="flex h-2.5 overflow-hidden rounded-full bg-slate-100" aria-hidden>
                 {t.clear > 0 && (
                   <span
-                    className="bg-emerald-500"
+                    className="bg-brand"
                     style={{ width: `${(t.clear / Math.max(1, t.nearby)) * 100}%` }}
                   />
                 )}
@@ -1144,7 +1144,7 @@ export function FarmsAndZones() {
                 {t.overdue ? (
                   <span className="font-semibold text-red-700"> ({t.overdue} overdue)</span>
                 ) : null}{' '}
-                · <b className="text-emerald-700">{t.clear}</b> clear ·{' '}
+                · <b className="text-brand-strong">{t.clear}</b> clear ·{' '}
                 <b className="text-red-700">{t.sick}</b> sick
               </p>
               <p className="mt-0.5 text-[13px] text-slate-500">
@@ -1361,7 +1361,7 @@ export function FarmsAndZones() {
                               </span>
                             ) : (
                               <span
-                                className={st === 'SICK' ? 'font-semibold text-red-700' : 'text-emerald-700'}
+                                className={st === 'SICK' ? 'font-semibold text-red-700' : 'text-brand-strong'}
                               >
                                 {st === 'SICK' ? 'Sick animals' : 'Clear'} ·{' '}
                                 {f.checkedBy === 'OWNER' ? 'owner answered' : 'visited'}{' '}

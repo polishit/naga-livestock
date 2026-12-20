@@ -212,7 +212,7 @@ export function ServiceRequestForm({
             return drive ? (
               <div
                 role="note"
-                className="mt-2 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-[15px] text-emerald-950"
+                className="mt-2 rounded-xl border border-brand-soft bg-brand-light p-3 text-[15px] text-brand-deep"
               >
                 <p className="font-semibold">
                   <CalendarClock className="mr-1 inline h-4 w-4" /> There is a drive for this: {drive.title}
@@ -354,7 +354,7 @@ export function RequestCard({
       )}
       {r.response && <p className="mt-1 text-[14px]">Office: {r.response}</p>}
       {r.ownerConfirmedAt && (
-        <p className="mt-1 flex items-center gap-1.5 text-[14px] text-emerald-800">
+        <p className="mt-1 flex items-center gap-1.5 text-[14px] text-brand-dark">
           <CheckCircle2 className="h-4 w-4" /> You confirmed you received this service.
         </p>
       )}

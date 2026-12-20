@@ -67,7 +67,7 @@ export function Panel({
   const tones = {
     red: 'border-red-200 bg-red-50',
     amber: 'border-amber-200 bg-amber-50',
-    green: 'border-emerald-200 bg-emerald-50',
+    green: 'border-brand-soft bg-brand-light',
     blue: 'border-sky-200 bg-sky-50',
   };
   return (

@@ -195,7 +195,7 @@ function LabWorkflow({ stage, action }: { stage?: LabStage; action?: React.React
         })}
       </ol>
       {stage === 'done' && (
-        <div className="border-t border-slate-100 px-4 py-2.5 text-[14px] font-medium text-emerald-800">
+        <div className="border-t border-slate-100 px-4 py-2.5 text-[14px] font-medium text-brand-dark">
           All four steps are done: every sample has a result and every positive has a disease case.
         </div>
       )}

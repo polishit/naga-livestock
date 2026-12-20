@@ -39,7 +39,7 @@ export const ChipInput = forwardRef<
         <p
           className={cn(
             'mt-1 flex items-center gap-1 text-[12.5px]',
-            n ? 'text-emerald-700' : 'text-slate-500',
+            n ? 'text-brand-strong' : 'text-slate-500',
           )}
         >
           {n ? (

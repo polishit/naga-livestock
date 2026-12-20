@@ -1301,7 +1301,7 @@ function ScheduleCard({
       })),
   ];
   const legend: [string, string][] = [
-    ['bg-emerald-200', 'Vaccination activity'],
+    ['bg-brand-soft', 'Vaccination activity'],
     ['bg-violet-200', 'Owner request (scheduled)'],
     ['bg-amber-200', 'Vaccination due'],
     ['bg-sky-200', 'Deworming due'],

@@ -125,7 +125,7 @@ function farmIcon(f: FarmMarker) {
   const size = f.selected ? 30 : 22;
   const html = `<div style="position:relative;width:${size}px;height:${size}px">
     <div style="width:${size}px;height:${size}px;border-radius:50%;background:${f.inRadius ? '#fff5f5' : '#fff'};border:${f.selected ? 5 : 3}px solid ${ring};box-shadow:0 1px 3px rgba(0,0,0,.35)"></div>
-    ${n ? `<span style="position:absolute;top:-7px;right:-8px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:#111827;color:#fff;font:600 9px/15px Inter,sans-serif;text-align:center;border:1px solid #fff">${n}</span>` : ''}
+    ${n ? `<span style="position:absolute;top:-7px;right:-8px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:#111827;color:#fff;font:600 9px/15px 'Plus Jakarta Sans Variable',sans-serif;text-align:center;border:1px solid #fff">${n}</span>` : ''}
   </div>`;
   return L.divIcon({
     html,
@@ -149,7 +149,7 @@ function caseIcon(status: CaseStatus, highlight = false) {
 
 const gzIcon = L.divIcon({
   html: `<div style="width:34px;height:34px;border-radius:50%;background:rgba(220,38,38,.25);display:flex;align-items:center;justify-content:center">
-    <div style="width:26px;height:26px;border-radius:50%;background:#dc2626;border:2px solid #fff;color:#fff;font:700 10px/22px Inter,sans-serif;text-align:center">GZ</div></div>`,
+    <div style="width:26px;height:26px;border-radius:50%;background:#dc2626;border:2px solid #fff;color:#fff;font:700 10px/22px 'Plus Jakarta Sans Variable',sans-serif;text-align:center">GZ</div></div>`,
   className: 'leaflet-div-icon-clear',
   iconSize: [34, 34],
   iconAnchor: [17, 17],
@@ -163,14 +163,14 @@ const strayIcon = L.divIcon({
 });
 
 const pastureIcon = L.divIcon({
-  html: `<div style="width:22px;height:22px;border-radius:5px;background:#ecfdf5;border:2px dashed #15803d;color:#15803d;font:700 11px/18px Inter,sans-serif;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.25)">P</div>`,
+  html: `<div style="width:22px;height:22px;border-radius:5px;background:#EEF3EF;border:2px dashed #4A6555;color:#4A6555;font:700 11px/18px 'Plus Jakarta Sans Variable',sans-serif;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.25)">P</div>`,
   className: 'leaflet-div-icon-clear',
   iconSize: [22, 22],
   iconAnchor: [11, 11],
 });
 
 const pinIcon = L.divIcon({
-  html: `<svg width="30" height="40" viewBox="0 0 30 40"><path d="M15 0C7 0 1 6 1 14c0 10 14 26 14 26s14-16 14-26C29 6 23 0 15 0z" fill="#166534" stroke="#fff" stroke-width="2"/><circle cx="15" cy="14" r="5" fill="#fff"/></svg>`,
+  html: `<svg width="30" height="40" viewBox="0 0 30 40"><path d="M15 0C7 0 1 6 1 14c0 10 14 26 14 26s14-16 14-26C29 6 23 0 15 0z" fill="#4A6555" stroke="#fff" stroke-width="2"/><circle cx="15" cy="14" r="5" fill="#fff"/></svg>`,
   className: 'leaflet-div-icon-clear',
   iconSize: [30, 40],
   iconAnchor: [15, 40],
@@ -335,11 +335,11 @@ export function MapView({
             data={focusArea}
             interactive={false}
             style={{
-              color: '#166534',
+              color: '#4A6555',
               weight: 2,
               opacity: 0.8,
               dashArray: '5 4',
-              fillColor: '#16a34a',
+              fillColor: '#8AA596',
               fillOpacity: 0.06,
             }}
           />
@@ -353,7 +353,7 @@ export function MapView({
               const name = String(feature?.properties?.name ?? '');
               const sel = areas.selected === name;
               if (areas.outlineOnly)
-                return { color: '#166534', weight: 1, opacity: 0.55, dashArray: '4 3', fillOpacity: 0 };
+                return { color: '#4A6555', weight: 1, opacity: 0.55, dashArray: '4 3', fillOpacity: 0 };
               return {
                 color: sel ? '#0f172a' : '#ffffff',
                 weight: sel ? 3 : 1.2,

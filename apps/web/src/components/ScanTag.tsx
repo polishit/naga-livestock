@@ -205,8 +205,8 @@ export function ScanAnswer({ r, onAction }: { r: ScanResult; onAction?: () => vo
     return (
       <div className="space-y-2">
         <ScanAlerts alerts={r.alerts} />
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-          <p className="flex items-center gap-1.5 text-[13px] font-semibold text-emerald-800">
+        <div className="rounded-xl border border-brand-soft bg-brand-light p-4">
+          <p className="flex items-center gap-1.5 text-[13px] font-semibold text-brand-dark">
             <CheckCircle2 className="h-4 w-4" /> Animal found
           </p>
           <p className="mt-1 text-[18px] font-semibold text-slate-900">
@@ -255,8 +255,8 @@ export function ScanAnswer({ r, onAction }: { r: ScanResult; onAction?: () => vo
   if (r.found === 'owner' && r.owner) {
     const o = r.owner;
     return (
-      <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-        <p className="flex items-center gap-1.5 text-[13px] font-semibold text-emerald-800">
+      <div className="rounded-xl border border-brand-soft bg-brand-light p-4">
+        <p className="flex items-center gap-1.5 text-[13px] font-semibold text-brand-dark">
           <UserRound className="h-4 w-4" /> Owner found
         </p>
         <p className="mt-1 text-[18px] font-semibold text-slate-900">{o.fullName}</p>

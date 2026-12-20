@@ -515,7 +515,7 @@ function ItemDetailDialog({
                       {m.issuedTo ? <span className="font-medium"> · {m.issuedTo}</span> : null}
                       {m.note ? <span className="text-slate-500"> · {m.note}</span> : null}
                     </span>
-                    <b className={m.quantity < 0 ? 'text-red-700' : 'text-emerald-700'}>
+                    <b className={m.quantity < 0 ? 'text-red-700' : 'text-brand-strong'}>
                       {m.quantity > 0 ? '+' : ''}
                       {qty(m.quantity, data.unit)}
                     </b>

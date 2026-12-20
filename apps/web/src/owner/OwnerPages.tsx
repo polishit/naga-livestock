@@ -1082,10 +1082,10 @@ function MoreMenuScreen() {
           title="Notification Settings"
         />
         <RowLink
-          to="/public"
+          to="/app/map"
           icon={<Bell className="h-5 w-5" />}
-          title="Public Livestock Information"
-          sub="City totals and disease map"
+          title="Disease Map"
+          sub="Confirmed cases and monitoring areas in the city"
         />
       </div>
       <div className="grid gap-3 sm:grid-cols-2">

@@ -57,8 +57,8 @@ export function RecordsPage() {
         </div>
       ) : (
         <div className="mx-auto max-w-[210mm] space-y-5 bg-white p-6 text-[13px] text-slate-900 print:p-0">
-          <header className="border-b-2 border-emerald-800 pb-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800">
+          <header className="border-b-2 border-brand-dark pb-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-brand-dark">
               City Veterinary Office · Naga City
             </p>
             <h1 className="text-[20px] font-bold">Livestock Owner Record</h1>

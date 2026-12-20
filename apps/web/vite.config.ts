@@ -29,8 +29,8 @@ export default defineConfig({
         name: 'Naga City Livestock Monitoring',
         short_name: 'Naga City Vet',
         description: 'Livestock Monitoring System with GIS Integration — City Veterinary Office, Naga City',
-        theme_color: '#7aad69',
-        background_color: '#f8fafc',
+        theme_color: '#5D7C69',
+        background_color: '#F5F5F5',
         display: 'standalone',
         start_url: '/',
         scope: '/',
@@ -58,6 +58,15 @@ export default defineConfig({
               networkTimeoutSeconds: 6,
               expiration: { maxEntries: 300, maxAgeSeconds: 7 * 24 * 3600 },
               cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            urlPattern: /^https:\/\/[abcd]\.basemaps\.cartocdn\.com\/.*/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'light-tiles',
+              expiration: { maxEntries: 1500, maxAgeSeconds: 30 * 24 * 3600 },
+              cacheableResponse: { statuses: [0, 200] },
             },
           },
           {

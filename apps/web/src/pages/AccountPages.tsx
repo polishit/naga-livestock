@@ -778,7 +778,7 @@ export function AuditChanges({ row }: { row: Pick<AuditRow, 'action' | 'changes'
               <dd className="min-w-0 break-words">
                 <span className="text-red-700 line-through decoration-red-300">{show(v[0])}</span>
                 <span className="mx-1 text-slate-400">→</span>
-                <span className="text-emerald-700">{show(v[1])}</span>
+                <span className="text-brand-strong">{show(v[1])}</span>
               </dd>
             ) : (
               <dd className="min-w-0 break-words text-slate-600">{show(v)}</dd>
@@ -817,7 +817,7 @@ export function AuditLogPage() {
         className={`mb-4 flex items-start gap-3 rounded-xl border px-4 py-3 text-[14px] ${
           data?.databaseLock === 'off'
             ? 'border-amber-200 bg-amber-50 text-amber-900'
-            : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+            : 'border-brand-soft bg-brand-light text-brand-deep'
         }`}
       >
         {data?.databaseLock === 'off' ? (

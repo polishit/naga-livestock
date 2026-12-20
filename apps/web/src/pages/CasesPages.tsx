@@ -1444,7 +1444,7 @@ function CaseDetail() {
                           <label
                             className={cn(
                               'flex items-start gap-2.5 rounded-lg border px-3 py-2 text-[14px]',
-                              ok ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200 bg-white',
+                              ok ? 'border-brand-soft bg-brand-light/60' : 'border-slate-200 bg-white',
                               canEdit && !ok && 'cursor-pointer hover:bg-slate-50',
                             )}
                           >

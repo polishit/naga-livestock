@@ -45,7 +45,7 @@ async function ownerLogin(page: Page) {
 test('an owner creates an account and registers a farm with the phone GPS', async ({ browser }) => {
   const { ctx, page } = await phone(browser);
   await page.goto('/login');
-  await page.getByRole('link', { name: 'Create an account' }).click();
+  await page.getByRole('link', { name: 'Create an Account' }).click();
   // Step by step: about you, address, a valid ID, then the password.
   await expect(page.getByRole('heading', { name: 'About You' })).toBeVisible();
   // Nothing filled in: the step says what is missing.
@@ -369,11 +369,16 @@ test('vaccination schedule and announcements reach the owner; the public page sh
 
   const anon = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const pub = await anon.newPage();
+  // The old public page now opens the landing page: the disease map, without names.
   await pub.goto('/public');
-  await expect(pub.getByRole('heading', { name: 'Animal Disease Map' })).toBeVisible();
-  await expect(pub.getByRole('button', { name: 'Back' })).toBeVisible();
-  await expect(pub.getByText('Pacol').first()).toBeVisible();
+  await expect(pub).toHaveURL(/\/$/);
+  await expect(pub.getByRole('heading', { name: /Know what's happening near your farm/ })).toBeVisible();
+  await expect(pub.getByRole('region', { name: 'Disease map' })).toBeVisible();
+  await expect(pub.getByRole('button', { name: 'Find My Farm' })).toBeVisible();
   await expect(pub.getByText(/Belen|0917/)).toHaveCount(0);
+  // Report a Sick Animal asks a visitor to sign in first.
+  await pub.getByRole('button', { name: 'Report a Sick Animal' }).click();
+  await expect(pub).toHaveURL(/\/login$/);
   await shot(pub, 'public');
   await anon.close();
   expect(PASSWORD).toBeTruthy();

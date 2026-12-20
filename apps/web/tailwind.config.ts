@@ -7,7 +7,7 @@ export default {
     container: { center: true, padding: '1rem' },
     extend: {
       fontFamily: {
-        sans: ['Inter Variable', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['Plus Jakarta Sans Variable', 'Plus Jakarta Sans', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       colors: {
         border: 'hsl(var(--border))',
@@ -21,26 +21,27 @@ export default {
         muted: { DEFAULT: 'hsl(var(--muted))', foreground: 'hsl(var(--muted-foreground))' },
         accent: { DEFAULT: 'hsl(var(--accent))', foreground: 'hsl(var(--accent-foreground))' },
         card: { DEFAULT: 'hsl(var(--card))', foreground: 'hsl(var(--card-foreground))' },
-        // Navigation: light panel with forest-green text and a gold accent (same palette as the logo).
+        // Navigation: white panel, sage text, the selected page in sage (same color as every button).
         sidebar: {
           DEFAULT: '#ffffff',
-          ink: '#14532d',
+          ink: '#3F5A49',
           muted: '#64748b',
-          hover: '#f1f7ee',
-          active: '#14532d',
-          activeBg: '#e3f1de',
-          accent: '#f4c430',
+          hover: '#F3F6F4',
+          active: '#ffffff',
+          activeBg: '#5D7C69',
+          accent: '#5D7C69',
         },
-        // One green, used everywhere: the menu is the deepest shade, buttons and links the middle ones.
-        nav: { DEFAULT: '#1f4a35', deep: '#173a29', text: '#ffffff', soft: '#e9f3ec', active: '#1f4a35' },
+        // One green, used everywhere: sage #5D7C69.
+        nav: { DEFAULT: '#5D7C69', deep: '#4A6555', text: '#ffffff', soft: '#EEF3EF', active: '#5D7C69' },
         // strong = buttons and active states (white text passes WCAG AA contrast)
         brand: {
-          DEFAULT: '#3f8a5c',
-          strong: '#2e6b47',
-          dark: '#1f5236',
-          mid: '#3f8a5c',
-          light: '#ecf5ef',
-          soft: '#d4e8da',
+          DEFAULT: '#5D7C69',
+          strong: '#5D7C69',
+          dark: '#3F5A49',
+          deep: '#2F4A3A',
+          mid: '#5D7C69',
+          light: '#EEF3EF',
+          soft: '#D6E2DA',
         },
       },
       borderRadius: { lg: 'var(--radius)', md: 'calc(var(--radius) - 2px)', sm: 'calc(var(--radius) - 4px)' },

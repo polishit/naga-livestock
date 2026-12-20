@@ -62,12 +62,12 @@ export function PrintPage() {
             card ? (
               <div
                 key={l.code}
-                className="flex w-[86mm] items-center gap-3 rounded-lg border-2 border-emerald-700 bg-white p-3"
+                className="flex w-[86mm] items-center gap-3 rounded-lg border-2 border-brand-strong bg-white p-3"
                 style={{ breakInside: 'avoid' }}
               >
                 <QrImage code={l.code} size={110} />
                 <div className="min-w-0 text-left">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-800">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-dark">
                     Naga City Veterinary Office
                   </p>
                   <p className="text-[10px] text-slate-500">Livestock Owner Card</p>

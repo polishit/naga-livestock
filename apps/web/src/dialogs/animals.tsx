@@ -251,7 +251,7 @@ export function AnimalDialog({
         className="space-y-4"
       >
         {!editing && registered > 0 && (
-          <p className="rounded-lg bg-emerald-50 px-3 py-2 text-[14px] text-emerald-800">
+          <p className="rounded-lg bg-brand-light px-3 py-2 text-[14px] text-brand-dark">
             {registered} animal{registered === 1 ? '' : 's'} registered. The herd and details are kept: scan
             the next tag.
           </p>

@@ -50,7 +50,7 @@ const ReportsPage = lazy(() => import('@/pages/ReportsPages').then((m) => ({ def
 const UsersPage = lazy(() => import('@/pages/AccountPages').then((m) => ({ default: m.UsersPage })));
 const OwnerApp = lazy(() => import('@/owner/OwnerApp').then((m) => ({ default: m.OwnerApp })));
 const RegisterPage = lazy(() => import('@/pages/PublicPages').then((m) => ({ default: m.RegisterPage })));
-const PublicPage = lazy(() => import('@/pages/PublicPages').then((m) => ({ default: m.PublicPage })));
+const LandingPage = lazy(() => import('@/pages/LandingPage'));
 const MessagesPage = lazy(() => import('@/pages/MessagesPage').then((m) => ({ default: m.MessagesPage })));
 const ActivitiesPage = lazy(() =>
   import('@/pages/OutreachPages').then((m) => ({ default: m.ActivitiesPage })),
@@ -68,6 +68,8 @@ function RequireAuth({ children, admin }: { children: ReactNode; admin?: boolean
   const { user, loading, isAdmin } = useAuth();
   const location = useLocation();
   if (loading) return <Loading />;
+  // Visitors who are not signed in see the landing page at /, and sign in for anything else.
+  if (!user && location.pathname === '/') return <LandingPage />;
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   // A temporary password must be changed before anything else can be opened.
   if (user.mustChangePassword) return <FirstPasswordScreen />;
@@ -134,7 +136,8 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
-        <Route path="/public" element={<PublicPage />} />
+        {/* The public summary is now the landing page. */}
+        <Route path="/public" element={<Navigate to="/" replace />} />
         {/* A printed QR code opens this link: it goes to the right screen for whoever signs in. */}
         <Route path="/s/:code" element={<ScanLink />} />
         <Route

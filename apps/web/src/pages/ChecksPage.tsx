@@ -341,7 +341,7 @@ export function AuditPage() {
           </span>
         </div>
         <div className="h-3 overflow-hidden rounded-full bg-slate-100">
-          <div className="h-full bg-emerald-600 transition-all" style={{ width: `${pct}%` }} />
+          <div className="h-full bg-brand transition-all" style={{ width: `${pct}%` }} />
         </div>
         {open && (
           <div className="mt-4 space-y-2">
@@ -358,7 +358,7 @@ export function AuditPage() {
                 <p
                   className={
                     last.result === 'FOUND'
-                      ? 'rounded-lg bg-emerald-50 px-3 py-2 text-[15px] font-semibold text-emerald-800'
+                      ? 'rounded-lg bg-brand-light px-3 py-2 text-[15px] font-semibold text-brand-dark'
                       : 'rounded-lg bg-amber-50 px-3 py-2 text-[15px] font-semibold text-amber-900'
                   }
                 >
@@ -470,7 +470,7 @@ function FinishDialog({ audit, onClose }: { audit: AuditFull | null; onClose: ()
     >
       <div className="space-y-3">
         {missing.length === 0 ? (
-          <p className="flex items-center gap-2 text-[15px] font-medium text-emerald-800">
+          <p className="flex items-center gap-2 text-[15px] font-medium text-brand-dark">
             <CheckCircle2 className="h-5 w-5" /> Every tagged animal was found.
           </p>
         ) : (

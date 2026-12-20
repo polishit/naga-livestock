@@ -1,4 +1,4 @@
-import { LogoGlyph } from '@/components/Logo';
+import { Logo } from '@/components/Logo';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Eye, EyeOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -58,8 +58,8 @@ export default function LoginPage() {
       <Navigate
         to={
           user.role === 'OWNER'
-            ? // A scanned QR link (/s/…) still opens after signing in.
-              (location.state as { from?: string })?.from?.startsWith('/s/')
+            ? // A scanned link (/s/…) or an owner page asked for from the home page still opens.
+              /^\/(s|app)\//.test((location.state as { from?: string })?.from ?? '')
               ? (location.state as { from: string }).from
               : '/app'
             : ((location.state as { from?: string })?.from ?? '/')
@@ -143,15 +143,10 @@ function LoginCard({
     <div
       className={`flex flex-col justify-center rounded-[20px] border border-white/70 bg-white/55 px-7 py-10 shadow-[0_8px_40px_rgba(15,23,42,0.08)] backdrop-blur-xl sm:px-[15%] ${className}`}
     >
-      <div className="mb-4 flex items-center gap-3">
-        <LogoGlyph className="h-12 w-12 shrink-0 shadow-sm" />
-        <div className="leading-tight">
-          <div className="text-[16px] font-bold tracking-tight text-sidebar-ink">Naga City Vet</div>
-          <div className="text-[13px] text-slate-600">City Veterinary Office · Naga City</div>
-        </div>
-      </div>
-      <h1 className="text-[24px] font-semibold tracking-tight text-slate-900">Sign In</h1>
-      <p className="mt-1 text-[15px] text-slate-600">Livestock Monitoring System with GIS Integration.</p>
+      <Link to="/" aria-label="Back to the home page" className="mx-auto mb-2 block w-fit">
+        <Logo small />
+      </Link>
+      <h1 className="sr-only">Sign In</h1>
       {note && !error && (
         <p
           role="status"
@@ -160,9 +155,9 @@ function LoginCard({
           {note}
         </p>
       )}
-      <form className={`${note && !error ? 'mt-4' : 'mt-8'} space-y-4`} onSubmit={onSubmit} noValidate>
+      <form className={`${note && !error ? 'mt-4' : 'mt-10'} space-y-5`} onSubmit={onSubmit} noValidate>
         <div>
-          <label htmlFor="email" className="mb-1.5 block text-[15px] text-slate-800">
+          <label htmlFor="email" className="mb-1.5 block text-[15px] font-medium text-brand-deep">
             Email or mobile number
           </label>
           <Input
@@ -178,7 +173,7 @@ function LoginCard({
           {e.email && <p className="mt-1 text-[13px] text-red-600">{e.email.message}</p>}
         </div>
         <div>
-          <label htmlFor="password" className="mb-1.5 block text-[15px] text-slate-800">
+          <label htmlFor="password" className="mb-1.5 block text-[15px] font-medium text-brand-deep">
             Password
           </label>
           <div className="relative">
@@ -206,20 +201,21 @@ function LoginCard({
             {error}
           </p>
         )}
-        <Button type="submit" className="!mt-12 w-full" loading={form.formState.isSubmitting}>
+        <Button
+          type="submit"
+          className="!mt-10 h-11 w-full text-[16px]"
+          loading={form.formState.isSubmitting}
+        >
           Sign In
         </Button>
       </form>
-      <div className="mt-5 space-y-2 border-t border-slate-200 pt-4 text-center text-[15px]">
-        <p className="text-slate-700">
-          Livestock owner?{' '}
-          <Link to="/register" className="font-semibold text-brand-dark underline">
-            Create an account
-          </Link>
-        </p>
+      <div className="mt-6 space-y-3 text-center text-[15px]">
+        <Link to="/register" className="font-semibold text-brand-deep underline underline-offset-4">
+          Create an Account
+        </Link>
         <p>
-          <Link to="/public" className="text-slate-600 underline">
-            Public livestock information
+          <Link to="/" className="text-[14px] text-slate-600 hover:underline">
+            Back to home
           </Link>
         </p>
       </div>

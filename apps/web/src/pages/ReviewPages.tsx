@@ -1269,7 +1269,7 @@ function ReportPanel({ id, onBack }: { id: number; onBack: () => void }) {
               <p className="rounded-lg bg-slate-100 px-3 py-2">Rejected: {r.rejectReason}</p>
             )}
             {r.case && (
-              <p className="rounded-lg bg-emerald-50 px-3 py-2 text-emerald-900">
+              <p className="rounded-lg bg-brand-light px-3 py-2 text-brand-deep">
                 Validated. Follow it in{' '}
                 <Link to={`/cases/${r.case.id}`} className="font-semibold underline">
                   {r.case.code} ({r.case.disease})
@@ -1389,7 +1389,7 @@ function ValidateReportDialog({ r, onClose }: { r: ReportDetail; onClose: () => 
                 step === i
                   ? 'bg-brand-strong text-white'
                   : i < step
-                    ? 'bg-emerald-100 text-emerald-800'
+                    ? 'bg-brand-soft text-brand-dark'
                     : 'bg-slate-100 text-slate-500',
               )}
             >
@@ -2039,7 +2039,7 @@ export function PendingPopulation() {
             title={
               <>
                 {x.farm?.name}: {x.species} {x.before} → {x.after}{' '}
-                <span className={x.quantity < 0 ? 'text-red-700' : 'text-emerald-700'}>
+                <span className={x.quantity < 0 ? 'text-red-700' : 'text-brand-strong'}>
                   ({x.quantity > 0 ? '+' : ''}
                   {x.quantity})
                 </span>

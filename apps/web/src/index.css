@@ -6,23 +6,23 @@
 
 @layer base {
   :root {
-    --background: 140 12% 97%;
+    --background: 0 0% 96%;
     --foreground: 222 47% 11%;
     --card: 0 0% 100%;
     --card-foreground: 222 47% 11%;
-    --primary: 146 40% 30%;
+    --primary: 143 14% 43%;
     --primary-foreground: 0 0% 100%;
     --secondary: 210 40% 96%;
     --secondary-foreground: 222 47% 11%;
     --muted: 210 40% 96%;
     --muted-foreground: 215 16% 47%;
-    --accent: 140 33% 95%;
-    --accent-foreground: 147 45% 22%;
+    --accent: 132 17% 94%;
+    --accent-foreground: 144 22% 24%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
     --border: 220 16% 90%;
     --input: 220 14% 84%;
-    --ring: 144 37% 39%;
+    --ring: 143 14% 43%;
     --radius: 0.625rem;
   }
 
@@ -42,7 +42,6 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
-    font-feature-settings: 'cv11', 'ss01';
   }
 }
 

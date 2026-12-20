@@ -39,16 +39,16 @@ async function printPage(title: string, build: () => Promise<string>, extraCss =
 }
 
 const BASE_CSS = `
-*{box-sizing:border-box}body{font-family:Inter,Arial,sans-serif;color:#0f172a;margin:0;padding:24px;font-size:12px}
-.lh{text-align:center;font-size:11px;color:#475569;line-height:1.4}.lh b{display:block;color:#166534;font-size:14px;margin-top:2px;letter-spacing:.3px}
-hr{border:0;border-top:2px solid #166534;margin:10px 0 14px}
-h1{font-size:18px;margin:0}h2{font-size:13px;margin:18px 0 6px;color:#166534;text-transform:uppercase;letter-spacing:.4px}
+*{box-sizing:border-box}body{font-family:'Plus Jakarta Sans Variable',Arial,sans-serif;color:#0f172a;margin:0;padding:24px;font-size:12px}
+.lh{text-align:center;font-size:11px;color:#475569;line-height:1.4}.lh b{display:block;color:#4A6555;font-size:14px;margin-top:2px;letter-spacing:.3px}
+hr{border:0;border-top:2px solid #4A6555;margin:10px 0 14px}
+h1{font-size:18px;margin:0}h2{font-size:13px;margin:18px 0 6px;color:#4A6555;text-transform:uppercase;letter-spacing:.4px}
 .muted{color:#64748b}.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
 .qr{text-align:center;font-size:9.5px;color:#64748b}.qr img{width:96px;height:96px;display:block;margin:0 auto 2px}
 .kv{display:grid;grid-template-columns:1fr 1fr;gap:4px 24px;margin-top:10px}.kv div{display:flex;gap:8px;border-bottom:1px dotted #cbd5e1;padding:3px 0}
 .kv span{color:#64748b;min-width:118px}.stats{display:flex;gap:8px;margin-top:12px}
 .stat{flex:1;border:1px solid #cbd5e1;border-radius:6px;padding:6px 8px}.stat b{display:block;font-size:16px}
-table{border-collapse:collapse;width:100%;font-size:11px}th{background:#166534;color:#fff;text-align:left;padding:5px 6px}
+table{border-collapse:collapse;width:100%;font-size:11px}th{background:#4A6555;color:#fff;text-align:left;padding:5px 6px}
 td{border-bottom:1px solid #e2e8f0;padding:4px 6px}.empty{color:#64748b;font-style:italic;padding:6px 0}
 .sign{display:flex;justify-content:space-between;gap:40px;margin-top:36px}.sign div{flex:1;text-align:center;border-top:1px solid #0f172a;padding-top:4px;font-size:11px}
 .foot{margin-top:18px;font-size:10px;color:#64748b;text-align:right}
@@ -207,12 +207,12 @@ export interface OwnerCardData {
 
 const CARD_CSS = `
 .sheet{display:flex;gap:10mm;flex-wrap:wrap}.card{width:85.6mm;height:54mm;border:1px dashed #94a3b8;border-radius:3mm;overflow:hidden;position:relative;background:#fff}
-.band{background:#166534;color:#fff;padding:2.2mm 3mm;font-size:6.6pt;line-height:1.25}.band b{display:block;font-size:8.4pt;letter-spacing:.3px}
+.band{background:#4A6555;color:#fff;padding:2.2mm 3mm;font-size:6.6pt;line-height:1.25}.band b{display:block;font-size:8.4pt;letter-spacing:.3px}
 .body{display:flex;gap:2.5mm;padding:2.5mm 3mm}.info{flex:1;min-width:0;font-size:7pt;line-height:1.45}
 .name{font-size:10.5pt;font-weight:700;line-height:1.15;margin-bottom:1mm}.lbl{color:#64748b}
 .cqr{width:21mm;text-align:center;font-size:5.5pt;color:#64748b}.cqr img{width:21mm;height:21mm;display:block}
-.id{position:absolute;left:3mm;bottom:2.2mm;font:700 9pt/1 Inter,Arial,sans-serif;color:#166534;letter-spacing:.5px}
-.back{padding:3mm;font-size:6.8pt;line-height:1.45}.back h3{margin:0 0 1mm;font-size:7.5pt;color:#166534;text-transform:uppercase}
+.id{position:absolute;left:3mm;bottom:2.2mm;font:700 9pt/1 'Plus Jakarta Sans Variable',Arial,sans-serif;color:#4A6555;letter-spacing:.5px}
+.back{padding:3mm;font-size:6.8pt;line-height:1.45}.back h3{margin:0 0 1mm;font-size:7.5pt;color:#4A6555;text-transform:uppercase}
 .sig{position:absolute;left:3mm;right:3mm;bottom:3mm;display:flex;justify-content:space-between;gap:6mm}.sig div{flex:1;border-top:.3mm solid #0f172a;text-align:center;padding-top:.6mm;font-size:6pt}
 .cut{margin-top:6mm;font-size:9px;color:#64748b}
 `;

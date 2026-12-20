@@ -179,9 +179,9 @@ export function printReport(r: ReportResult, lh: Letterhead) {
   if (!w) return;
   logExport(r, 'PRINT');
   w.document.write(`<!doctype html><html><head><title>${html(r.title)}</title>
-  <style>body{font-family:Inter,Arial,sans-serif;color:#0f172a;margin:32px}h1{font-size:18px;margin:16px 0 2px}.sub{color:#64748b;font-size:12px}
-  .lh{text-align:center;font-size:11px;color:#475569}.lh b{display:block;color:#166534;font-size:14px;margin-top:2px}
-  table{border-collapse:collapse;width:100%;margin-top:14px;font-size:11.5px}th{background:#166534;color:#fff;text-align:left;padding:6px}
+  <style>body{font-family:'Plus Jakarta Sans Variable',Arial,sans-serif;color:#0f172a;margin:32px}h1{font-size:18px;margin:16px 0 2px}.sub{color:#64748b;font-size:12px}
+  .lh{text-align:center;font-size:11px;color:#475569}.lh b{display:block;color:#4A6555;font-size:14px;margin-top:2px}
+  table{border-collapse:collapse;width:100%;margin-top:14px;font-size:11.5px}th{background:#4A6555;color:#fff;text-align:left;padding:6px}
   td{border-bottom:1px solid #e2e8f0;padding:5px 6px}.sum{margin-top:12px;font-size:12px}.sum span{display:inline-block;background:#f1f5f9;border-radius:4px;padding:3px 8px;margin:0 6px 6px 0}
   .note{color:#64748b;font-size:11px;margin-top:8px}@page{margin:14mm}</style></head><body>
   <div class="lh">${html(lh.line1 ?? '')}<br/>${html(lh.line2 ?? '')}<b>${html(lh.office.toUpperCase())} — ${html(lh.city.toUpperCase())}</b></div><hr/>

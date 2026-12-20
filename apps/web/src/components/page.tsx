@@ -431,7 +431,7 @@ export function FilterSelect({
 const FILTER_TONE: Record<Tone, string> = {
   red: 'border-red-300 bg-red-50 text-red-800',
   redSoft: 'border-red-300 bg-red-50 text-red-800',
-  green: 'border-emerald-300 bg-emerald-50 text-emerald-800',
+  green: 'border-brand-soft bg-brand-light text-brand-dark',
   amber: 'border-amber-300 bg-amber-50 text-amber-800',
   orange: 'border-orange-300 bg-orange-50 text-orange-800',
   blue: 'border-sky-300 bg-sky-50 text-sky-800',
@@ -441,7 +441,7 @@ const FILTER_TONE: Record<Tone, string> = {
 const FILTER_DOT: Record<Tone, string> = {
   red: 'bg-red-500',
   redSoft: 'bg-red-500',
-  green: 'bg-emerald-500',
+  green: 'bg-brand',
   amber: 'bg-amber-500',
   orange: 'bg-orange-500',
   blue: 'bg-sky-500',

@@ -55,7 +55,7 @@ function DistanceNote({
   if (m == null) return null;
   if (m <= warnAt)
     return (
-      <p className="flex items-center gap-1 text-[12.5px] font-medium text-emerald-700">
+      <p className="flex items-center gap-1 text-[12.5px] font-medium text-brand-strong">
         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden /> At the farm ({formatDistance(m)} from its pin)
       </p>
     );

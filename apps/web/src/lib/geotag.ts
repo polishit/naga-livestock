@@ -254,17 +254,17 @@ export async function stampPhoto(
   ctx.textBaseline = 'top';
   let y = py + 2.2 * u;
   ctx.fillStyle = '#ffffff';
-  ctx.font = `700 ${titleSize}px Inter, system-ui, sans-serif`;
+  ctx.font = `700 ${titleSize}px 'Plus Jakarta Sans Variable', system-ui, sans-serif`;
   ctx.fillText(opts.title || 'City Veterinary Office · Naga City', tx, y, maxW);
   y += titleSize * 1.25 + 0.6 * u;
   for (const [text, size, weight] of lines) {
     ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.font = `${weight} ${size}px Inter, system-ui, sans-serif`;
+    ctx.font = `${weight} ${size}px 'Plus Jakarta Sans Variable', system-ui, sans-serif`;
     ctx.fillText(text, tx, y, maxW);
     y += line;
   }
   // Source mark, top right of the panel
-  ctx.font = `600 ${2.1 * u}px Inter, system-ui, sans-serif`;
+  ctx.font = `600 ${2.1 * u}px 'Plus Jakarta Sans Variable', system-ui, sans-serif`;
   ctx.fillStyle = '#f5c542';
   ctx.textAlign = 'right';
   ctx.fillText(info.src === 'GPS_APP' ? 'GPS PHOTO' : 'GEOTAG', m + pw - 2 * u, py + 2.2 * u);

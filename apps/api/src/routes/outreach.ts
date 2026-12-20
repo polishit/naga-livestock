@@ -634,7 +634,7 @@ publicRouter.get(
   '/overview',
   ah(async (_req, res) => {
     const year = isoDate().slice(0, 4);
-    const [groups, farms, cases, zones, vacc, activities] = await Promise.all([
+    const [groups, farms, cases, zones, vacc, activities, owners, services] = await Promise.all([
       prisma.populationGroup.findMany({
         where: { archived: false, count: { gt: 0 }, farm: { archived: false } },
         select: { species: true, count: true, farm: { select: { barangay: true } } },
@@ -679,6 +679,9 @@ publicRouter.get(
         take: 10,
         select: { title: true, barangay: true, species: true, date: true, time: true, venue: true },
       }),
+      // For the landing page: owners the office has verified, and every service recorded.
+      prisma.owner.count({ where: { status: 'ACTIVE' } }),
+      prisma.vaccination.count({ where: { voidedAt: null } }),
     ]);
     const bySpecies = new Map<string, number>();
     const byBarangay = new Map<string, number>();
@@ -696,6 +699,8 @@ publicRouter.get(
         confirmedOpen: cases.length,
         activeZones: zones.length,
         vaccinatedThisYear: vacc._sum.count ?? 0,
+        owners,
+        services,
       },
       species: [...bySpecies.entries()]
         .map(([species, count]) => ({ species, count }))
@@ -733,6 +738,8 @@ publicRouter.get(
         radiusM: z.radiusM,
         guidance: z.guidance,
         since: ymd(z.createdAt),
+        // The animal of the case the zone is around (for the map's animal filter).
+        species: cases.find((c) => c.id === z.caseId)?.species ?? null,
       })),
     });
   }),

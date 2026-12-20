@@ -127,7 +127,7 @@ export const VALUE_TONES: Record<string, Tone> = {
 const selectTone: Record<Tone, string> = {
   red: 'border-red-300 bg-red-50 text-red-800',
   redSoft: 'border-red-300 bg-red-50 text-red-800',
-  green: 'border-emerald-300 bg-emerald-50 text-emerald-800',
+  green: 'border-brand-soft bg-brand-light text-brand-dark',
   amber: 'border-amber-300 bg-amber-50 text-amber-800',
   orange: 'border-orange-300 bg-orange-50 text-orange-800',
   blue: 'border-sky-300 bg-sky-50 text-sky-800',
@@ -137,7 +137,7 @@ const selectTone: Record<Tone, string> = {
 const dotTone: Record<Tone, string> = {
   red: 'bg-red-500',
   redSoft: 'bg-red-500',
-  green: 'bg-emerald-500',
+  green: 'bg-brand',
   amber: 'bg-amber-500',
   orange: 'bg-orange-500',
   blue: 'bg-sky-500',
@@ -147,7 +147,7 @@ const dotTone: Record<Tone, string> = {
 const optionStyle: Record<Tone, { color: string; backgroundColor: string }> = {
   red: { color: '#991b1b', backgroundColor: '#fef2f2' },
   redSoft: { color: '#991b1b', backgroundColor: '#fef2f2' },
-  green: { color: '#065f46', backgroundColor: '#ecfdf5' },
+  green: { color: '#2F4A3A', backgroundColor: '#EEF3EF' },
   amber: { color: '#92400e', backgroundColor: '#fffbeb' },
   orange: { color: '#9a3412', backgroundColor: '#fff7ed' },
   blue: { color: '#075985', backgroundColor: '#f0f9ff' },

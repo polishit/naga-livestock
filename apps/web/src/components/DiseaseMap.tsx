@@ -29,6 +29,13 @@ export interface MapZone {
   guidance?: string | null;
   since: string;
   affectsMe?: boolean;
+  species?: string | null;
+}
+/** Where the person is (Find My Farm on the landing page). */
+export interface MapMe {
+  lat: number;
+  lng: number;
+  accuracy?: number;
 }
 export interface MapFarm {
   id: number;
@@ -38,22 +45,22 @@ export interface MapFarm {
 }
 
 const caseIcon = L.divIcon({
-  html: `<div style="width:26px;height:26px;border-radius:50%;background:#dc2626;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;color:#fff;font:700 13px/1 Inter,sans-serif">!</div>`,
+  html: `<div style="width:26px;height:26px;border-radius:50%;background:#dc2626;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;color:#fff;font:700 13px/1 'Plus Jakarta Sans Variable',sans-serif">!</div>`,
   className: 'leaflet-div-icon-clear',
   iconSize: [26, 26],
   iconAnchor: [13, 13],
 });
 const farmIcon = L.divIcon({
-  html: `<svg width="28" height="36" viewBox="0 0 30 40"><path d="M15 0C7 0 1 6 1 14c0 10 14 26 14 26s14-16 14-26C29 6 23 0 15 0z" fill="#166534" stroke="#fff" stroke-width="2"/><circle cx="15" cy="14" r="5" fill="#fff"/></svg>`,
+  html: `<svg width="28" height="36" viewBox="0 0 30 40"><path d="M15 0C7 0 1 6 1 14c0 10 14 26 14 26s14-16 14-26C29 6 23 0 15 0z" fill="#4A6555" stroke="#fff" stroke-width="2"/><circle cx="15" cy="14" r="5" fill="#fff"/></svg>`,
   className: 'leaflet-div-icon-clear',
   iconSize: [28, 36],
   iconAnchor: [14, 36],
 });
 
-function Fit({ pts, fitKey }: { pts: L.LatLngBounds | null; fitKey: string }) {
+function Fit({ pts, fitKey, maxZoom }: { pts: L.LatLngBounds | null; fitKey: string; maxZoom: number }) {
   const map = useMap();
   useEffect(() => {
-    if (pts && pts.isValid()) map.fitBounds(pts, { padding: [28, 28], maxZoom: 15, animate: false });
+    if (pts && pts.isValid()) map.fitBounds(pts, { padding: [28, 28], maxZoom, animate: false });
     else map.setView(NAGA_CENTER, 12, { animate: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey, map]);
@@ -65,15 +72,39 @@ function Fit({ pts, fitKey }: { pts: L.LatLngBounds | null; fitKey: string }) {
   return null;
 }
 
+const meIcon = L.divIcon({
+  html: `<div style="width:18px;height:18px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,.2),0 1px 4px rgba(0,0,0,.4)"></div>`,
+  className: 'leaflet-div-icon-clear',
+  iconSize: [18, 18],
+  iconAnchor: [9, 9],
+});
+
+/** Moves the map to the person's location when they use Find My Farm. */
+function FlyTo({ me }: { me?: MapMe | null }) {
+  const map = useMap();
+  useEffect(() => {
+    if (me) map.flyTo([me.lat, me.lng], 14, { duration: 0.8 });
+  }, [map, me]);
+  return null;
+}
+
 export function DiseaseMap({
   cases,
   zones,
   farms = [],
+  me,
+  bordered = true,
+  fitMaxZoom = 15,
   className,
 }: {
   cases: MapCase[];
   zones: MapZone[];
   farms?: MapFarm[];
+  me?: MapMe | null;
+  /** false: no border or rounded corners (the landing page shapes the map itself). */
+  bordered?: boolean;
+  /** How close the map may zoom in to fit the cases (13 keeps the whole city in view). */
+  fitMaxZoom?: number;
   className?: string;
 }) {
   const bounds = useMemo(() => {
@@ -85,13 +116,35 @@ export function DiseaseMap({
   }, [cases, zones, farms]);
   const fitKey = `${cases.length}-${zones.length}-${farms.length}`;
   return (
-    <div className={cn('isolate overflow-hidden rounded-xl border border-slate-200', className)}>
+    <div
+      className={cn('isolate overflow-hidden', bordered && 'rounded-xl border border-slate-200', className)}
+    >
       <MapContainer center={NAGA_CENTER} zoom={12} scrollWheelZoom={false} className="h-full w-full">
+        {/* A light grey map, so the disease areas stand out. */}
         <TileLayer
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+          url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+          subdomains="abcd"
+          maxZoom={19}
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
         />
-        <Fit pts={bounds} fitKey={fitKey} />
+        <Fit pts={bounds} fitKey={fitKey} maxZoom={fitMaxZoom} />
+        <FlyTo me={me} />
+        {me && (
+          <>
+            {me.accuracy && me.accuracy < 2000 && (
+              <Circle
+                center={[me.lat, me.lng]}
+                radius={me.accuracy}
+                pathOptions={{ color: '#2563eb', weight: 1, fillOpacity: 0.08 }}
+              />
+            )}
+            <Marker position={[me.lat, me.lng]} icon={meIcon}>
+              <Popup>
+                <b className="text-[13px]">You are here</b>
+              </Popup>
+            </Marker>
+          </>
+        )}
         {zones.map((z) => (
           <Circle
             key={z.code}

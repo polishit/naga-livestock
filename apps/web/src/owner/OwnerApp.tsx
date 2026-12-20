@@ -219,7 +219,7 @@ export function OwnerApp() {
   const locked = owner?.status === 'PENDING' && VERIFIED_ONLY.some((p) => pathname.startsWith(p));
   return (
     <div className="min-h-[100dvh] bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-30 border-b-[3px] border-sidebar-accent bg-sidebar-ink text-white">
+      <header className="sticky top-0 z-30 border-b border-nav-deep bg-nav text-white">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 md:h-16 md:px-6">
           <LogoGlyph className="h-10 w-10 shrink-0 ring-1 ring-white/20" />
           <div className="min-w-0 flex-1 leading-tight">
@@ -266,7 +266,7 @@ export function OwnerApp() {
                     // Same colours as the office's menu (one design for both sides).
                     'relative flex h-11 items-center gap-3 rounded-xl px-3 text-[15px]',
                     isActive
-                      ? 'bg-sidebar-activeBg font-semibold text-sidebar-active before:absolute before:inset-y-2 before:left-0 before:w-1 before:rounded-full before:bg-sidebar-accent'
+                      ? 'bg-sidebar-activeBg font-semibold text-sidebar-active'
                       : 'text-slate-700 hover:bg-sidebar-hover hover:text-sidebar-ink',
                   )
                 }
@@ -453,7 +453,7 @@ function ClosedScreen({ data, onSignOut }: { data: OwnerHome; onSignOut: () => v
         </Panel>
         <div className="grid gap-3 sm:grid-cols-2">
           <Button asChild variant="outline" className={big}>
-            <NavLink to="/public">Public Livestock Information</NavLink>
+            <NavLink to="/app/map">Disease Map</NavLink>
           </Button>
           <Button variant="outline" className={cn(big, 'text-red-700')} onClick={onSignOut}>
             <LogOut /> Sign Out
@@ -502,7 +502,7 @@ function ZoneCheckButtons({ a }: { a: OwnerAlert }) {
   const answeredToday = a.lastCheck && isoDate(new Date(a.lastCheck.at)) === isoDate();
   if (answeredToday)
     return (
-      <p className="mt-3 flex items-center gap-2 rounded-xl bg-white/80 px-3 py-2.5 text-[15px] font-medium text-emerald-800">
+      <p className="mt-3 flex items-center gap-2 rounded-xl bg-white/80 px-3 py-2.5 text-[15px] font-medium text-brand-dark">
         <CheckCircle2 className="h-5 w-5 shrink-0" />
         {a.lastCheck!.status === 'OK'
           ? `You told the office today: all animals at ${a.farmName} are OK.`
@@ -570,17 +570,14 @@ export function VerificationSteps({ owner }: { owner: OwnerHome['owner'] }) {
         <li key={s.label} className="relative flex gap-3 pb-3 last:pb-0">
           {i < steps.length - 1 && (
             <span
-              className={cn(
-                'absolute left-[11px] top-6 h-full w-0.5',
-                s.done ? 'bg-emerald-500' : 'bg-slate-200',
-              )}
+              className={cn('absolute left-[11px] top-6 h-full w-0.5', s.done ? 'bg-brand' : 'bg-slate-200')}
             />
           )}
           <span
             className={cn(
               'relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-[12px] font-bold',
               s.done
-                ? 'border-emerald-600 bg-emerald-600 text-white'
+                ? 'border-brand bg-brand text-white'
                 : s.warn
                   ? 'border-amber-500 bg-amber-50 text-amber-700'
                   : s.current
@@ -706,7 +703,7 @@ function HomeScreen() {
           {verified && farms.length === 0 && registrations.length === 0 && (
             <Panel tone="green">
               <div className="flex items-start gap-3">
-                <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-700" />
+                <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-brand-strong" />
                 <div>
                   <h2 className="text-[17px] font-semibold">Your Registration Is Verified</h2>
                   <p className="mt-1 text-[15px]">

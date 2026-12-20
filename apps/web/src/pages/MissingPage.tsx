@@ -438,7 +438,7 @@ function FoundAnimalDialog({ open, onOpenChange }: { open: boolean; onOpenChange
             }}
           />
           {scan?.r.found === 'animal' && scan.r.animal && (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-[14px]">
+            <div className="rounded-lg border border-brand-soft bg-brand-light p-3 text-[14px]">
               <b>
                 {scan.r.animal.code} · {scan.r.animal.species}
               </b>{' '}
@@ -446,7 +446,7 @@ function FoundAnimalDialog({ open, onOpenChange }: { open: boolean; onOpenChange
               {scan.r.animal.ownerContact ? ` · ${scan.r.animal.ownerContact}` : ''} ({scan.r.animal.farmName}
               )
               {scan.r.animal.status === 'MISSING' && (
-                <span className="mt-1 block font-semibold text-emerald-900">
+                <span className="mt-1 block font-semibold text-brand-deep">
                   This animal was reported missing. Saving tells the owner it was found.
                 </span>
               )}

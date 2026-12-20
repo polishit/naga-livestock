@@ -143,7 +143,7 @@ export function TrendBars({
         <YAxis tick={AXIS} tickLine={false} axisLine={{ stroke: '#334155' }} />
         <Tooltip formatter={(v: number) => v.toLocaleString()} />
         <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12 }} />
-        <Bar dataKey="verified" name="Verified" stackId="a" fill="#166534" />
+        <Bar dataKey="verified" name="Verified" stackId="a" fill="#4A6555" />
         <Bar dataKey="adjusted" name="Adjusted" stackId="a" fill="#0ea5e9" />
         <Bar dataKey="carried" name="Carried forward" stackId="a" fill="#cbd5e1" />
       </BarChart>
@@ -208,7 +208,7 @@ export function BarangayBars({
         />
         <YAxis tick={AXIS} tickLine={false} axisLine={{ stroke: '#334155' }} />
         <Tooltip formatter={(v: number) => v.toLocaleString()} />
-        <Bar dataKey="count" name="Head" fill="#16a34a" radius={[2, 2, 0, 0]} />
+        <Bar dataKey="count" name="Head" fill="#8AA596" radius={[2, 2, 0, 0]} />
       </BarChart>
     </ResponsiveContainer>
   );
@@ -241,13 +241,13 @@ export function CoverageBars<T extends { species: string; estimatedPct: number; 
         <Tooltip formatter={(v: number) => `${v}%`} />
         <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 12 }} />
         <Bar dataKey="estimatedPct" name="Estimated %" fill="#f59e0b" />
-        <Bar dataKey="exactPct" name="Exact % (tagged)" fill="#166534" />
+        <Bar dataKey="exactPct" name="Exact % (tagged)" fill="#4A6555" />
       </BarChart>
     </ResponsiveContainer>
   );
 }
 
-const STATUS_COLORS = ['#166534', '#7c3aed', '#dc2626', '#16a34a', '#0ea5e9', '#f59e0b'];
+const STATUS_COLORS = ['#4A6555', '#7c3aed', '#dc2626', '#8AA596', '#0ea5e9', '#f59e0b'];
 export function StatusPie<T extends { label: string; count: number }>({
   data,
   onSelect,
@@ -309,7 +309,7 @@ export function VaccinationLine({ data }: { data: { label: string; doses: number
           type="linear"
           dataKey="doses"
           name="Doses"
-          stroke="#166534"
+          stroke="#4A6555"
           strokeWidth={1.8}
           dot={{ r: 3, fill: '#fff' }}
         />
@@ -327,12 +327,12 @@ export function VaccinationLine({ data }: { data: { label: string; doses: number
 }
 
 const TYPE_COLORS: Record<string, string> = {
-  backyard: '#166534',
-  commercial: '#16a34a',
+  backyard: '#4A6555',
+  commercial: '#8AA596',
   Piggery: '#e11d48',
   'Cattle Only': '#b45309',
   'Carabao Only': '#475569',
-  'Goat Only': '#16a34a',
+  'Goat Only': '#8AA596',
   'Sheep Only': '#65a30d',
   Poultry: '#f59e0b',
   Mixed: '#0ea5e9',
@@ -390,7 +390,7 @@ export function LargestFarmsBars<T extends { name: string; total: number }>({
         />
         <YAxis tick={AXIS} tickLine={false} axisLine={{ stroke: '#334155' }} />
         <Tooltip />
-        <Bar dataKey="total" name="Head" fill="#166534" />
+        <Bar dataKey="total" name="Head" fill="#4A6555" />
       </BarChart>
     </ResponsiveContainer>
   );
@@ -399,7 +399,7 @@ export function LargestFarmsBars<T extends { name: string; total: number }>({
 /** Monthly totals of field work: heads dewormed, heads checked, heads vaccinated and field visits. */
 const FIELD_BARS = {
   dewormed: { name: 'Heads dewormed', fill: '#0ea5e9' },
-  checkups: { name: 'Heads checked', fill: '#16a34a' },
+  checkups: { name: 'Heads checked', fill: '#8AA596' },
   vaccinated: { name: 'Heads vaccinated', fill: '#a855f7' },
   visits: { name: 'Field visits', fill: '#f59e0b' },
 } as const;

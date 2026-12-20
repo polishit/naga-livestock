@@ -32,19 +32,40 @@ export function LogoGlyph({ className = 'h-6 w-6' }: { className?: string; tile?
   );
 }
 
-export function Logo({ compact = false, light = false }: { compact?: boolean; light?: boolean }) {
+export function Logo({
+  compact = false,
+  light = false,
+  small = false,
+}: {
+  compact?: boolean;
+  light?: boolean;
+  /** The smaller mark of the landing, sign-in and registration pages. */
+  small?: boolean;
+}) {
   return (
-    <div className="flex items-center gap-3">
-      <LogoGlyph className={cn('h-10 w-10 shrink-0', light && 'ring-1 ring-white/25')} />
+    <div className={cn('flex items-center', small ? 'gap-2.5' : 'gap-3')}>
+      <LogoGlyph
+        className={cn('shrink-0', small ? 'h-9 w-9' : 'h-10 w-10', light && 'ring-1 ring-white/25')}
+      />
       {!compact && (
         <div className="leading-tight">
           <div
-            className={cn('text-[15px] font-bold tracking-tight', light ? 'text-white' : 'text-sidebar-ink')}
+            className={cn(
+              'font-bold tracking-tight',
+              small ? 'text-[13px]' : 'text-[15px]',
+              light ? 'text-white' : 'text-brand-deep',
+            )}
           >
-            Naga City Vet
+            Naga City Livestock
           </div>
-          <div className={cn('text-[12px] font-medium', light ? 'text-white/80' : 'text-sidebar-muted')}>
-            Livestock Monitoring
+          <div
+            className={cn(
+              'font-medium',
+              small ? 'text-[10.5px]' : 'text-[12px]',
+              light ? 'text-white/80' : 'text-brand-dark',
+            )}
+          >
+            Livestock Monitoring &amp; Animal Health
           </div>
         </div>
       )}

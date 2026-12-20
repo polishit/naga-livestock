@@ -12,7 +12,7 @@ export function DiseaseMapLegend({ farms }: { farms?: boolean }) {
       </span>
       {farms && (
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3.5 w-3.5 rounded-full bg-emerald-800" />
+          <span className="inline-block h-3.5 w-3.5 rounded-full bg-brand-dark" />
           Your farm
         </span>
       )}
