@@ -30,7 +30,7 @@ export function AnnouncementDetails({ a }: { a: AnnouncementInfo }) {
   ].filter(Boolean) as { icon: typeof MapPin; label: string; text: string }[];
   if (!rows.length && !a.species?.length && !a.validUntil) return null;
   return (
-    <div className="mt-2.5 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-[14px]">
+    <div className="mt-2.5 space-y-1.5 rounded-lg border border-slate-200 bg-paper/70 px-3 py-2.5 text-[14px]">
       {rows.map((r) => (
         <p key={r.label} className="flex items-start gap-2">
           <r.icon className="mt-0.5 h-4 w-4 shrink-0 text-brand-dark" aria-hidden />

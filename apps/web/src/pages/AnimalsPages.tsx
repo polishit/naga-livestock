@@ -586,7 +586,7 @@ export function OwnershipPage() {
         </form>
         {lookupError && <p className="mt-3 text-sm text-red-600">{lookupError}</p>}
         {found && (
-          <div className="mt-4 flex flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-4 flex flex-col gap-3 rounded-lg border border-slate-200 bg-paper p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="flex items-center gap-2 text-[16px] font-semibold text-slate-900">
                 {found.code} <ActiveBadge status={found.status} />

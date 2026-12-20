@@ -217,7 +217,7 @@ export function DataTable<T>({
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
                   className={cn(
                     'rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)]',
-                    onRowClick && 'cursor-pointer active:bg-slate-50',
+                    onRowClick && 'cursor-pointer active:bg-paper',
                   )}
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -275,7 +275,7 @@ export function DataTable<T>({
                   {wide.map((c) => (
                     <div
                       key={c.key}
-                      className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-[14px] text-slate-600"
+                      className="mt-3 rounded-lg bg-paper px-3 py-2 text-[14px] text-slate-600"
                     >
                       <span className="sr-only">{head(c.header)}: </span>
                       {render(c)}
@@ -300,7 +300,7 @@ export function DataTable<T>({
       <div className="hidden overflow-x-auto sm:block">
         <table className="w-full border-collapse text-left" style={{ minWidth }}>
           <thead>
-            <tr className="border-b border-slate-200 bg-slate-50">
+            <tr className="border-b border-slate-200 bg-paper">
               {columns.map((c) => (
                 <th
                   key={c.key}
@@ -353,7 +353,7 @@ export function DataTable<T>({
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
                   className={cn(
                     'border-b border-slate-100 last:border-0',
-                    onRowClick && 'cursor-pointer hover:bg-slate-50',
+                    onRowClick && 'cursor-pointer hover:bg-paper',
                   )}
                 >
                   {columns.map((c, ci) => (

@@ -21,26 +21,31 @@ export default {
         muted: { DEFAULT: 'hsl(var(--muted))', foreground: 'hsl(var(--muted-foreground))' },
         accent: { DEFAULT: 'hsl(var(--accent))', foreground: 'hsl(var(--accent-foreground))' },
         card: { DEFAULT: 'hsl(var(--card))', foreground: 'hsl(var(--card-foreground))' },
-        // Navigation: white panel, sage text, the selected page in sage (same color as every button).
+        // Older name of the menu colors (same values as nav).
         sidebar: {
-          DEFAULT: '#ffffff',
-          ink: '#3F5A49',
+          DEFAULT: '#F5F5F5',
+          ink: '#5D7C69',
           muted: '#64748b',
-          hover: '#F3F6F4',
-          active: '#ffffff',
-          activeBg: '#5D7C69',
-          accent: '#5D7C69',
+          hover: '#E6ECE8',
+          active: '#1B472D',
+          activeBg: '#9CAEA3',
+          accent: '#9CAEA3',
         },
-        // One green, used everywhere: sage #5D7C69.
-        nav: { DEFAULT: '#5D7C69', deep: '#4A6555', text: '#ffffff', soft: '#EEF3EF', active: '#5D7C69' },
-        // strong = buttons and active states (white text passes WCAG AA contrast)
+        // The one light grey of every page background and soft panel.
+        paper: '#F5F5F5',
+        // The menus: light panel, sage words, the selected page in the shade green.
+        nav: { DEFAULT: '#F5F5F5', ink: '#5D7C69', active: '#1B472D', select: '#9CAEA3', line: '#DFE7DF' },
+        // One green for buttons and links: sage #5D7C69 (white text on it passes WCAG AA).
         brand: {
           DEFAULT: '#5D7C69',
           strong: '#5D7C69',
           dark: '#3F5A49',
-          deep: '#2F4A3A',
+          deep: '#123522',
+          select: '#9CAEA3',
+          line: '#DFE7DF',
+          tile: '#E8F3E9',
           mid: '#5D7C69',
-          light: '#EEF3EF',
+          light: '#E8F3E9',
           soft: '#D6E2DA',
         },
       },

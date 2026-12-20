@@ -1,3 +1,5 @@
+// Plain error words for every form (must load before the schemas are used).
+import './errors';
 export * from './constants';
 export * from './schemas';
 export * from './geo';

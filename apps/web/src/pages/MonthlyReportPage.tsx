@@ -160,7 +160,7 @@ export default function MonthlyReportPage({ embedded }: { embedded?: boolean } =
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[560px] text-[15px]">
                   <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/80 text-left text-[13px] font-semibold text-slate-500">
+                    <tr className="border-b border-slate-100 bg-paper/80 text-left text-[13px] font-semibold text-slate-500">
                       <th className="px-4 py-2.5">Species</th>
                       <th className="px-4 py-2.5 text-right">Dewormed</th>
                       <th className="px-4 py-2.5 text-right">Pregnancy Diagnosis</th>
@@ -204,7 +204,7 @@ export default function MonthlyReportPage({ embedded }: { embedded?: boolean } =
                     <li key={c.id}>
                       <Link
                         to={`/cases/${c.id}`}
-                        className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-slate-50"
+                        className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 hover:bg-paper"
                       >
                         <span>
                           <span className="text-[15px] font-medium text-slate-900">{c.disease}</span>

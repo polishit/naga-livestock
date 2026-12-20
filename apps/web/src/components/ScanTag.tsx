@@ -352,7 +352,7 @@ export function ScanAnswer({ r, onAction }: { r: ScanResult; onAction?: () => vo
     );
   }
   return (
-    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+    <div className="rounded-xl border border-slate-200 bg-paper p-4">
       <p className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-700">
         <AlertTriangle className="h-4 w-4 text-amber-600" /> Not registered
       </p>

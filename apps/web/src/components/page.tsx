@@ -298,7 +298,7 @@ export function MoreFilters({
           'inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-[15px] font-medium shadow-sm',
           active
             ? 'border-brand/50 bg-brand-light text-brand-dark'
-            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50',
+            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-paper',
         )}
       >
         <SlidersHorizontal className="h-4 w-4" />

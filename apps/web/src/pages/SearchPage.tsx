@@ -133,7 +133,7 @@ export default function SearchPage() {
                       'rounded-full border px-2.5 py-0.5 transition-colors',
                       type === c.value
                         ? 'border-brand bg-brand-light text-brand-dark'
-                        : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50',
+                        : 'border-slate-200 hover:border-slate-300 hover:bg-paper',
                     )}
                   >
                     {c.label} {c.n}
@@ -146,7 +146,7 @@ export default function SearchPage() {
                   <button
                     type="button"
                     onClick={() => navigate(h.href)}
-                    className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 sm:px-5"
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-paper sm:px-5"
                   >
                     <Badge tone={toneOf(h.type)} className="w-[86px] justify-center">
                       {h.type}

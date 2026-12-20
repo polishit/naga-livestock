@@ -96,7 +96,7 @@ export function RowLink({
   return (
     <Link
       to={to}
-      className="flex min-h-[64px] items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 active:bg-slate-50"
+      className="flex min-h-[64px] items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 active:bg-paper"
     >
       {icon && (
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-light text-brand-dark">
@@ -129,11 +129,17 @@ export const when = (d: string | Date) => fmtDateTime(d);
 export function useSubmit() {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
-  const run = async (form: UseFormReturn<any> | null, fn: () => Promise<unknown>, done?: string) => {
+  /** `done`: the success message, or a function that makes it from the server's answer. */
+  const run = async <T,>(
+    form: UseFormReturn<any> | null,
+    fn: () => Promise<T>,
+    done?: string | ((r: T) => string),
+  ) => {
     setBusy(true);
     try {
-      await fn();
-      if (done) toast.success(done);
+      const r = await fn();
+      const msg = typeof done === 'function' ? done(r) : done;
+      if (msg) toast.success(msg);
       await qc.invalidateQueries();
       return true;
     } catch (x) {

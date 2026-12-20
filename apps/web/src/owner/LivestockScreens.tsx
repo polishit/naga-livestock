@@ -153,7 +153,7 @@ function MyLivestockScreen() {
               <Link
                 key={a.id}
                 to={`/app/livestock/${a.id}`}
-                className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 active:bg-slate-50"
+                className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 active:bg-paper"
               >
                 {a.photoKeys[0] ? (
                   <img
@@ -224,7 +224,7 @@ function MyAnimalScreen() {
       {data.toConfirm.map((r) => (
         <Panel key={r.id} tone="green">
           <p className="text-[15.5px] font-semibold">
-            {r.serviceLabel} {r.status === 'DONE' ? 'is completed' : 'is today'} ({r.code})
+            {r.serviceLabel} is completed ({r.code})
           </p>
           <p className="mb-2 text-[14px] text-slate-700">Did you receive the service? Tap to confirm.</p>
           <Button

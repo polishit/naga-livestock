@@ -176,7 +176,7 @@ export function MultiSelect({
                   className={cn(
                     'flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5',
                     size === 'lg' ? 'min-h-11 py-2.5 text-[16px]' : 'py-2 text-[14.5px]',
-                    on ? 'bg-brand-light/70 text-brand-dark' : 'text-slate-700 hover:bg-slate-50',
+                    on ? 'bg-brand-light/70 text-brand-dark' : 'text-slate-700 hover:bg-paper',
                   )}
                 >
                   <input

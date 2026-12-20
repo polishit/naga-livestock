@@ -20,6 +20,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
+  dayOffReason,
   CLINICAL_SIGN_LABELS,
   FARM_CHECKS,
   FARM_CHECK_LABELS,
@@ -110,7 +111,7 @@ function ListItem({
       onClick={onClick}
       aria-current={active ? 'true' : undefined}
       className={cn(
-        'block w-full border-b border-l-4 border-b-slate-100 px-4 py-3 text-left last:border-b-0 hover:bg-slate-50',
+        'block w-full border-b border-l-4 border-b-slate-100 px-4 py-3 text-left last:border-b-0 hover:bg-paper',
         active ? 'border-l-brand-strong bg-brand-light/60' : 'border-l-transparent',
       )}
     >
@@ -218,7 +219,7 @@ function Photos({
             src={p.url}
             alt={`${alt} ${i + 1}`}
             className={cn(
-              'rounded-lg border border-slate-200 bg-slate-50 object-contain',
+              'rounded-lg border border-slate-200 bg-paper object-contain',
               big ? 'h-44 w-72 max-w-full' : 'h-24 w-24 object-cover',
             )}
           />
@@ -431,7 +432,7 @@ function DecisionDialog({ ask, onClose }: { ask: Decision | null; onClose: () =>
                 <div className="mb-1 flex items-center gap-1.5 font-semibold text-slate-900">
                   <Bell className="h-4 w-4" /> The Owner Will Receive
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="rounded-xl border border-slate-200 bg-paper p-3">
                   <div className="text-[15px] font-semibold text-slate-900">{msg.title}</div>
                   <p className="mt-1 whitespace-pre-line text-[14px]">{msg.body}</p>
                 </div>
@@ -1513,7 +1514,7 @@ function ValidateReportDialog({ r, onClose }: { r: ReportDetail; onClose: () => 
               <div className="mb-1 flex items-center gap-1.5 font-semibold text-slate-900">
                 <Bell className="h-4 w-4" /> The Owner Will Receive
               </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <div className="rounded-xl border border-slate-200 bg-paper p-3">
                 <div className="font-semibold text-slate-900">
                   Report {r.code} accepted: under investigation
                 </div>
@@ -1608,6 +1609,11 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />
+          {dayOffReason(date) && (
+            <p className="mt-1 text-[13.5px] text-amber-700">
+              {fmtDate(date)} is {dayOffReason(date)}. You can still schedule it if the team works that day.
+            </p>
+          )}
         </Field>
         <Field label="Time" hint="For example: 9:00 AM to 11:00 AM">
           <Input aria-label="Time" value={time} onChange={(e) => setTime(e.target.value)} />
@@ -1760,7 +1766,7 @@ function ServiceDetail({ r, onBack }: { r: ServiceRow; onBack: () => void }) {
         </p>
       )}
       {r.status === 'SCHEDULED' && !visitDay && r.scheduledDate && (
-        <p className="mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[15px] text-slate-700">
+        <p className="mb-3 rounded-lg border border-slate-200 bg-paper px-3 py-2 text-[15px] text-slate-700">
           Visit on {fmtDate(r.scheduledDate)}
           {r.scheduledTime ? `, ${r.scheduledTime}` : ''}. “Mark Completed” appears on that day.
         </p>
@@ -1848,7 +1854,7 @@ function SidePanel({ open, onClose, children }: { open: boolean; onClose: () => 
         <DialogPrimitive.Overlay className="fixed inset-0 z-[900] bg-slate-900/30 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
-          className="app-scroll fixed inset-y-0 right-0 z-[901] w-full overflow-y-auto bg-slate-50 p-2 shadow-2xl outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-right sm:max-w-[760px] sm:p-3"
+          className="app-scroll fixed inset-y-0 right-0 z-[901] w-full overflow-y-auto bg-paper p-2 shadow-2xl outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-right sm:max-w-[760px] sm:p-3"
         >
           <DialogPrimitive.Title className="sr-only">Pending item</DialogPrimitive.Title>
           {children}
@@ -1910,7 +1916,7 @@ function PendingCard({
             <button
               type="button"
               onClick={() => setAll(!all)}
-              className="w-full border-t border-slate-100 py-2 text-[14px] font-medium text-brand-strong hover:bg-slate-50"
+              className="w-full border-t border-slate-100 py-2 text-[14px] font-medium text-brand-strong hover:bg-paper"
             >
               {all ? 'Show fewer' : `Show all ${children.length}`}
             </button>
@@ -2354,7 +2360,7 @@ export function OwnerLoginCard({
               Give this to <b>{ownerName}</b>. They sign in with <b>{temp.phone}</b> and this password, then
               choose their own.
             </p>
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-paper px-3 py-2.5">
               <code className="select-all text-[18px] font-semibold tracking-wide">{temp.password}</code>
               <Button
                 variant="outline"

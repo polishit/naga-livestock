@@ -43,7 +43,7 @@ export function IdPhotoInput({
         type="button"
         onClick={() => ref.current?.click()}
         className={cn(
-          'relative flex aspect-[1.6] w-full max-w-sm items-center justify-center overflow-hidden rounded-xl border-2 border-dashed bg-slate-50 text-slate-500 hover:bg-slate-100',
+          'relative flex aspect-[1.6] w-full max-w-sm items-center justify-center overflow-hidden rounded-xl border-2 border-dashed bg-paper text-slate-500 hover:bg-slate-100',
           error ? 'border-red-400' : 'border-slate-300',
         )}
         aria-describedby={error ? `${id}-err` : undefined}

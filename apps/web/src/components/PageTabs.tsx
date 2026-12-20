@@ -31,7 +31,7 @@ export function PageTabs({ tabs, label }: { tabs: PageTab[]; label: string }) {
               'inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg px-4 text-[15px] font-medium transition-colors',
               on(t)
                 ? 'bg-brand-strong text-white shadow-sm'
-                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+                : 'text-slate-600 hover:bg-paper hover:text-slate-900',
             )}
           >
             <t.icon className="h-[18px] w-[18px]" />

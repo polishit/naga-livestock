@@ -115,7 +115,7 @@ export function FarmsPage() {
               onClick={() => setRaised(raised === r ? '' : r)}
               aria-pressed={raised === r}
               className={`card flex items-center gap-2 px-3 py-2 text-left text-[14px] ${
-                raised === r ? 'ring-2 ring-brand' : 'hover:bg-slate-50'
+                raised === r ? 'ring-2 ring-brand' : 'hover:bg-paper'
               }`}
             >
               <span className="font-semibold text-slate-900">{counts.get(r)}</span>

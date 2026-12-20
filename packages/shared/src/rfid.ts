@@ -156,6 +156,18 @@ export const FIXED_HOLIDAYS: Record<string, string> = {
   '12-31': 'Last Day of the Year',
 };
 
+/**
+ * Why a day is usually a day off ("a Sunday", "Christmas Day"), or null for a working day.
+ * Used to warn (not block) when staff pick such a day.
+ */
+export function dayOffReason(date: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const holiday = FIXED_HOLIDAYS[date.slice(5)];
+  if (holiday) return holiday;
+  const dow = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return dow === 0 ? 'a Sunday' : dow === 6 ? 'a Saturday' : null;
+}
+
 /** One suggested date for a service, with the reasons it was picked. */
 export interface DateSuggestion {
   date: string;

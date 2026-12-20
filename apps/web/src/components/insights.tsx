@@ -590,7 +590,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
         'rounded-full border px-2.5 py-0.5 text-[13px]',
         active
           ? 'border-brand-strong bg-brand-strong text-white'
-          : 'border-slate-200 text-slate-600 hover:bg-slate-50',
+          : 'border-slate-200 text-slate-600 hover:bg-paper',
       )}
     >
       {children}

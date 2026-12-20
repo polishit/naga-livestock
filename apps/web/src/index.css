@@ -20,7 +20,7 @@
     --accent-foreground: 144 22% 24%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
-    --border: 220 16% 90%;
+    --border: 120 14% 89%;
     --input: 220 14% 84%;
     --ring: 143 14% 43%;
     --radius: 0.625rem;
@@ -47,13 +47,13 @@
 
 @layer components {
   .page-title {
-    @apply text-[22px] font-semibold leading-tight tracking-tight text-slate-900 sm:text-[24px];
+    @apply text-[22px] font-semibold leading-tight tracking-tight text-brand-deep sm:text-[24px];
   }
   .page-sub {
     @apply mt-1 max-w-3xl text-[14px] leading-relaxed text-slate-500;
   }
   .card {
-    @apply rounded-xl border border-slate-200/80 bg-white shadow-card;
+    @apply rounded-xl border border-brand-line bg-white shadow-card;
   }
   /* Phones: a list of record cards is not boxed in a second card. */
   @media (max-width: 639px) {
@@ -61,14 +61,14 @@
       @apply overflow-visible rounded-none border-0 bg-transparent shadow-none;
     }
     .card:has(> div > [data-record-cards]) > div > [role='search'] {
-      @apply rounded-xl border border-slate-200/80;
+      @apply rounded-xl border border-brand-line;
     }
   }
   .card-header {
     @apply flex min-h-[56px] flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5;
   }
   .card-title {
-    @apply text-[15px] font-semibold text-slate-900;
+    @apply text-[15px] font-semibold text-brand-deep;
   }
   /* A row of filters above a list: same height and spacing everywhere. */
   .toolbar {

@@ -177,7 +177,7 @@ function LabWorkflow({ stage, action }: { stage?: LabStage; action?: React.React
                   done
                     ? 'bg-brand-strong text-white'
                     : now
-                      ? 'bg-sidebar-accent text-sidebar-ink ring-4 ring-sidebar-accent/30'
+                      ? 'bg-nav-select text-nav-active ring-4 ring-nav-select/30'
                       : 'bg-slate-100 text-slate-600',
                 )}
               >
@@ -942,7 +942,7 @@ export function LabSubmissionDetailPage() {
             }
           />
           {entering && (
-            <div className="grid grid-cols-1 gap-3 border-b border-slate-100 bg-slate-50/70 px-4 py-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end sm:px-5">
+            <div className="grid grid-cols-1 gap-3 border-b border-slate-100 bg-paper/70 px-4 py-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end sm:px-5">
               <Field label="Result Date *">
                 <Input
                   type="date"

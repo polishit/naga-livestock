@@ -11,6 +11,7 @@ interface LoginInput {
   password: string;
 }
 import { ApiError } from '@/lib/api';
+import { useApi } from '@/lib/hooks';
 import { SIGNED_OUT_NOTE, useAuth } from '@/lib/auth';
 import { Button, Input } from '@/components/ui';
 
@@ -139,6 +140,7 @@ function LoginCard({
   note: string | null;
   className?: string;
 }) {
+  const [forgot, setForgot] = useState(false);
   return (
     <div
       className={`flex flex-col justify-center rounded-[20px] border border-white/70 bg-white/55 px-7 py-10 shadow-[0_8px_40px_rgba(15,23,42,0.08)] backdrop-blur-xl sm:px-[15%] ${className}`}
@@ -195,6 +197,17 @@ function LoginCard({
             </button>
           </div>
           {e.password && <p className="mt-1 text-[13px] text-red-600">{e.password.message}</p>}
+          <div className="mt-2 text-right">
+            <button
+              type="button"
+              onClick={() => setForgot(!forgot)}
+              aria-expanded={forgot}
+              className="text-[14px] font-medium text-brand-dark hover:underline"
+            >
+              Forgot password?
+            </button>
+          </div>
+          {forgot && <ForgotPassword />}
         </div>
         {error && (
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-[14px] text-red-700">
@@ -219,6 +232,43 @@ function LoginCard({
           </Link>
         </p>
       </div>
+    </div>
+  );
+}
+
+/** What to do after forgetting the password: the office gives a new one (Reset Login). */
+function ForgotPassword() {
+  const { data } = useApi<{ name: string; contact: string; email: string }>('/api/public/office');
+  return (
+    <div
+      role="status"
+      className="mt-2 space-y-1.5 rounded-xl bg-brand-light px-3.5 py-3 text-[14px] text-brand-deep"
+    >
+      <p>
+        <b>Livestock owners:</b> call or visit the {data?.name || 'City Veterinary Office'}
+        {data?.contact ? (
+          <>
+            {' '}
+            at{' '}
+            <a href={`tel:${data.contact.replace(/[^\d+]/g, '')}`} className="font-semibold underline">
+              {data.contact}
+            </a>
+          </>
+        ) : null}
+        {data?.email ? (
+          <>
+            {' '}
+            or email{' '}
+            <a href={`mailto:${data.email}`} className="font-semibold underline">
+              {data.email}
+            </a>
+          </>
+        ) : null}
+        . Give your name and mobile number, and they will give you a new temporary password.
+      </p>
+      <p>
+        <b>Office staff:</b> ask your system administrator to reset it in Users.
+      </p>
     </div>
   );
 }

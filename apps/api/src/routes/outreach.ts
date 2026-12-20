@@ -1,3 +1,4 @@
+import { getSettings } from '../services/settings';
 import { Router } from 'express';
 import {
   ACTIVITY_STATUS_LABELS,
@@ -9,6 +10,7 @@ import {
   formatDistance,
   isoDate,
   signupStatusSchema,
+  walkinSchema,
   withdrawSchema,
   zoneCreateSchema,
   zoneLiftSchema,
@@ -465,58 +467,127 @@ activitiesRouter.post(
       await prisma.activitySignup.update({ where: { id: s.id }, data: { status: d.status } });
       return res.json({ ok: true });
     }
-    if (ymd(s.activity.date)! > isoDate())
-      throw badRequest('Attendance can be marked on or after the activity date.');
-    const group = await prisma.populationGroup.findFirst({
-      where: { farmId: s.farmId, species: s.species, archived: false },
-      orderBy: { count: 'desc' },
+    res.json({ ok: true, ...(await attend(s, by)) });
+  }),
+);
+
+type SignupWithActivity = NonNullable<
+  Awaited<
+    ReturnType<
+      typeof prisma.activitySignup.findUnique<{ where: { id: number }; include: { activity: true } }>
+    >
+  >
+>;
+
+/** Marks a sign-up attended: the service goes on the farm's record and the supplies are used. */
+async function attend(s: SignupWithActivity, by: string): Promise<{ chipping?: boolean }> {
+  if (ymd(s.activity.date)! > isoDate())
+    throw badRequest('Attendance can be marked on or after the activity date.');
+  const group = await prisma.populationGroup.findFirst({
+    where: { farmId: s.farmId, species: s.species, archived: false },
+    orderBy: { count: 'desc' },
+  });
+  if (!group || group.count < 1) throw badRequest(`The farm has no ${s.species} on record.`);
+  // A chipping drive puts a chip on each animal (with Scan & Serve or the animal's page), so
+  // attendance itself adds no service record.
+  if (s.activity.kind === 'CHIPPING') {
+    await prisma.activitySignup.update({ where: { id: s.id }, data: { status: 'ATTENDED' } });
+    await logActivity('farm', s.farmId, 'chipping', `Attended ${s.activity.code}: ${s.activity.title}`, by);
+    return { chipping: true };
+  }
+  const serviceType =
+    s.activity.kind === 'DEWORMING' ? 'DEWORMING' : s.activity.kind === 'OTHER' ? 'OTHER' : 'VACCINATION';
+  await prisma.$transaction(async (tx) => {
+    const c = await tx.vaccination.create({
+      data: {
+        code: tempCode(),
+        farmId: s.farmId,
+        target: 'GROUP',
+        groupId: group.id,
+        species: s.species,
+        count: Math.min(s.heads, group.count),
+        serviceType,
+        serviceOther: serviceType === 'OTHER' ? s.activity.title.slice(0, 120) : null,
+        vaccine: s.activity.vaccine,
+        date: s.activity.date,
+        administeredBy: by,
+        remarks: `${s.activity.code}: ${s.activity.title}`,
+      },
     });
-    if (!group || group.count < 1) throw badRequest(`The farm has no ${s.species} on record.`);
-    // A chipping drive puts a chip on each animal (with Scan & Serve or the animal's page), so
-    // attendance itself adds no service record.
-    if (s.activity.kind === 'CHIPPING') {
-      await prisma.activitySignup.update({ where: { id: s.id }, data: { status: 'ATTENDED' } });
-      await logActivity('farm', s.farmId, 'chipping', `Attended ${s.activity.code}: ${s.activity.title}`, by);
-      return res.json({ ok: true, chipping: true });
-    }
-    const serviceType =
-      s.activity.kind === 'DEWORMING' ? 'DEWORMING' : s.activity.kind === 'OTHER' ? 'OTHER' : 'VACCINATION';
-    await prisma.$transaction(async (tx) => {
-      const c = await tx.vaccination.create({
-        data: {
-          code: tempCode(),
-          farmId: s.farmId,
-          target: 'GROUP',
-          groupId: group.id,
-          species: s.species,
-          count: Math.min(s.heads, group.count),
-          serviceType,
-          serviceOther: serviceType === 'OTHER' ? s.activity.title.slice(0, 120) : null,
-          vaccine: s.activity.vaccine,
-          date: s.activity.date,
-          administeredBy: by,
-          remarks: `${s.activity.code}: ${s.activity.title}`,
+    const v = await tx.vaccination.update({
+      where: { id: c.id },
+      data: { code: displayCode(serviceType === 'VACCINATION' ? 'VAC' : 'SRV', c.id) },
+    });
+    await tx.activitySignup.update({
+      where: { id: s.id },
+      data: { status: 'ATTENDED', vaccinationId: v.id },
+    });
+    await useForService(tx, v, by, s.activity.id);
+    await logActivity(
+      'farm',
+      s.farmId,
+      'vaccination',
+      `${v.code}: ${s.activity.vaccine ?? 'vaccination'} for ${v.count} ${s.species} at ${s.activity.code}`,
+      by,
+      tx,
+    );
+  });
+  return {};
+}
+
+/**
+ * A walk-in: an owner who came to the drive without signing up in the app. Added to the list and
+ * marked attended at once, so everyone who came is on one list.
+ */
+activitiesRouter.post(
+  '/:id/walkins',
+  ah(async (req, res) => {
+    const d = parse(walkinSchema, req.body);
+    const a = await prisma.vaccinationActivity.findUnique({ where: { id: idParam(req) } });
+    if (!a) throw notFound('Activity');
+    if (a.status === 'CANCELLED' || a.status === 'COMPLETED')
+      throw badRequest(`This activity is ${a.status === 'CANCELLED' ? 'cancelled' : 'already completed'}.`);
+    if (ymd(a.date)! > isoDate()) throw badRequest('Walk-ins can be added on the day of the activity.');
+    const farm = await prisma.farm.findFirst({ where: { id: d.farmId, archived: false } });
+    if (!farm) throw notFound('Farm');
+    if (a.species !== 'All' && a.species !== d.species)
+      throw badRequest('Validation failed', {
+        fieldErrors: { species: [`This activity is for ${a.species}.`] },
+      });
+    const head = await prisma.populationGroup.aggregate({
+      where: { farmId: farm.id, species: d.species, archived: false },
+      _sum: { count: true },
+    });
+    const has = head._sum.count ?? 0;
+    if (d.heads > has)
+      throw badRequest('Validation failed', {
+        fieldErrors: {
+          heads: [
+            has
+              ? `${farm.name} has only ${has} ${d.species} on record. Update its head count first.`
+              : `${farm.name} has no ${d.species} on record. Update its head count first.`,
+          ],
         },
       });
-      const v = await tx.vaccination.update({
-        where: { id: c.id },
-        data: { code: displayCode(serviceType === 'VACCINATION' ? 'VAC' : 'SRV', c.id) },
-      });
-      await tx.activitySignup.update({
-        where: { id: s.id },
-        data: { status: 'ATTENDED', vaccinationId: v.id },
-      });
-      await useForService(tx, v, by, s.activity.id);
-      await logActivity(
-        'farm',
-        s.farmId,
-        'vaccination',
-        `${v.code}: ${s.activity.vaccine ?? 'vaccination'} for ${v.count} ${s.species} at ${s.activity.code}`,
-        by,
-        tx,
-      );
+    const existing = await prisma.activitySignup.findUnique({
+      where: { activityId_farmId_species: { activityId: a.id, farmId: farm.id, species: d.species } },
     });
-    res.json({ ok: true });
+    if (existing?.status === 'ATTENDED')
+      throw badRequest('This farm is already marked attended for this activity.');
+    const s = await prisma.activitySignup.upsert({
+      where: { activityId_farmId_species: { activityId: a.id, farmId: farm.id, species: d.species } },
+      create: {
+        activityId: a.id,
+        ownerId: farm.ownerId,
+        farmId: farm.id,
+        species: d.species,
+        heads: d.heads,
+      },
+      update: { heads: d.heads, status: 'SIGNED_UP' },
+      include: { activity: true },
+    });
+    const r = await attend(s, req.user!.name);
+    res.status(201).json({ ok: true, ...r });
   }),
 );
 
@@ -629,6 +700,20 @@ announcementsRouter.post(
  * ===================================================================================== */
 
 export const publicRouter = Router();
+
+/** How to reach the office (shown on Sign In's "Forgot password?"). */
+publicRouter.get(
+  '/office',
+  ah(async (_req, res) => {
+    const s = await getSettings();
+    res.json({
+      name: s.officeName,
+      address: s.officeAddress,
+      contact: s.officeContact,
+      email: s.officeEmail,
+    });
+  }),
+);
 
 publicRouter.get(
   '/overview',

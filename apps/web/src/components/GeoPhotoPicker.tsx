@@ -493,7 +493,7 @@ export function GeoBadge({ required }: { required?: boolean }) {
       Required
     </span>
   ) : (
-    <span className="rounded-md bg-slate-50 px-2 py-0.5 text-[12px] font-medium text-slate-500 ring-1 ring-inset ring-slate-200">
+    <span className="rounded-md bg-paper px-2 py-0.5 text-[12px] font-medium text-slate-500 ring-1 ring-inset ring-slate-200">
       Optional
     </span>
   );

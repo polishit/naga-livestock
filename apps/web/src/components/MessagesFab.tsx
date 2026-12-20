@@ -69,7 +69,7 @@ export function MessagesFab() {
             'inset-x-0 top-0 bottom-[calc(64px+env(safe-area-inset-bottom))] lg:inset-auto lg:bottom-24 lg:right-6 lg:h-[min(640px,calc(100dvh-140px))] lg:w-[420px] lg:rounded-2xl',
           )}
         >
-          <header className="flex h-14 shrink-0 items-center gap-3 bg-sidebar-ink px-4 text-white">
+          <header className="flex h-14 shrink-0 items-center gap-3 bg-brand px-4 text-white">
             <MessageSquare className="h-5 w-5" />
             <div className="min-w-0 flex-1 leading-tight">
               <div className="text-[15px] font-semibold">Messages</div>
@@ -96,7 +96,7 @@ export function MessagesFab() {
         aria-label={unread ? `Messages, ${unread} unread` : 'Messages'}
         title="Messages with livestock owners"
         className={cn(
-          'fixed right-4 z-[985] flex h-14 w-14 items-center justify-center rounded-full bg-sidebar-ink text-white shadow-lg ring-4 ring-white transition hover:scale-105 hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-brand/50 lg:right-6',
+          'fixed right-4 z-[985] flex h-14 w-14 items-center justify-center rounded-full bg-brand text-white shadow-lg ring-4 ring-white transition hover:scale-105 hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-brand/50 lg:right-6',
           'bottom-[calc(76px+env(safe-area-inset-bottom))] lg:bottom-6',
           open && 'max-lg:hidden',
         )}

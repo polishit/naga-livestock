@@ -825,7 +825,7 @@ export function VaccinationScreen() {
                     </p>
                   ))}
                   {noFarm && a.status === 'SCHEDULED' && (
-                    <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-[14.5px] text-slate-700">
+                    <div className="mt-3 rounded-lg bg-paper px-3 py-2 text-[14.5px] text-slate-700">
                       To sign up, your animals must be on a registered farm.{' '}
                       <NavLink to="/app/farms/new" className="font-medium text-brand-strong underline">
                         Register a Farm
@@ -984,8 +984,9 @@ function SignupForm({
           if (
             await run(
               form,
-              () => api.post(`/api/my/activities/${activityId}/signup`, v),
-              'You are signed up.',
+              () => api.post<{ message: string }>(`/api/my/activities/${activityId}/signup`, v),
+              // Says so when an earlier sign-up's heads were changed.
+              (r) => (r.message.startsWith('You were already') ? r.message : 'You are signed up.'),
             )
           )
             onDone();

@@ -349,7 +349,7 @@ export function CaseCloseDialog({
             </ul>
           </div>
         )}
-        <p className="rounded-lg bg-slate-50 px-3 py-2 text-[14px] text-slate-600">
+        <p className="rounded-lg bg-paper px-3 py-2 text-[14px] text-slate-600">
           Result: <b className="font-medium text-slate-800">{CASE_STATUS_LABELS[status]}</b>
           {status === 'POSITIVE'
             ? ' — choose how the outbreak ended.'

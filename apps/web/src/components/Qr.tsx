@@ -40,7 +40,7 @@ export function QrImage({
   ) : (
     <div
       style={{ width: size, height: size }}
-      className={`flex items-center justify-center bg-slate-50 ${className ?? ''}`}
+      className={`flex items-center justify-center bg-paper ${className ?? ''}`}
     >
       <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
     </div>

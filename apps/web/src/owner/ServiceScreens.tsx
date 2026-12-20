@@ -319,12 +319,8 @@ export function RequestCard({
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const canChange = OWNER_CAN_CHANGE.includes(r.status);
-  const day = r.scheduledDate?.slice(0, 10);
-  const canConfirm =
-    !r.ownerConfirmedAt &&
-    (r.status === 'ONGOING' ||
-      r.status === 'DONE' ||
-      (r.status === 'SCHEDULED' && !!day && day <= isoDate()));
+  // Only after the team recorded the service (status Completed).
+  const canConfirm = !r.ownerConfirmedAt && r.status === 'DONE';
   return (
     <Panel>
       <div className="flex items-center justify-between gap-2">

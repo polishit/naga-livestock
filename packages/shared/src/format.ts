@@ -43,12 +43,28 @@ export function fmtMonth(m: string | null | undefined): string {
 }
 
 /** Local YYYY-MM-DD for a Date. */
-export function isoDate(d: Date = new Date()): string {
+/** Today in the Philippines (YYYY-MM-DD), whatever time zone the device is set to. */
+export function todayPH(): string {
+  // en-CA writes dates as YYYY-MM-DD.
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+/**
+ * YYYY-MM-DD of a Date in local time. With no Date: today in the Philippines, so "today" is the
+ * same on every device (a laptop set to another time zone once hid the drive-day buttons).
+ */
+export function isoDate(d?: Date): string {
+  if (!d) return todayPH();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 /** Local YYYY-MM for a Date. */
-export function isoMonth(d: Date = new Date()): string {
+export function isoMonth(d?: Date): string {
   return isoDate(d).slice(0, 7);
 }
 

@@ -252,7 +252,7 @@ export function DocumentPicker({
     if (room > 0 && ok.length) onFilesChange([...files, ...ok.slice(0, room)]);
   };
   const chip =
-    'inline-flex max-w-full items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[14px] text-slate-700';
+    'inline-flex max-w-full items-center gap-2 rounded-lg border border-slate-200 bg-paper px-2.5 py-1.5 text-[14px] text-slate-700';
   return (
     <div>
       {total > 0 && (

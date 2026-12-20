@@ -507,7 +507,7 @@ export function CaseNewPage() {
               </Select>
             </Field>
             <Field label="Barangay">
-              <Input value={farm?.barangay ?? ''} readOnly disabled className="bg-slate-50" />
+              <Input value={farm?.barangay ?? ''} readOnly disabled className="bg-paper" />
             </Field>
             <Field label="Zone / Purok" error={err(e, 'zone')}>
               <FormChoice form={form} name="zone" options={ZONES} />
@@ -801,7 +801,7 @@ function CaseStep({
         className={cn(
           'mb-4 min-w-0 flex-1 rounded-lg border bg-white px-4 py-3',
           state === 'current' ? 'border-brand/60 shadow-sm' : 'border-slate-200',
-          (state === 'todo' || state === 'skipped') && 'bg-slate-50/60',
+          (state === 'todo' || state === 'skipped') && 'bg-paper/60',
         )}
       >
         <div className="flex flex-wrap items-center gap-2">
@@ -1141,7 +1141,7 @@ function CaseDetail() {
         </div>
       )}
       {c.closed && !c.voided && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-[15px] text-slate-700">
+        <div className="mb-4 flex items-start gap-2 rounded-lg border border-slate-300 bg-paper px-3 py-2.5 text-[15px] text-slate-700">
           <Lock className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
           <div>
             <div>
@@ -1362,7 +1362,7 @@ function CaseDetail() {
                         {!l.voided && (
                           <Link
                             to={`/laboratory?sample=${l.id}`}
-                            className="inline-flex h-8 items-center rounded-md px-2 text-[13px] font-medium text-brand-strong underline hover:bg-slate-50"
+                            className="inline-flex h-8 items-center rounded-md px-2 text-[13px] font-medium text-brand-strong underline hover:bg-paper"
                           >
                             {l.result === 'PENDING' && canEdit
                               ? l.sentAt
@@ -1445,7 +1445,7 @@ function CaseDetail() {
                             className={cn(
                               'flex items-start gap-2.5 rounded-lg border px-3 py-2 text-[14px]',
                               ok ? 'border-brand-soft bg-brand-light/60' : 'border-slate-200 bg-white',
-                              canEdit && !ok && 'cursor-pointer hover:bg-slate-50',
+                              canEdit && !ok && 'cursor-pointer hover:bg-paper',
                             )}
                           >
                             <input
@@ -2047,7 +2047,7 @@ function MonitoringCard({ c }: { c: CaseRow }) {
         <p className="px-4 py-4 text-[14px] text-slate-500">Loading…</p>
       ) : (
         <div className="grid grid-cols-3 gap-2 p-4 text-center">
-          <div className="rounded-lg bg-slate-50 p-2">
+          <div className="rounded-lg bg-paper p-2">
             <div className="text-[20px] font-semibold text-slate-900">{data.totals.nearby}</div>
             <div className="text-[12px] text-slate-500">nearby farms</div>
           </div>

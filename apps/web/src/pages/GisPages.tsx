@@ -408,7 +408,7 @@ export function GisMapPage() {
                         type="button"
                         onClick={() => pickBarangay(b)}
                         className={cn(
-                          'w-full border-b border-slate-100 px-4 py-2 text-left hover:bg-slate-50',
+                          'w-full border-b border-slate-100 px-4 py-2 text-left hover:bg-paper',
                           barangay === b && 'bg-brand-light',
                         )}
                       >
@@ -441,7 +441,7 @@ export function GisMapPage() {
                       type="button"
                       onClick={() => setSelFarmId(f.id)}
                       className={cn(
-                        'w-full border-b border-slate-100 px-4 py-2 text-left hover:bg-slate-50',
+                        'w-full border-b border-slate-100 px-4 py-2 text-left hover:bg-paper',
                         selFarm?.id === f.id && 'bg-brand-light',
                       )}
                     >
@@ -744,7 +744,7 @@ function CaseMap({
                   type="button"
                   onClick={() => (c.mapped ? setSelId(c.id) : navigate(`/cases/${c.id}`))}
                   className={cn(
-                    'flex w-full items-start justify-between gap-2 border-b border-slate-100 px-4 py-2 text-left hover:bg-slate-50',
+                    'flex w-full items-start justify-between gap-2 border-b border-slate-100 px-4 py-2 text-left hover:bg-paper',
                     selCase?.id === c.id && 'bg-brand-light',
                   )}
                 >
@@ -1296,7 +1296,7 @@ export function FarmsAndZones() {
               </div>
             )}
             {groundZeroFarm && (
-              <p className="border-b border-slate-100 bg-slate-50/70 px-4 py-2 text-[13px] text-slate-600">
+              <p className="border-b border-slate-100 bg-paper/70 px-4 py-2 text-[13px] text-slate-600">
                 <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-red-600 align-middle" />
                 Ground zero: <b className="font-medium">
                   {groundZeroFarm.name}

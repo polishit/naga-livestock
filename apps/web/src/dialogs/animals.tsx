@@ -490,7 +490,7 @@ export function MoveGroupDialog({ open, onOpenChange, animal }: DialogProps & { 
             </Select>
           </Field>
         ) : (
-          <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-[14px] text-slate-600">
+          <p className="rounded-lg bg-paper px-3 py-2.5 text-[14px] text-slate-600">
             {animal.farmName} has no other {animal.species.toLowerCase()} group. Add one on the farm page
             first (e.g. an &ldquo;adult&rdquo; group).
           </p>
@@ -547,7 +547,7 @@ export function TransferDialog({ open, onOpenChange, animal }: DialogProps & { a
         onSubmit={form.handleSubmit((v) => save.mutate(v))}
         className="grid grid-cols-1 gap-4 sm:grid-cols-2"
       >
-        <div className="rounded-lg bg-slate-50 px-3 py-2 text-[14px] text-slate-600 sm:col-span-2">
+        <div className="rounded-lg bg-paper px-3 py-2 text-[14px] text-slate-600 sm:col-span-2">
           Current: <b className="font-medium text-slate-900">{animal.ownerName}</b> · {animal.farmName}
         </div>
         <Field label="Receiving Farm (New Owner) *" error={err(e, 'toFarmId')} className="sm:col-span-2">

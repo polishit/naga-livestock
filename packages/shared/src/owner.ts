@@ -600,6 +600,10 @@ export const signupSchema = z.object({
 });
 export const signupStatusSchema = z.object({ status: z.enum(SIGNUP_STATUSES) });
 
+/** An owner who came to a drive without signing up in the app (added by the staff). */
+export const walkinSchema = signupSchema;
+export type WalkinInput = z.infer<typeof walkinSchema>;
+
 export const serviceRequestSchema = z.object({
   farmId: intField(1, 'Select a farm'),
   /** A service from the catalog (its type is taken from it). */

@@ -10,6 +10,7 @@ import {
   Plus,
   Send,
   Syringe,
+  UserPlus,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -41,13 +42,14 @@ import {
   ACTIVITY_KIND_LABELS,
   type ActivityKind,
   type ServiceType,
+  dayOffReason,
 } from '@livestock/shared';
 import { productsFor } from '@/dialogs/services';
 import { ApiError, api, uploadFile } from '@/lib/api';
 import { GeoPhotoField, GeoPhotoGallery, useGeoRule } from '@/components/GeoPhotoPicker';
 import { FormSection, MultiSelect } from '@/components/FormLayout';
 import { useAuth } from '@/lib/auth';
-import { useApi, useResetOnOpen } from '@/lib/hooks';
+import { speciesOnFarm, useApi, useLookups, useResetOnOpen } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { BackButton } from '@/components/BackButton';
 import { err, useZodForm } from '@/components/forms';
@@ -279,7 +281,7 @@ export function ZoneDialog({
           if (ok) onClose();
         })}
       >
-        <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-[14px] text-slate-700">
+        <p className="rounded-lg bg-paper px-3 py-2.5 text-[14px] text-slate-700">
           {zone ? (
             <>
               Around <b>{zone.caseCode}</b> ({zone.disease}, {zone.barangay}). A wider radius alerts the farms
@@ -395,6 +397,7 @@ export function ActivitiesPage() {
   const [dlg, setDlg] = useState<null | 'new' | Activity>(null);
   const [cancel, setCancel] = useState<Activity | null>(null);
   const [completing, setCompleting] = useState<Activity | null>(null);
+  const [walkin, setWalkin] = useState<Activity | null>(null);
   const geo = useGeoRule();
   const [donePhotos, setDonePhotos] = useState<File[]>([]);
   const [photoError, setPhotoError] = useState<string>();
@@ -491,7 +494,7 @@ export function ActivitiesPage() {
                 key={x.id}
                 type="button"
                 onClick={() => setParams({ activity: String(x.id) }, { replace: true })}
-                className={`block w-full border-b border-slate-100 p-4 text-left last:border-0 hover:bg-slate-50 ${openId === x.id ? 'bg-brand-light' : ''}`}
+                className={`block w-full border-b border-slate-100 p-4 text-left last:border-0 hover:bg-paper ${openId === x.id ? 'bg-brand-light' : ''}`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <b className="text-[15px]">{x.title}</b>
@@ -575,13 +578,23 @@ export function ActivitiesPage() {
                 )}
               </div>
               <ActivityResources activityId={a.id} canEdit={canEdit} />
+              {canEdit && a.status !== 'CANCELLED' && a.status !== 'COMPLETED' && a.date <= isoDate() && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5">
+                  <span className="text-[14px] text-slate-600">
+                    Owners who came without signing up in the app go on the list too.
+                  </span>
+                  <Button size="sm" variant="outline" onClick={() => setWalkin(a)}>
+                    <UserPlus className="h-4 w-4" /> Add Walk-in
+                  </Button>
+                </div>
+              )}
               {(a.signups ?? []).length === 0 && <EmptyState>No owner has signed up yet.</EmptyState>}
               {(a.signups ?? []).length > 0 &&
                 (() => {
                   const on = (a.signups ?? []).filter((s) => s.status !== 'CANCELLED');
                   const off = (a.signups ?? []).filter((s) => s.status === 'CANCELLED');
                   return (
-                    <p className="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-slate-50 px-4 py-2 text-[14px] text-slate-700">
+                    <p className="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-paper px-4 py-2 text-[14px] text-slate-700">
                       <span>
                         <b>{on.length}</b> signed up · <b>{on.reduce((x, s) => x + s.heads, 0)}</b> heads
                         expected
@@ -722,7 +735,7 @@ export function ActivitiesPage() {
             </div>
             <div>
               <div className="mb-1 font-semibold text-slate-900">The Owners Will Receive</div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <div className="rounded-xl border border-slate-200 bg-paper p-3">
                 <div className="font-semibold text-slate-900">
                   {review.title}: {review.date ? fmtDate(review.date) : ''}
                 </div>
@@ -821,6 +834,11 @@ export function ActivitiesPage() {
             </Field>
             <Field label="Date *" error={err(e, 'date')}>
               <Input type="date" min={isoDate()} {...form.register('date')} />
+              {dayOffReason(String(form.watch('date') ?? '')) && (
+                <p className="mt-1 text-[13.5px] text-amber-700">
+                  That day is {dayOffReason(String(form.watch('date')))}. You can still use it.
+                </p>
+              )}
             </Field>
             <Field label="Time" error={err(e, 'time')}>
               <FormChoice form={form} name="time" options={TIME_SLOTS} />
@@ -829,7 +847,7 @@ export function ActivitiesPage() {
               <FormChoice form={form} name="venue" options={VENUES} />
             </Field>
             {editing && (
-              <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-[13px] text-slate-600 sm:col-span-2">
+              <p className="rounded-lg bg-paper px-3 py-2.5 text-[13px] text-slate-600 sm:col-span-2">
                 If you change the date, time or venue, the owners are told about the new schedule.
               </p>
             )}
@@ -858,6 +876,7 @@ export function ActivitiesPage() {
         }
         onClose={() => setCancel(null)}
       />
+      <WalkinDialog activity={walkin} onClose={() => setWalkin(null)} />
       <Dialog
         open={!!completing}
         onOpenChange={(o) => !o && setCompleting(null)}
@@ -1175,7 +1194,7 @@ export function AnnouncementsPage() {
               <Input type="date" {...form.register('validUntil')} />
             </Field>
           </FormSection>
-          <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-[13px] text-slate-600">
+          <p className="rounded-lg bg-paper px-3 py-2.5 text-[13px] text-slate-600">
             A published announcement cannot be edited. To correct one, withdraw it and publish a new one.
           </p>
         </form>
@@ -1357,5 +1376,130 @@ function AddAnimalField({ onAdd }: { onAdd: (name: string) => void }) {
         <Plus /> Add
       </Button>
     </div>
+  );
+}
+
+/** Adds an owner who came to the drive without signing up, and records their service at once. */
+function WalkinDialog({ activity, onClose }: { activity: Activity | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const { data: lookups } = useLookups();
+  const [farmId, setFarmId] = useState('');
+  const [species, setSpecies] = useState('');
+  const [heads, setHeads] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (activity) {
+      setFarmId('');
+      setSpecies(activity.species !== 'All' ? activity.species : '');
+      setHeads('');
+      setErrors({});
+    }
+  }, [activity]);
+  const a = activity;
+  const farms = (lookups?.farms ?? [])
+    .filter((f) => !a || a.barangay === 'ALL' || f.barangay === a.barangay)
+    .sort((x, y) => x.name.localeCompare(y.name));
+  const kinds = speciesOnFarm(lookups, farmId).filter(
+    (k) => !a || a.species === 'All' || k.species === a.species,
+  );
+  const has = kinds.find((k) => k.species === species)?.head ?? 0;
+  const owner = (lookups?.owners ?? []).find(
+    (o) => o.id === (lookups?.farms ?? []).find((f) => String(f.id) === farmId)?.ownerId,
+  );
+  const save = async () => {
+    if (!a) return;
+    const e: Record<string, string> = {};
+    if (!farmId) e.farmId = 'Select the farm';
+    if (!species) e.species = 'Select the animal';
+    if (!Number(heads) || Number(heads) < 1) e.heads = 'Enter how many head came';
+    setErrors(e);
+    if (Object.keys(e).length) return;
+    setBusy(true);
+    try {
+      const r = await api.post<{ chipping?: boolean }>(`/api/activities/${a.id}/walkins`, {
+        farmId: Number(farmId),
+        species,
+        heads: Number(heads),
+      });
+      toast.success(
+        r.chipping
+          ? 'Walk-in added and marked attended.'
+          : 'Walk-in added. The service is on the farm record.',
+      );
+      await qc.invalidateQueries();
+      onClose();
+    } catch (x) {
+      if (x instanceof ApiError && x.fieldErrors)
+        setErrors(Object.fromEntries(Object.entries(x.fieldErrors).map(([k, v]) => [k, v[0]])));
+      else toast.error(x instanceof Error ? x.message : 'Could not add the walk-in.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      open={!!a}
+      onOpenChange={(o) => !o && onClose()}
+      title={a ? `Add Walk-in: ${a.title}` : 'Add Walk-in'}
+      size="sm"
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button loading={busy} onClick={() => void save()}>
+            Add and Mark Attended
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="Farm *" error={errors.farmId}>
+          <Select
+            aria-label="Farm"
+            value={farmId}
+            onChange={(e) => {
+              setFarmId(e.target.value);
+              if (a?.species === 'All') setSpecies('');
+            }}
+          >
+            <option value="">Select farm...</option>
+            {farms.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name} · {f.barangay}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {owner && <p className="-mt-2 text-[14px] text-slate-600">Owner: {owner.fullName}</p>}
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Animal *" error={errors.species}>
+            <Select aria-label="Animal" value={species} onChange={(e) => setSpecies(e.target.value)}>
+              <option value="">Select...</option>
+              {kinds.map((k) => (
+                <option key={k.species} value={k.species}>
+                  {k.species}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Head *" error={errors.heads} hint={species && has ? `${has} on record` : undefined}>
+            <Input
+              aria-label="Head"
+              inputMode="numeric"
+              value={heads}
+              onChange={(e) => setHeads(e.target.value)}
+            />
+          </Field>
+        </div>
+        {farmId && !kinds.length && (
+          <p className="text-[14px] text-amber-700">
+            This farm has no {a?.species !== 'All' ? a?.species : 'animals'} on record. Update its head count
+            first.
+          </p>
+        )}
+      </div>
+    </Dialog>
   );
 }

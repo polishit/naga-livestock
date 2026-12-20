@@ -458,7 +458,7 @@ export function OwnerDetailPage() {
                       <li key={t.id}>
                         <Link
                           to={`/animals/${t.animalId}`}
-                          className="flex flex-col gap-0.5 px-4 py-3 hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between"
+                          className="flex flex-col gap-0.5 px-4 py-3 hover:bg-paper sm:flex-row sm:items-center sm:justify-between"
                         >
                           <span>
                             <span className="text-[15px] font-medium text-slate-900">

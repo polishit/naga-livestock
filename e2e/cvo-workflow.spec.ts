@@ -142,7 +142,9 @@ test('Registration Management holds owners, farms, individual livestock, herd co
   await page.goto('/animals');
   await page.getByRole('link', { name: 'Transfers' }).click();
   await expect(page).toHaveURL(/\/ownership$/);
-  await expect(nav.getByRole('link', { name: 'Individual Livestock', exact: true })).toHaveClass(/bg-white/);
+  await expect(nav.getByRole('link', { name: 'Individual Livestock', exact: true })).toHaveClass(
+    /bg-nav-select/,
+  );
 });
 
 test("the vaccination schedule is one calendar under the owners' pending requests", async ({ page }) => {

@@ -218,35 +218,35 @@ export function OwnerApp() {
   const alertCount = home.data?.alerts.length ?? 0;
   const locked = owner?.status === 'PENDING' && VERIFIED_ONLY.some((p) => pathname.startsWith(p));
   return (
-    <div className="min-h-[100dvh] bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-nav-deep bg-nav text-white">
+    <div className="min-h-[100dvh] bg-nav text-slate-900">
+      <header className="sticky top-0 z-30 border-b border-nav-line bg-white text-brand-deep">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 md:h-16 md:px-6">
-          <LogoGlyph className="h-10 w-10 shrink-0 ring-1 ring-white/20" />
+          <LogoGlyph className="h-10 w-10 shrink-0" />
           <div className="min-w-0 flex-1 leading-tight">
             <div className="truncate text-[16px] font-semibold md:text-[17px]">Naga City Livestock</div>
-            <div className="truncate text-[12px] text-white/80 md:text-[13px]">
+            <div className="truncate text-[12px] text-brand md:text-[13px]">
               Owner Portal · City Veterinary Office
             </div>
           </div>
           <NavLink
             to="/app/more/profile"
             title="My Profile"
-            className="hidden max-w-[240px] items-center gap-2 rounded-full py-1 pl-1 pr-3 hover:bg-white/10 md:flex"
+            className="hidden max-w-[240px] items-center gap-2 rounded-full py-1 pl-1 pr-3 hover:bg-nav-select/30 md:flex"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/20 text-[13px] font-semibold">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-tile text-[13px] font-semibold text-brand-deep">
               {initials(user.name)}
             </span>
-            <span className="truncate text-[14px] text-white/95">{user.name}</span>
+            <span className="truncate text-[14px] text-brand-deep">{user.name}</span>
           </NavLink>
           <NavLink
             to="/app/messages"
             title="Messages"
             aria-label={unread ? `${unread} new in Messages` : 'Messages'}
-            className="relative flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10 active:bg-white/15"
+            className="relative flex h-11 w-11 items-center justify-center rounded-full text-brand hover:bg-nav-select/30 active:bg-nav-select/45"
           >
             <Bell className="h-6 w-6" />
             {unread > 0 && (
-              <span className="absolute right-1 top-1 min-w-[20px] rounded-full bg-red-600 px-1 text-center text-[12px] font-semibold leading-5">
+              <span className="absolute right-1 top-1 min-w-[20px] rounded-full bg-red-600 px-1 text-center text-[12px] font-semibold leading-5 text-white">
                 {unread > 99 ? '99+' : unread}
               </span>
             )}
@@ -266,8 +266,8 @@ export function OwnerApp() {
                     // Same colours as the office's menu (one design for both sides).
                     'relative flex h-11 items-center gap-3 rounded-xl px-3 text-[15px]',
                     isActive
-                      ? 'bg-sidebar-activeBg font-semibold text-sidebar-active'
-                      : 'text-slate-700 hover:bg-sidebar-hover hover:text-sidebar-ink',
+                      ? 'bg-nav-select font-semibold text-nav-active'
+                      : 'text-nav-ink hover:bg-nav-select/30 hover:text-nav-active',
                   )
                 }
               >
@@ -325,7 +325,7 @@ export function OwnerApp() {
       </div>
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-nav-line bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         <div className="mx-auto grid max-w-xl grid-cols-6">
           {TABS.map((t) => (
@@ -335,10 +335,8 @@ export function OwnerApp() {
               end={t.end}
               className={({ isActive }) =>
                 cn(
-                  'relative flex h-16 flex-col items-center justify-center gap-0.5 text-[11.5px] leading-tight',
-                  isActive
-                    ? 'font-semibold text-sidebar-ink after:absolute after:inset-x-[30%] after:top-0 after:h-[3px] after:rounded-b after:bg-sidebar-accent'
-                    : 'text-slate-500',
+                  'relative m-1 flex h-14 flex-col items-center justify-center gap-0.5 rounded-xl text-[11.5px] leading-tight',
+                  isActive ? 'bg-nav-select/45 font-semibold text-nav-active' : 'text-nav-ink',
                 )
               }
             >
@@ -414,15 +412,15 @@ function LockedScreen({ data }: { data: OwnerHome }) {
 function ClosedScreen({ data, onSignOut }: { data: OwnerHome; onSignOut: () => void }) {
   const o = data.owner;
   return (
-    <div className="min-h-[100dvh] bg-slate-50">
+    <div className="min-h-[100dvh] bg-paper">
       <header className="bg-brand-dark text-white">
         <div className="mx-auto flex h-14 max-w-2xl items-center gap-3 px-4">
-          <LogoGlyph className="h-10 w-10 shrink-0 ring-1 ring-white/20" />
+          <LogoGlyph className="h-10 w-10 shrink-0" />
           <div className="text-[16px] font-semibold">Naga City Livestock</div>
         </div>
       </header>
       <main className="mx-auto max-w-2xl space-y-4 px-4 py-6">
-        <h1 className="text-[24px] font-semibold leading-tight">
+        <h1 className="text-[24px] font-semibold leading-tight text-brand-deep">
           {o.status === 'ARCHIVED' ? 'Your Record Is Archived' : 'Registration Not Accepted'}
         </h1>
         <Panel tone="amber">
@@ -607,7 +605,9 @@ function HomeScreen() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-[24px] font-semibold leading-tight md:text-[26px]">Hello, {first}</h1>
+        <h1 className="text-[24px] font-semibold leading-tight text-brand-deep md:text-[26px]">
+          Hello, {first}
+        </h1>
         <p className="text-[15px] text-slate-500">
           {verified ? (
             <>Verified livestock owner · Barangay {owner.barangay}</>
@@ -969,7 +969,7 @@ function OwnerMapScreen() {
                     <NavLink
                       key={f.id}
                       to={`/app/farms/${f.id}`}
-                      className="flex items-start justify-between gap-2 rounded-lg px-1 py-1 hover:bg-slate-50"
+                      className="flex items-start justify-between gap-2 rounded-lg px-1 py-1 hover:bg-paper"
                     >
                       <span className="min-w-0">
                         <span className="block text-[15px] font-medium">{f.name}</span>
@@ -1180,7 +1180,7 @@ function FarmForm() {
               void addr.lookup(f.lat, f.lng);
             }}
           />
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+          <div className="rounded-xl border border-slate-200 bg-paper/70 p-3">
             <p className="mb-2 text-[14px] text-slate-700">
               Or take a geotag photo of the farm. Its location can set the pin, and the office sees the photo.
             </p>

@@ -281,7 +281,7 @@ export function RegisterPage() {
 
             {step === 3 && (
               <>
-                <div className="rounded-xl bg-slate-50 p-3 text-[14px]">
+                <div className="rounded-xl bg-paper p-3 text-[14px]">
                   <div className="mb-1 font-semibold text-slate-900">Please Check Your Details</div>
                   <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
                     <div>

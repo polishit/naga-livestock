@@ -3012,10 +3012,15 @@ describe('the owner app: registration, head counts, reports, alerts', () => {
       action: 'Mark Completed',
       counts: true,
     });
+    // The same request again while the first is open is refused.
+    expect(
+      (await ana.post('/api/my/service-requests').send({ farmId: anaFarmId, serviceType: 'DEWORMING' })).body
+        .error,
+    ).toMatch(/already asked for this service/);
     // A request is scheduled before it can be marked done.
     const rq2 = await ana
       .post('/api/my/service-requests')
-      .send({ farmId: anaFarmId, serviceType: 'DEWORMING' });
+      .send({ farmId: anaFarmId, serviceType: 'CHECKUP' });
     expect(
       (await admin.post(`/api/review/service-requests/${rq2.body.id}`).send({ status: 'DONE' })).body.error,
     ).toMatch(/Schedule the visit first/);
@@ -3027,7 +3032,7 @@ describe('the owner app: registration, head counts, reports, alerts', () => {
     const gone = ((await admin.get('/api/review/todo')).body as { key: string; title: string }[]).find(
       (t) => t.key === `cancelled-${rq2.body.id}`,
     );
-    expect(gone?.title).toMatch(/cancelled the Deworming visit on/);
+    expect(gone?.title).toMatch(/cancelled the Veterinary Check-up visit on/);
   });
 
   it('owners hear about transfers, animals recorded gone, and office messages', async () => {
@@ -3061,7 +3066,7 @@ describe('the owner app: registration, head counts, reports, alerts', () => {
     expect(after.todo.some((x: { key: string }) => x.key === 'office-message')).toBe(false);
   });
 
-  it('recording the service closes the owner\'s matching request', async () => {
+  it("recording the service closes the owner's matching request", async () => {
     const rq = await ana
       .post('/api/my/service-requests')
       .send({ farmId: anaFarmId, serviceType: 'DEWORMING', species: 'Pig', note: 'Pigs' });
@@ -3069,7 +3074,9 @@ describe('the owner app: registration, head counts, reports, alerts', () => {
     await admin
       .post(`/api/review/service-requests/${rq.body.id}`)
       .send({ status: 'SCHEDULED', scheduledDate: isoDate() });
-    const g = await admin.post('/api/population/groups').send({ farmId: anaFarmId, species: 'Pig', count: 4 });
+    const g = await admin
+      .post('/api/population/groups')
+      .send({ farmId: anaFarmId, species: 'Pig', count: 4 });
     const v = await admin.post('/api/vaccinations').send({
       serviceType: 'DEWORMING',
       vaccine: 'Ivermectin',
@@ -4044,7 +4051,7 @@ describe('Service Catalog and request steps', () => {
     let row = await prisma.serviceRequest.findUnique({ where: { id: rq.body.id } });
     expect(row).toMatchObject({ status: 'APPROVED', scheduledDate: null, rescheduleCount: 1 });
     expect(row!.note).toMatch(/Away that day/);
-    // Scheduled today: started, the owner confirms on the day, then completed.
+    // Scheduled today: started, completed by the team, then the owner confirms it.
     expect(
       (
         await admin
@@ -4058,7 +4065,10 @@ describe('Service Catalog and request steps', () => {
     expect((await agent.post(`/api/my/service-requests/${rq.body.id}/cancel`)).body.error).toMatch(
       /already started/,
     );
-    expect((await agent.post(`/api/my/service-requests/${rq.body.id}/confirm`)).status).toBe(200);
+    // Not yet: the owner confirms only after the team recorded it.
+    expect((await agent.post(`/api/my/service-requests/${rq.body.id}/confirm`)).body.error).toMatch(
+      /after the team records/,
+    );
     expect(
       (
         await admin
@@ -4066,6 +4076,7 @@ describe('Service Catalog and request steps', () => {
           .send({ status: 'DONE', response: 'Pregnant' })
       ).status,
     ).toBe(200);
+    expect((await agent.post(`/api/my/service-requests/${rq.body.id}/confirm`)).status).toBe(200);
     row = await prisma.serviceRequest.findUnique({ where: { id: rq.body.id } });
     expect(row).toMatchObject({ status: 'DONE' });
     expect(row!.ownerConfirmedAt).not.toBeNull();
@@ -4480,5 +4491,67 @@ describe('Supplies: QR labels, issuing to activities, planned vs used; owner rec
       farmName: 'Records Farm',
     });
     expect((await admin.get('/api/my/records')).status).toBe(403);
+  });
+});
+
+describe('Drive walk-ins, office contact and owner request checks', () => {
+  it('adds a walk-in to a drive and records the service at once', async () => {
+    const today = isoDate();
+    const o = await admin.post('/api/owners').send({ fullName: 'Walkin Owner', barangay: 'Balatas' });
+    const f = await admin
+      .post('/api/farms')
+      .send({ ownerId: o.body.id, name: 'Walkin Farm', type: 'backyard', barangay: 'Balatas' });
+    await admin.post('/api/population/groups').send({ farmId: f.body.id, species: 'Goat', count: 6 });
+    const act = await admin.post('/api/activities').send({
+      kind: 'DEWORMING',
+      title: 'Balatas goat deworming',
+      vaccine: 'Albendazole',
+      species: 'Goat',
+      barangay: 'Balatas',
+      date: today,
+    });
+    expect(act.status).toBe(201);
+    const walk = (b: object) => admin.post(`/api/activities/${act.body.id}/walkins`).send(b);
+    // More heads than the farm has, or another animal: refused.
+    expect((await walk({ farmId: f.body.id, species: 'Goat', heads: 20 })).body.fieldErrors.heads[0]).toMatch(
+      /has only 6 Goat/,
+    );
+    expect((await walk({ farmId: f.body.id, species: 'Pig', heads: 1 })).body.fieldErrors.species[0]).toMatch(
+      /for Goat/,
+    );
+    const ok = await walk({ farmId: f.body.id, species: 'Goat', heads: 4 });
+    expect(ok.status).toBe(201);
+    const s = await prisma.activitySignup.findFirst({
+      where: { activityId: act.body.id, farmId: f.body.id },
+    });
+    expect(s).toMatchObject({ status: 'ATTENDED', heads: 4, ownerId: o.body.id });
+    const v = await prisma.vaccination.findUnique({ where: { id: s!.vaccinationId! } });
+    expect(v).toMatchObject({ farmId: f.body.id, count: 4, serviceType: 'DEWORMING' });
+    // Twice: refused.
+    expect((await walk({ farmId: f.body.id, species: 'Goat', heads: 4 })).body.error).toMatch(
+      /already marked/,
+    );
+    // A drive in the future takes walk-ins on its day only.
+    const later = await admin.post('/api/activities').send({
+      kind: 'DEWORMING',
+      title: 'Later drive',
+      species: 'Goat',
+      barangay: 'Balatas',
+      date: isoDate(new Date(Date.now() + 5 * 86_400_000)),
+    });
+    expect(
+      (
+        await admin
+          .post(`/api/activities/${later.body.id}/walkins`)
+          .send({ farmId: f.body.id, species: 'Goat', heads: 1 })
+      ).body.error,
+    ).toMatch(/on the day/);
+  });
+
+  it('shows the office contact to anyone (for "Forgot password?")', async () => {
+    const r = await request(app).get('/api/public/office');
+    expect(r.status).toBe(200);
+    expect(r.body).toHaveProperty('name');
+    expect(r.body).toHaveProperty('contact');
   });
 });

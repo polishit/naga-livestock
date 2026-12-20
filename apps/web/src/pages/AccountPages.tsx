@@ -166,7 +166,7 @@ export function FirstPasswordScreen() {
   const { user, logout } = useAuth();
   const [busy, setBusy] = useState(false);
   return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-slate-50 px-4 py-10">
+    <div className="flex min-h-[100dvh] items-center justify-center bg-paper px-4 py-10">
       <div className="w-full max-w-[440px] rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-brand/10 text-brand-dark">
           <KeyRound className="h-5 w-5" />
@@ -217,7 +217,7 @@ function TemporaryPasswordDialog({
             Give this temporary password to <b>{shown.name}</b> ({shown.email}). They will be asked to change
             it the first time they sign in.
           </p>
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-paper px-3 py-2.5">
             <code className="select-all text-[18px] font-semibold tracking-wide text-slate-900">
               {shown.password}
             </code>
@@ -834,7 +834,7 @@ export function AuditLogPage() {
         </div>
       </div>
       <Card>
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-slate-50/70 p-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-paper/70 p-3">
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}

@@ -1781,6 +1781,11 @@ async function main() {
   await prisma.setting.create({
     data: { key: 'officeAddress', value: JSON.stringify('Naga City, Camarines Sur') },
   });
+  // Demo contact details (shown to owners, e.g. on "Forgot password?"). Change them in Settings.
+  await prisma.setting.create({ data: { key: 'officeContact', value: JSON.stringify('0900-000-0000') } });
+  await prisma.setting.create({
+    data: { key: 'officeEmail', value: JSON.stringify('cityvet@nagacityvet.gov.ph') },
+  });
 
   /* Logistics: supplies in stock (one is low, one is out, one expires soon) */
   const dayFromNow = (n: number) => {

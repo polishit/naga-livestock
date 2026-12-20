@@ -94,8 +94,8 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
           'relative flex h-10 items-center gap-3 rounded-lg text-[14.5px] transition-colors',
           collapsed ? 'justify-center px-0' : 'px-3',
           isActive || item.also?.some((p) => location.pathname.startsWith(p))
-            ? 'bg-white font-semibold text-nav-active shadow-sm'
-            : 'text-white/80 hover:bg-white/10 hover:text-white active:bg-white/15',
+            ? 'bg-nav-select font-semibold text-nav-active'
+            : 'text-nav-ink hover:bg-nav-select/30 hover:text-nav-active active:bg-nav-select/45',
         )
       }
     >
@@ -106,15 +106,15 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
   );
 
   return (
-    <div className="flex h-full flex-col bg-gradient-to-b from-nav to-nav-deep text-white">
+    <div className="flex h-full flex-col border-r border-nav-line bg-nav text-nav-ink">
       <div
         className={cn(
-          'flex h-16 shrink-0 items-center border-b border-white/10',
+          'flex h-16 shrink-0 items-center border-b border-nav-line',
           collapsed ? 'justify-center px-2' : 'px-4',
         )}
       >
         <Link to="/" onClick={onNavigate}>
-          <Logo compact={collapsed} light />
+          <Logo compact={collapsed} />
         </Link>
       </div>
       <nav ref={navRef} className="nav-scroll min-h-0 flex-1 overflow-y-auto px-3 py-3" aria-label="Main">
@@ -126,13 +126,13 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
           return (
             <div key={section.id} className={cn(i > 0 && 'mt-4')}>
               {collapsed || !section.label ? (
-                i > 0 && <div className="mx-2 mb-2 border-t border-white/15" />
+                i > 0 && <div className="mx-2 mb-2 border-t border-nav-line" />
               ) : (
                 <button
                   type="button"
                   aria-expanded={!isFolded}
                   onClick={() => setFolded((o) => ({ ...o, [section.id]: !o[section.id] }))}
-                  className="flex w-full items-center gap-2 rounded-md px-3 pb-1.5 pt-1 text-left text-[11px] font-semibold uppercase tracking-[0.09em] text-white/50 hover:text-white/80"
+                  className="flex w-full items-center gap-2 rounded-md px-3 pb-1.5 pt-1 text-left text-[11px] font-semibold uppercase tracking-[0.09em] text-nav-ink/70 hover:text-nav-active"
                 >
                   <span className="flex-1">{section.label}</span>
                   {isFolded && badge(waiting, 'waiting for review')}
@@ -146,7 +146,7 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
           );
         })}
       </nav>
-      <div className="border-t border-white/10 p-3">
+      <div className="border-t border-nav-line p-3">
         <button
           type="button"
           onClick={async () => {
@@ -154,7 +154,7 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
             navigate('/login');
           }}
           className={cn(
-            'flex h-10 w-full items-center gap-3 rounded-lg px-3 text-[14.5px] text-white/80 hover:bg-white/10 hover:text-white',
+            'flex h-10 w-full items-center gap-3 rounded-lg px-3 text-[14.5px] text-nav-ink hover:bg-nav-select/30 hover:text-nav-active',
             collapsed && 'justify-center',
           )}
         >
@@ -191,12 +191,12 @@ function BottomNav() {
   const modules = TABS.filter((s) => s.id !== 'home' && visible(s).length > 0);
   useEffect(() => setSheet(null), [location.pathname]);
   const tab =
-    'relative flex flex-col items-center justify-center gap-1 py-2 text-[12px] font-medium transition-colors';
+    'relative m-1 flex flex-col items-center justify-center gap-1 rounded-xl py-1.5 text-[12px] font-medium transition-colors';
   return (
     <>
       <nav
         aria-label="Modules"
-        className="fixed inset-x-0 bottom-0 z-[950] border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-[950] border-t border-nav-line bg-white/95 backdrop-blur lg:hidden"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         <div
@@ -206,7 +206,9 @@ function BottomNav() {
           <NavLink
             to="/"
             end
-            className={({ isActive }) => cn(tab, isActive ? 'text-brand-strong' : 'text-slate-500')}
+            className={({ isActive }) =>
+              cn(tab, isActive ? 'bg-nav-select/45 font-semibold text-nav-active' : 'text-nav-ink')
+            }
           >
             <LayoutGrid className="h-[22px] w-[22px]" strokeWidth={1.9} />
             Home
@@ -219,7 +221,10 @@ function BottomNav() {
                 key={m.id}
                 type="button"
                 onClick={() => setSheet(m)}
-                className={cn(tab, current === m.id ? 'text-brand-strong' : 'text-slate-500')}
+                className={cn(
+                  tab,
+                  current === m.id ? 'bg-nav-select/45 font-semibold text-nav-active' : 'text-nav-ink',
+                )}
               >
                 <Icon className="h-[22px] w-[22px]" strokeWidth={1.9} />
                 {m.short}
@@ -249,7 +254,7 @@ function BottomNav() {
                     'flex items-center gap-3 rounded-lg px-3 py-3',
                     isActive || i.also?.some((p) => location.pathname.startsWith(p))
                       ? 'bg-brand-light'
-                      : 'hover:bg-slate-50 active:bg-slate-100',
+                      : 'hover:bg-paper active:bg-slate-100',
                   )
                 }
               >
@@ -332,7 +337,7 @@ function GlobalSearch({
                 key={i}
                 type="button"
                 onMouseDown={() => go(h)}
-                className="flex w-full items-start gap-3 px-3 py-2 text-left hover:bg-slate-50"
+                className="flex w-full items-start gap-3 px-3 py-2 text-left hover:bg-paper"
               >
                 <span className="mt-0.5 w-14 shrink-0 text-[11px] font-medium uppercase text-slate-400">
                   {h.type}
@@ -386,7 +391,7 @@ function Notifications() {
               <DropdownMenu.Item
                 key={i}
                 onSelect={() => navigate(n.href)}
-                className="cursor-pointer rounded-lg px-3 py-2 outline-none data-[highlighted]:bg-slate-50"
+                className="cursor-pointer rounded-lg px-3 py-2 outline-none data-[highlighted]:bg-paper"
               >
                 <div className="text-[14px] text-slate-900">{n.title}</div>
                 <div className="text-xs text-slate-500">{n.sub}</div>
@@ -540,7 +545,7 @@ function UserMenu() {
       <DropdownMenu.Trigger asChild>
         <button
           type="button"
-          className="flex items-center gap-2.5 rounded-lg py-1 pl-1 pr-1 hover:bg-slate-50 sm:pr-2"
+          className="flex items-center gap-2.5 rounded-lg py-1 pl-1 pr-1 hover:bg-paper sm:pr-2"
         >
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-dark text-[13px] font-semibold text-white">
             {initials(user.name)}
@@ -567,7 +572,7 @@ function UserMenu() {
           {user.role === 'ADMIN' && (
             <DropdownMenu.Item
               onSelect={() => navigate('/users')}
-              className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none data-[highlighted]:bg-slate-50"
+              className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none data-[highlighted]:bg-paper"
             >
               <UserCog className="h-4 w-4" /> User Management
             </DropdownMenu.Item>
@@ -575,27 +580,27 @@ function UserMenu() {
           {user.role === 'ADMIN' && (
             <DropdownMenu.Item
               onSelect={() => navigate('/audit-log')}
-              className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none data-[highlighted]:bg-slate-50"
+              className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none data-[highlighted]:bg-paper"
             >
               <ScrollText className="h-4 w-4" /> Audit Log
             </DropdownMenu.Item>
           )}
           <DropdownMenu.Item
             onSelect={() => setChangingPassword(true)}
-            className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none data-[highlighted]:bg-slate-50"
+            className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none data-[highlighted]:bg-paper"
           >
             <KeyRound className="h-4 w-4" /> Change Password
           </DropdownMenu.Item>
           <DropdownMenu.Item
             onSelect={() => navigate('/settings')}
-            className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none data-[highlighted]:bg-slate-50"
+            className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none data-[highlighted]:bg-paper"
           >
             <Settings className="h-4 w-4" /> System Settings
           </DropdownMenu.Item>
           {install.available && (
             <DropdownMenu.Item
               onSelect={install.run}
-              className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none data-[highlighted]:bg-slate-50"
+              className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none data-[highlighted]:bg-paper"
             >
               <Download className="h-4 w-4" /> Install app on this device
             </DropdownMenu.Item>
@@ -606,7 +611,7 @@ function UserMenu() {
               await logout();
               navigate('/login');
             }}
-            className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none data-[highlighted]:bg-slate-50"
+            className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-700 outline-none data-[highlighted]:bg-paper"
           >
             <LogOut className="h-4 w-4" /> Sign out
           </DropdownMenu.Item>
@@ -671,7 +676,7 @@ export function AppLayout() {
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-[900] flex h-16 shrink-0 items-center gap-3 border-b border-slate-200/80 bg-white/95 px-3 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-[900] flex h-16 shrink-0 items-center gap-3 border-b border-nav-line bg-white/95 px-3 backdrop-blur sm:px-6">
           <button
             type="button"
             onClick={toggle}

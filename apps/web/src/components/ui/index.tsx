@@ -29,7 +29,7 @@ const buttonVariants = cva(
       variant: {
         default: 'bg-brand-strong text-white shadow-sm hover:bg-brand-dark active:bg-brand-dark',
         outline:
-          'border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900',
+          'border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-slate-300 hover:bg-paper hover:text-slate-900',
         ghost: 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
         destructive: 'bg-red-600 text-white shadow-sm hover:bg-red-700',
         link: 'text-brand-dark underline-offset-4 hover:underline px-0',
@@ -79,7 +79,7 @@ Button.displayName = 'Button';
 /* ---------------- Inputs ---------------- */
 
 const fieldBase =
-  'w-full rounded-lg border border-slate-200 bg-white px-3 text-[15px] text-slate-900 shadow-sm placeholder:text-slate-400 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 disabled:cursor-not-allowed disabled:bg-slate-50 aria-[invalid=true]:border-red-400';
+  'w-full rounded-lg border border-slate-200 bg-white px-3 text-[15px] text-slate-900 shadow-sm placeholder:text-slate-400 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 disabled:cursor-not-allowed disabled:bg-paper aria-[invalid=true]:border-red-400';
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
   ({ className, ...props }, ref) => (
@@ -346,7 +346,7 @@ const toneClass: Record<Tone, string> = {
   redSoft: 'bg-red-50 text-red-700 ring-red-600/15',
   orange: 'bg-orange-50 text-orange-700 ring-orange-600/15',
   amber: 'bg-amber-50 text-amber-800 ring-amber-600/20',
-  slate: 'bg-slate-50 text-slate-600 ring-slate-500/15',
+  slate: 'bg-paper text-slate-600 ring-slate-500/15',
   blue: 'bg-sky-50 text-sky-700 ring-sky-600/15',
   violet: 'bg-violet-50 text-violet-700 ring-violet-600/15',
 };
@@ -446,7 +446,7 @@ export function Dialog({
               <X className="h-5 w-5" />
             </DialogPrimitive.Close>
           </div>
-          <div className="app-scroll flex-1 overflow-y-auto px-5 py-5 [&:has(.form-section)]:bg-slate-50/70 [&:has(.form-section)]:px-4 sm:[&:has(.form-section)]:px-5">
+          <div className="app-scroll flex-1 overflow-y-auto px-5 py-5 [&:has(.form-section)]:bg-paper/70 [&:has(.form-section)]:px-4 sm:[&:has(.form-section)]:px-5">
             {children}
           </div>
           {footer && (

@@ -15,7 +15,7 @@ import { RegisterRaiser } from '@/dialogs/RegisterRaiser';
 import { Button } from './ui';
 
 const ITEM =
-  'flex cursor-pointer items-start gap-2.5 rounded-lg px-3 py-2 text-left outline-none data-[highlighted]:bg-slate-50';
+  'flex cursor-pointer items-start gap-2.5 rounded-lg px-3 py-2 text-left outline-none data-[highlighted]:bg-paper';
 
 /** "+ New" in the top bar: the everyday jobs, one click away from any page. */
 export function QuickNew() {

@@ -105,7 +105,7 @@ export function ScheduleCalendar({ items, empty }: { items: CalendarItem[]; empt
       </div>
       <div className="overflow-x-auto">
         <div className="min-w-[640px]">
-          <div className="grid grid-cols-7 border-b border-slate-100 bg-slate-50 text-center text-[12px] font-semibold text-slate-500">
+          <div className="grid grid-cols-7 border-b border-slate-100 bg-paper text-center text-[12px] font-semibold text-slate-500">
             {WEEKDAYS.map((w) => (
               <div key={w} className="py-2">
                 {w}
@@ -124,8 +124,8 @@ export function ScheduleCalendar({ items, empty }: { items: CalendarItem[]; empt
                   aria-label={`${fmtDate(d)}: ${its.length} scheduled`}
                   aria-pressed={day === d}
                   className={cn(
-                    'flex min-h-[96px] flex-col items-stretch justify-start border-b border-r border-slate-100 p-1.5 text-left hover:bg-slate-50',
-                    other && 'bg-slate-50/60 text-slate-400',
+                    'flex min-h-[96px] flex-col items-stretch justify-start border-b border-r border-slate-100 p-1.5 text-left hover:bg-paper',
+                    other && 'bg-paper/60 text-slate-400',
                     day === d && 'bg-brand-light ring-2 ring-inset ring-brand',
                   )}
                 >

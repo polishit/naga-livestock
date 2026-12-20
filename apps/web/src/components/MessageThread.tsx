@@ -234,7 +234,7 @@ export function MessageThread({
         <div ref={end} />
       </div>
       {disabled ? (
-        <p className="border-t border-slate-200 bg-slate-50 px-4 py-3 text-center text-[14px] text-slate-600">
+        <p className="border-t border-slate-200 bg-paper px-4 py-3 text-center text-[14px] text-slate-600">
           {disabled}
         </p>
       ) : (

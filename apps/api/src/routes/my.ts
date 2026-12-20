@@ -275,10 +275,9 @@ async function ownerTodo(ownerId: number): Promise<OwnerTodo[]> {
       where: {
         ownerId,
         ownerConfirmedAt: null,
-        OR: [
-          { status: 'DONE', completedAt: { gte: monthAgo } },
-          { status: { in: ['SCHEDULED', 'ONGOING'] }, scheduledDate: { lte: dateOnly(today) } },
-        ],
+        // Asked only after the team recorded the service (not in the morning before they come).
+        status: 'DONE',
+        completedAt: { gte: monthAgo },
       },
     }),
     prisma.activitySignup.findMany({
@@ -351,7 +350,7 @@ async function ownerTodo(ownerId: number): Promise<OwnerTodo[]> {
       key: `confirm-${r.id}`,
       kind: 'confirm' as const,
       title: `Did you receive the ${name(r)}?`,
-      sub: 'Tap "Confirm Service Received" after the team is done.',
+      sub: 'The team marked it completed. Tap "Confirm Service Received".',
       to: '/app/vaccination',
       now: true,
     })),
@@ -865,10 +864,8 @@ myRouter.get(
       where: {
         farmId: a.group.farmId,
         ownerConfirmedAt: null,
-        OR: [
-          { status: { in: ['ONGOING', 'DONE'] }, updatedAt: { gte: new Date(Date.now() - 30 * 86400000) } },
-          { status: 'SCHEDULED', scheduledDate: { lte: dateOnly(isoDate())! } },
-        ],
+        status: 'DONE',
+        updatedAt: { gte: new Date(Date.now() - 30 * 86400000) },
       },
       orderBy: { id: 'desc' },
       take: 5,
@@ -1747,6 +1744,10 @@ myRouter.post(
           heads: [`${farm.name} has only ${head} ${d.species} on record. Update your head count first.`],
         },
       });
+    // Signing up again changes the heads of the earlier sign-up; the owner is told so.
+    const before = await prisma.activitySignup.findUnique({
+      where: { activityId_farmId_species: { activityId: a.id, farmId: farm.id, species: d.species } },
+    });
     const s = await prisma.activitySignup.upsert({
       where: { activityId_farmId_species: { activityId: a.id, farmId: farm.id, species: d.species } },
       create: { activityId: a.id, ownerId: me(req), farmId: farm.id, species: d.species, heads: d.heads },
@@ -1754,7 +1755,11 @@ myRouter.post(
     });
     // The owner is told right away that they are on the list, and what to bring where.
     const where = a.venue ? ` at ${a.venue}` : '';
-    const message = `You are on the list for ${a.title}: ${fmtDate(a.date)}${a.time ? `, ${a.time}` : ''}${where}. Bring ${d.heads} ${d.species} from ${farm.name}.`;
+    const changed =
+      before?.status === 'SIGNED_UP' && before.heads !== d.heads
+        ? `You were already signed up. Changed from ${before.heads} to ${d.heads} heads. `
+        : '';
+    const message = `${changed}You are on the list for ${a.title}: ${fmtDate(a.date)}${a.time ? `, ${a.time}` : ''}${where}. Bring ${d.heads} ${d.species} from ${farm.name}.`;
     await notifyOwner(me(req), {
       type: 'VACCINATION',
       title: `Signed up: ${a.title}`,
@@ -1787,6 +1792,34 @@ myRouter.post(
       });
     // A service from the catalog: it must be available now; its kind of service is used.
     const offering = d.offeringId ? await checkOffering(d.offeringId, d.species) : null;
+    const serviceType = offering?.serviceType ?? d.serviceType;
+    // Only for animals that are on this farm.
+    if (d.species) {
+      const head = await prisma.populationGroup.aggregate({
+        where: { farmId: farm.id, species: d.species, archived: false },
+        _sum: { count: true },
+      });
+      if (!head._sum.count)
+        throw badRequest('Validation failed', {
+          fieldErrors: {
+            species: [`${farm.name} has no ${d.species} on record. Choose an animal on this farm.`],
+          },
+        });
+    }
+    // Not the same request twice while the first is still open.
+    const same = await prisma.serviceRequest.findFirst({
+      where: {
+        ownerId: me(req),
+        farmId: farm.id,
+        serviceType,
+        species: d.species ?? null,
+        status: { in: ['REQUESTED', 'APPROVED', 'SCHEDULED', 'ONGOING'] },
+      },
+    });
+    if (same)
+      throw badRequest(
+        `You already asked for this service for ${farm.name} (${same.code}). Open it to see its status, or cancel it first.`,
+      );
     const r = await prisma.$transaction(async (tx) => {
       const c = await tx.serviceRequest.create({
         data: {
@@ -1794,7 +1827,7 @@ myRouter.post(
           ownerId: me(req),
           farmId: farm.id,
           offeringId: offering?.id ?? null,
-          serviceType: offering?.serviceType ?? d.serviceType,
+          serviceType,
           species: d.species ?? null,
           note: d.note ?? null,
           preferredDate: dateOnly(d.preferredDate) ?? null,
@@ -1887,12 +1920,9 @@ myRouter.post(
   '/service-requests/:id/confirm',
   ah(async (req, res) => {
     const r = await myRequest(req);
-    const day = ymd(r.scheduledDate);
-    const due =
-      r.status === 'ONGOING' ||
-      r.status === 'DONE' ||
-      (r.status === 'SCHEDULED' && !!day && day <= isoDate());
-    if (!due) throw badRequest('You can confirm on the day of the visit or after it.');
+    // Only after the team recorded the service.
+    if (r.status !== 'DONE')
+      throw badRequest('You can confirm after the team records the service. They will mark it completed.');
     if (r.ownerConfirmedAt) return res.json({ ok: true, already: true });
     await prisma.serviceRequest.update({ where: { id: r.id }, data: { ownerConfirmedAt: new Date() } });
     await logActivity(

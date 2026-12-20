@@ -70,7 +70,7 @@ export function DecisionPage() {
           <ul className="divide-y divide-slate-100">
             {rows.map((d, i) => (
               <li key={i}>
-                <Link to={d.href} className="flex items-start gap-3 px-4 py-3 hover:bg-slate-50">
+                <Link to={d.href} className="flex items-start gap-3 px-4 py-3 hover:bg-paper">
                   <span
                     className={cn(
                       'mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full',

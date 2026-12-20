@@ -153,7 +153,9 @@ export function ScanServe({ onBack }: { onBack?: () => void }) {
       if (res.supplyWarning) toast.warning(res.supplyWarning, { duration: 10000 });
       const closed = (r as { closedRequests?: string[] }).closedRequests ?? [];
       if (closed.length)
-        toast.info(`Owner request ${closed.join(', ')} marked completed. The owner was told.`, { duration: 8000 });
+        toast.info(`Owner request ${closed.join(', ')} marked completed. The owner was told.`, {
+          duration: 8000,
+        });
       setList([]);
       setPhotos([]);
       form.setValue('remarks', '');
@@ -246,7 +248,7 @@ export function ScanServe({ onBack }: { onBack?: () => void }) {
               )}
             </details>
             {list.length === 0 ? (
-              <p className="rounded-lg bg-slate-50 px-3 py-6 text-center text-[14px] text-slate-500">
+              <p className="rounded-lg bg-paper px-3 py-6 text-center text-[14px] text-slate-500">
                 <ScanLine className="mx-auto mb-1 h-6 w-6 text-slate-400" />
                 Scanned animals appear here.
               </p>

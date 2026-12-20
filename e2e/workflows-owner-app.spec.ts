@@ -431,18 +431,21 @@ test('the owner requests a service from the catalog; it goes through every step'
   await expectToast(page, 'Scheduled. The owner was told.');
   await expect(page.getByRole('button', { name: 'Start Visit' })).toHaveCount(0);
 
-  // On the visit day the owner sees it scheduled and confirms it was received.
+  // On the visit day the owner sees it scheduled; nothing to confirm before the team is done.
   await own.reload();
   await own.getByRole('tab', { name: /Requests/ }).click();
   await expect(own.getByText('Date Set').first()).toBeVisible();
-  await own.getByRole('button', { name: 'Confirm Service Received' }).first().click();
-  await expectToast(own, 'Thank you. Confirmed.');
-  await expect(own.getByText('You confirmed you received this service.')).toBeVisible();
+  await expect(own.getByRole('button', { name: 'Confirm Service Received' })).toHaveCount(0);
 
-  // The office completes it; the record shows the owner confirmed.
+  // The office completes it; then the owner confirms it was received.
   await page.getByRole('button', { name: 'Mark Completed' }).click();
   await dialog(page).getByRole('button', { name: 'Confirm: Completed' }).click();
   await expectToast(page, 'Marked completed.');
+  await own.reload();
+  await own.getByRole('tab', { name: /Requests/ }).click();
+  await own.getByRole('button', { name: 'Confirm Service Received' }).first().click();
+  await expectToast(own, 'Thank you. Confirmed.');
+  await expect(own.getByText('You confirmed you received this service.')).toBeVisible();
 
   // A second request: the owner asks for another date, then cancels it.
   await own.getByRole('button', { name: 'Request a Service' }).click();

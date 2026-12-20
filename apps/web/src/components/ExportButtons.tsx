@@ -44,7 +44,7 @@ export function ExportButtons({
   };
   // One joined group of buttons, so the downloads read as one control.
   const item = cn(
-    'inline-flex items-center gap-1.5 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 disabled:pointer-events-none disabled:opacity-50 [&_svg]:h-4 [&_svg]:w-4',
+    'inline-flex items-center gap-1.5 bg-white px-3 font-medium text-slate-700 hover:bg-paper hover:text-slate-900 disabled:pointer-events-none disabled:opacity-50 [&_svg]:h-4 [&_svg]:w-4',
     size === 'sm' ? 'h-8 text-[13.5px]' : 'h-10 text-[14.5px]',
   );
   return (
